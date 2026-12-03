@@ -1,0 +1,25 @@
+{
+  "name": "the-plan",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=24.22.3 <25" },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" run dev",
+    "db:up": "docker compose --env-file .env -f infra/compose.yaml up --detach --wait --wait-timeout 60 db",
+    "db:stop": "docker compose --env-file .env -f infra/compose.yaml stop db",
+    "db:generate": "pnpm --filter @the-plan/api run db:generate",
+    "db:migrate": "pnpm --filter @the-plan/api run db:migrate",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "build": "pnpm -r run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0"
+  }
+}

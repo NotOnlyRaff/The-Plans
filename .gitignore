@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.local/
+*.dump
+*.backup
+*.pgdump
+*.sql
+!apps/api/drizzle/*.sql
+*.sql.gz
