@@ -1,80 +1,72 @@
-import { motion } from "motion/react";
-import { useEffect, useState } from "react";
-import { readSystemStatus } from "./status";
-import type { ServiceStatus, SystemStatus } from "./status";
-
-const statusLabels: Record<ServiceStatus, string> = {
-  checking: "In verifica",
-  available: "Operativo",
-  unavailable: "Non disponibile",
-  unknown: "Non verificato",
-};
-
-const statusColors: Record<ServiceStatus, string> = {
-  checking: "text-slate-400",
-  available: "text-emerald-300",
-  unavailable: "text-rose-300",
-  unknown: "text-slate-400",
-};
-
-const initialStatus = { api: "checking", database: "checking" } as const;
-
-function StatusRow({ name, status }: { name: string; status: ServiceStatus }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-5">
-      <dt className="font-medium text-slate-100">{name}</dt>
-      <dd className={`inline-flex items-center gap-2 text-sm ${statusColors[status]}`}>
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-        {statusLabels[status]}
-      </dd>
-    </div>
-  );
-}
+import { useLayoutEffect, useRef, useState } from "react";
+import { useGuardedRoute } from "./missions/useGuardedRoute";
+import { CommandCenter } from "./cosmic/CommandCenter";
+import { GraphicsQuality, useGraphicsQuality } from "./cosmic/GraphicsQuality";
+import { Icon } from "./cosmic/Icon";
+import { SectorPage } from "./cosmic/SectorPage";
+import { StarField } from "./cosmic/StarField";
+import { sectorHref, sectors } from "./cosmic/sectors";
+import { SystemStatusPage } from "./SystemStatusPage";
+import { TaskMatrix } from "./missions/TaskMatrix";
+import { MissionArchitectNew, TaskDetail } from "./missions/TaskDetail";
+import { useMissionData } from "./missions/missionClient";
+import { enterInitialRoute, enterRoute } from "./missions/navigationContext";
+import type { AreaTaskStats, EnvironmentResponse, GlobalTaskStats } from "@the-plan/contracts";
+import "./cosmic/cosmic.css";
 
 export function App() {
-  const [status, setStatus] = useState<SystemStatus>(initialStatus);
-  const [requestNumber, setRequestNumber] = useState(0);
+  const route = useGuardedRoute();
+  const previousRoute = useRef(route);
+  const sector = sectors.find((entry) => sectorHref(entry) === route.split("?")[0]);
+  const isStatus = route === "#/stato";
+  const isMatrix = route.startsWith("#/tasks");
+  const isNewMission = route.startsWith("#/mission/new");
+  const taskId = /^#\/task\/([0-9a-f-]{36})$/i.exec(route)?.[1];
+  const isHome = !sector && !isStatus && !isMatrix && !isNewMission && !taskId;
+  const areaStats = useMissionData<Record<string, AreaTaskStats>>(isHome ? "/areas/stats" : null);
+  const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
+  const [selectedId, setSelectedId] = useState<string>();
+  const { quality, applyQuality } = useGraphicsQuality();
+  // Sprint 03.5 · the API says whether it serves the isolated demo universe; the badge makes it recognisable.
+  const environment = useMissionData<EnvironmentResponse>("/environment");
+  const isDemo = environment.data?.mode === "demo";
+  useLayoutEffect(() => { document.title = isDemo ? "THE PLAN · DEMO" : "THE PLAN"; }, [isDemo]);
 
-  useEffect(() => {
-    const request = new AbortController();
-
-    void readSystemStatus(request.signal).then((nextStatus) => {
-      if (!request.signal.aborted) {
-        setStatus(nextStatus);
-      }
-    });
-
-    return () => request.abort();
-  }, [requestNumber]);
+  useLayoutEffect(() => { enterInitialRoute(previousRoute.current); }, []);
+  useLayoutEffect(() => {
+    if (previousRoute.current !== route) {
+      enterRoute(previousRoute.current, route);
+      previousRoute.current = route;
+      document.getElementById("page-title")?.focus({ preventScroll: true });
+    }
+  }, [route]);
 
   return (
-    <motion.main
-      initial={{ y: 8 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.25 }}
-      className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-6 py-16"
-    >
-      <h1 className="text-5xl font-semibold tracking-tight text-white sm:text-6xl">THE PLAN</h1>
-      <section aria-labelledby="status-heading" className="mt-10">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="status-heading" className="text-base font-medium text-slate-200">Stato dei servizi</h2>
-          <button
-            type="button"
-            className="cursor-pointer rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-wait disabled:opacity-60"
-            disabled={status.api === "checking"}
-            onClick={() => {
-              setStatus(initialStatus);
-              setRequestNumber((previous) => previous + 1);
-            }}
-          >
-            Aggiorna
-          </button>
+    <div className="site-shell" data-home={isHome} data-demo={isDemo || undefined}>
+      <StarField quality={quality} />
+      <header className="site-header">
+        <a className="site-brand" href="#/" aria-label="THE PLAN, Home">
+          <span className="brand-orbit" aria-hidden="true"><i /></span>
+          THE PLAN
+        </a>
+        {isDemo && <span className="demo-badge" role="note" title="Universo dimostrativo isolato: database ThePlanDemo, dati fittizi">Ambiente demo · dati fittizi</span>}
+        <div className="site-tools">
+          {isHome && <GraphicsQuality quality={quality} onChange={applyQuality} />}
+          <a className="site-status" href="#/stato" aria-label="Stato dei servizi" aria-current={isStatus ? "page" : undefined}>
+            <Icon name="activity" size={17} /><span>Stato dei servizi</span>
+          </a>
         </div>
-        <dl aria-live="polite" className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900">
-          <StatusRow name="API" status={status.api} />
-          <StatusRow name="PostgreSQL" status={status.database} />
-        </dl>
-      </section>
-    </motion.main>
+      </header>
+      <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
+        areaStats={areaStats.data} globalStats={globalStats.data}
+        dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
+      {sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
+        areaId={new URLSearchParams(route.split("?")[1] ?? "").get("area")}
+        projectId={new URLSearchParams(route.split("?")[1] ?? "").get("project")}
+        goalId={new URLSearchParams(route.split("?")[1] ?? "").get("goal")}
+        topicId={new URLSearchParams(route.split("?")[1] ?? "").get("topic")}
+        parentId={new URLSearchParams(route.split("?")[1] ?? "").get("parent")}
+      /> : taskId && <TaskDetail id={taskId} />}
+    </div>
   );
 }

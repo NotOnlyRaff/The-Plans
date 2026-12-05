@@ -1,3 +1,6 @@
-import { pgSchema } from "drizzle-orm/pg-core";
-
-export const thePlan = pgSchema("the_plan");
+export { thePlan } from "./namespace.js";
+export * from "./task-schema.js";
+export * from "./world-schema.js";
+export * from "./world-links-schema.js";
+export * from "./recurrence-schema.js";
+export * from "./temporal-schema.js";

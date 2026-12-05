@@ -13,3 +13,7 @@ coverage/
 *.sql
 !apps/api/drizzle/*.sql
 *.sql.gz
+*.tgz
+*.zip
+Thumbs.db
+.DS_Store

@@ -1,0 +1,124 @@
+/* Task Matrix and Mission Architect share the compact tree. Area pages use their existing variant. */
+.task-matrix .matrix-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem; margin-block-end: .85rem; }
+.task-matrix h1 { margin: 0; }
+.task-matrix .mission-filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(8rem, 1fr) minmax(8rem, 1fr);
+  align-items: end;
+  gap: .55rem;
+}
+.task-matrix .matrix-search, .task-matrix .mission-quick {
+  display: flex;
+  align-items: end;
+  gap: .55rem;
+  min-width: 0;
+}
+.task-matrix :is(.matrix-search, .mission-quick) label { flex: 1 1 10rem; min-width: 0; }
+.task-matrix :is(.matrix-clear, .matrix-advanced) { align-self: end; padding-block: .65rem; font-size: .86rem; }
+.task-matrix .mission-quick {
+  flex-wrap: wrap;
+  margin: .85rem 0 1.15rem;
+  padding: .65rem .75rem;
+  border-inline-start: 2px solid #6cc9e1;
+  background: #0c2b4080;
+}
+.task-matrix .mission-quick button { background: #15516c; }
+
+.mission-tree--compact { --tree-indent: clamp(5px, 1.15vw, 14px); }
+.mission-tree--compact .mission-tree__branch > ul { margin-inline-start: var(--tree-indent); }
+.mission-tree--compact .mission-tree__row {
+  min-height: 3.1rem;
+  padding: .3rem .45rem;
+  gap: .25rem .4rem;
+}
+.mission-tree--compact .mission-tree__branch[data-depth="0"] > .mission-tree__row {
+  border-inline-start: 2px solid #70cee1a6;
+  background: linear-gradient(90deg, #1b577465, #1b577415);
+}
+.mission-tree--compact .mission-tree__branch[data-completed="true"] > .mission-tree__row { border-inline-start-color: #7de6bd; }
+.mission-tree--compact .mission-tree__branch[data-completed="true"] > .mission-tree__row .mission-tree__complete { color: #a4ffda; }
+.mission-tree--compact .mission-tree__body { flex: 1 1 7rem; min-width: 0; line-height: 1.25; }
+.mission-tree--compact .mission-tree__title { font-size: .95rem; font-weight: 630; }
+.mission-tree--compact .mission-tree__meta {
+  width: auto;
+  margin: .2rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .18rem .55rem;
+  font-size: .78rem;
+  font-weight: 450;
+}
+.mission-tree--compact .mission-tree__priority { color: #bdd9f3; }
+.mission-tree--compact .mission-tree__priority[data-priority="HIGH"] { color: #ffd99c; }
+.mission-tree--compact .mission-tree__priority[data-priority="CRITICAL"],
+.mission-tree--compact time[data-overdue="true"] { color: #ffb6a4; }
+.mission-tree--compact .mission-tree__kind, .mission-tree--compact .mission-tree__progress { color: #a1e9fa; }
+.mission-tree--compact :is(.mission-tree__stem, .mission-tree__expand) { flex: 0 0 2.25rem; text-align: center; }
+.mission-tree--compact .mission-tree__complete { flex: 0 0 2.25rem; }
+.mission-tree--compact .mission-tree__more summary {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: #b6e9fa;
+  border-radius: .35rem;
+  list-style: none;
+}
+.mission-tree--compact .mission-tree__more summary::-webkit-details-marker { display: none; }
+.mission-tree--compact .mission-tree__more summary:focus-visible { outline: 2px solid #a9eeff; }
+.mission-tree--compact .mission-tree__more[open] { background: #092538; border-inline-start: 2px solid #6cc9e1 !important; }
+.mission-tree--compact .mission-tree__more[open] summary { justify-content: start; min-height: 1.75rem; }
+.mission-tree__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.mission-tree__branch-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .7rem; color: #b6dce9; font-size: .86rem; }
+.mission-tree__branch-progress progress {
+  appearance: none;
+  width: 8rem;
+  height: .4rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: #19394b;
+  color: #78e1ed;
+}
+.mission-tree__branch-progress progress::-webkit-progress-bar { background: #19394b; }
+.mission-tree__branch-progress progress::-webkit-progress-value { background: #78e1ed; }
+.mission-tree__branch-progress progress::-moz-progress-bar { background: #78e1ed; }
+.mission-tree--compact .mission-tree__inline { margin-inline-start: 0; }
+.mission-page .architect-form > .architect-essential { min-height: 0; padding: .75rem; gap: .7rem; margin-block: .6rem; }
+.mission-page .architect-essential textarea[name="notes"] { min-height: 5.5rem; resize: vertical; }
+.mission-page .architect-disclosure {
+  border: 0;
+  border-block-start: 1px solid #6cc9e147;
+  border-radius: 0;
+  margin: .25rem 0 0;
+  padding: .4rem 0 0;
+}
+.mission-page .architect-disclosure summary { color: #b0e9fa; padding: .22rem 0; }
+.mission-page .architect-disclosure[open] > summary { margin-block-end: .45rem; }
+.architect-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .6rem; }
+.mission-page .architect-structure { margin-block: 0; padding: 0; background: none; border: 0; }
+.architect-structure small { color: #b6dce9; display: block; margin-block-start: .4rem; }
+.mission-page .architect-checklist { padding: .55rem .7rem; }
+.architect-checklist__items { list-style: none; margin: .4rem 0; padding: 0; }
+.architect-checklist__items li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; padding-block: .2rem; }
+.mission-page .architect-checklist__items label { display: flex; align-items: center; }
+.mission-page .architect-checklist__items details { margin: 0; padding: 0; border: 0; }
+.mission-page .architect-checklist__add, .mission-page .architect-documents form { display: flex; flex-wrap: wrap; gap: .45rem; align-items: end; margin: .4rem 0; }
+.mission-page :is(.architect-checklist__add, .architect-documents) form label,
+.mission-page .architect-checklist__add label { flex: 1 1 10rem; min-width: 0; }
+.mission-page .architect-documents { padding: .55rem 0; background: none; border: 0; border-block-start: 1px solid #6cc9e147; }
+.mission-page .architect-documents h2 { margin: .15rem 0; }
+.mission-page .architect-dependencies { background: none; padding: .55rem 0; border: 0; border-block-start: 1px solid #6cc9e147; }
+.mission-page .architect-dependencies h2 { margin: .15rem 0; }
+.mission-page .architect-dependencies > p { margin-block: .35rem; }
+
+.cc-architect .mission-tree--compact .mission-tree__row { padding-inline-start: .3rem; }
+.cc-architect .mission-tree--compact .mission-tree__branch > ul { margin-inline-start: 6px; }
+@media (max-width: 700px) {
+  .task-matrix .mission-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-matrix .matrix-search { grid-column: 1 / -1; }
+  .mission-tree--compact .mission-tree__branch > ul { margin-inline-start: 0; border-inline-start: 1px solid #6cc9e145; }
+  .mission-tree--compact .mission-tree__row { padding-inline-start: calc(.15rem + var(--level) * 2px); }
+  .mission-tree--compact :is(.mission-tree__stem, .mission-tree__expand, .mission-tree__complete) { flex-basis: 2rem; }
+}

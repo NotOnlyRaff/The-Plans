@@ -8,6 +8,27 @@
       "when": 1796314649089,
       "tag": "0000_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796325958456,
+      "tag": "0001_universal_missions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796390702550,
+      "tag": "0002_temporal_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796486501541,
+      "tag": "0003_recurrence_integrity",
+      "breakpoints": true
     }
   ]
 }

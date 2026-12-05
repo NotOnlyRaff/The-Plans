@@ -1,0 +1,65 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [8 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Title (Registro attività sportive \(demo\)) /Author (THE PLAN demo) /Producer (THE PLAN demo materials) /CreationDate (D:20261205090000+01'00') >>
+endobj
+7 0 obj
+<< /Length 2372 >>
+stream
+BT /F2 19 Tf 0.08 0.16 0.36 rg 56 790 Td (Registro attività sportive) Tj ET
+BT /F1 10 Tf 0.4 g 56 766.5 Td (Diario dimostrativo · dati fittizi · non contiene indicazioni mediche né programmi riabilitativi) Tj ET
+0.75 0.6 0.2 RG 1.2 w 56 748 m 539 748 l S
+BT /F1 10.5 Tf 0.1 g 56 732 Td (Stampa del foglio di calcolo registro-attivita-sportive.csv. Le sessioni seguono la serie) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 717 Td (ricorrente «Allenamento leggero» \(lunedì e giovedì alle 18:00\); il programma reale va deciso) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 702 Td (solo con il fisioterapista.) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 681 Td (Data        G.   Attività                                  Prev. Eff. Fatica) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 667 Td (----------  ---  ----------------------------------------  ----- ---- ------) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 653 Td (2026-11-16  Lun  Mobilità generale e cyclette leggera         60   55      4) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 639 Td (2026-11-19  Gio  Cyclette e tecnica di palleggio al muro      60   60      5) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 625 Td (2026-11-23  Lun  Camminata veloce e mobilità                  60   50      4) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 611 Td (2026-11-26  Gio  — saltata —                                  60    0      -) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 597 Td (2026-12-01  Mar  Cyclette e bagher contro il muro             60   65      5) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 583 Td (2026-12-03  Gio  Mobilità, cyclette, palleggio in coppia      60   60      6) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 569 Td (----------  ---  ----------------------------------------  ----- ---- ------) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 555 Td (Totale minuti                                                 360  290) Tj ET
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 529 Td (Note della settimana) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 509.5 Td (•  Una sessione saltata \(26 novembre\) e una spostata \(dal 30 novembre al 1 dicembre\):) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 494.5 Td (   restano visibili nelle occorrenze della serie.) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 479.5 Td (•  Prossimo appuntamento di fisioterapia \(fittizio\): mercoledì 9 dicembre alle 17:00.) Tj ET
+BT /F1 8 Tf 0.45 g 56 30 Td (Registro attività sportive \(demo\) · materiale dimostrativo · pagina 1 di 1) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000415 00000 n 
+0000000581 00000 n 
+0000003005 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R /Info 6 0 R >>
+startxref
+3151
+%%EOF

@@ -1,6 +1,6 @@
 # THE PLAN
 
-THE PLAN è un Personal Command System sviluppato in locale. La Foundation comprende una pagina React che legge lo stato dell'API e di PostgreSQL.
+THE PLAN è un Personal Command System sviluppato in locale. La Home è il Cosmic Command Center, con un Reattore che alterna principi e anteprime delle missioni e sei sfere navigabili. Aprendo il Reattore compare il workspace olografico. La voce **Stato dei servizi** apre la vista della Foundation dedicata all'API e a PostgreSQL.
 
 ## Avvio su Windows
 
@@ -22,7 +22,9 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Apri `http://127.0.0.1:5173`. Per verificare direttamente l'API da un secondo terminale, esegui `Invoke-RestMethod http://127.0.0.1:3001/health` e `Invoke-RestMethod http://127.0.0.1:3001/ready`. Usa `Ctrl+C` nel terminale di sviluppo e `pnpm db:stop` per fermare i servizi. Il volume PostgreSQL conserva i dati tra gli avvii.
+Apri `http://127.0.0.1:5173`. La Home funziona anche avviando solo Vite con `pnpm --filter @the-plan/web dev`. Per verificare direttamente l'API da un secondo terminale, esegui `Invoke-RestMethod http://127.0.0.1:3001/health` e `Invoke-RestMethod http://127.0.0.1:3001/ready`. Usa `Ctrl+C` nel terminale di sviluppo e `pnpm db:stop` per fermare i servizi. Il volume PostgreSQL conserva i dati tra gli avvii.
+
+Per il centro operativo seleziona **Apri reattore** nella sfera. Su desktop trascina dalla cornice HUD e ridimensiona dall'angolo inferiore destro. Il dock apre e recupera le proiezioni. Il layout viene salvato nel browser e **Reset** chiede conferma prima di ripristinarlo. Digita `help` in Jarvis per vedere i comandi locali disponibili.
 
 ### PostgreSQL e pgAdmin
 
@@ -36,13 +38,46 @@ Apri `http://127.0.0.1:5173`. Per verificare direttamente l'API da un secondo te
 - **Docker segnala che manca `dockerDesktopLinuxEngine`.** Apri Docker Desktop, seleziona i container Linux e attendi l'avvio del motore. Se utilizzi il backend WSL 2, verifica `wsl --status` in un PowerShell locale e che la virtualizzazione sia attiva.
 - **Una porta è occupata.** Modifica `WEB_PORT`, `API_PORT` o `POSTGRES_PORT` in `.env` e riavvia i servizi interessati. PostgreSQL Compose usa `5433` sull'host per convivere con un'istanza nativa sulla `5432`.
 
+## Ambienti separati
+
+| Ambiente | Database | Allegati | Avvio |
+| --- | --- | --- | --- |
+| Personale | `DATABASE_URL` nel `.env` | `.local/attachments/` | `pnpm dev` (5173, API 3001) |
+| Demo | ThePlanDemo, progetto Compose `the-plan-demo`, porta 5434, `infra/demo/demo.env` | `.local/demo/attachments/` | `pnpm demo:start`, `demo:reset`, `demo:check`, `demo:stop` (5174, API 3101) |
+| Test | PostgreSQL usa e getta con database `audit` | cartella temporanea (`PLAN_ATTACHMENT_DIR`) | variabili `DATABASE_URL`, `API_PORT`, `WEB_PORT`, `THE_PLAN_TEST_DATABASE_URL`, `THE_PLAN_TEST_URL` |
+
+Le variabili d'ambiente hanno la precedenza sul `.env`. I test di integrazione API partono solo con `THE_PLAN_TEST_DATABASE_URL`; gli scenari Chrome in `apps/web/test/browser/` rifiutano un database che non si chiami `audit`. Non eseguire mai test o migrazioni di prova sul database del `.env`.
+
+## Backup e ripristino
+
+Un backup completo comprende il database e la cartella degli allegati (`PLAN_ATTACHMENT_DIR`, di default `.local/attachments/`): i file sono salvati con l'id della riga `the_plan.attachments` come nome. Gli strumenti `pg_dump` e `pg_restore` devono avere una versione maggiore o uguale a quella del server (ad esempio `C:\Program Files\PostgreSQL\18\bin`). Ferma l'API durante il backup, così database e allegati restano allineati.
+
+```powershell
+$pg = "C:\Program Files\PostgreSQL\18\bin"
+$stamp = Get-Date -Format "yyyyMMdd-HHmm"
+$dest = ".local\backup\$stamp"
+New-Item -ItemType Directory -Force $dest | Out-Null
+& "$pg\pg_dump.exe" --format=custom --no-owner --file "$dest\ThePlan.dump" "<DATABASE_URL>"
+Compress-Archive -Path ".local\attachments\*" -DestinationPath "$dest\attachments.zip"
+```
+
+Per il ripristino crea un database **nuovo e vuoto**, ripristina il dump, estrai gli allegati in una cartella nuova e controlla prima di sostituire quella in uso. `pnpm db:migrate` sul database ripristinato non deve applicare nulla.
+
+```powershell
+& "$pg\createdb.exe" -h 127.0.0.1 -p <porta> -U <utente> ThePlanRestore
+& "$pg\pg_restore.exe" --no-owner --exit-on-error -d "<URL del database ThePlanRestore>" "$dest\ThePlan.dump"
+Expand-Archive "$dest\attachments.zip" -DestinationPath ".local\attachments-restore"
+```
+
+Per l'istanza Compose si possono usare gli stessi comandi verso la porta 5433. La procedura è stata provata nello Sprint 03.7 su un database di test isolato (conteggi, registro migrazioni, hash dei file e download tramite API identici). Dump e archivi restano fuori da Git (`.local/`, `*.dump`, `*.zip`).
+
 ## Comandi di verifica
 
 | Comando | Risultato atteso |
 | --- | --- |
 | `pnpm lint` | Analisi statica dei sorgenti e delle configurazioni. |
 | `pnpm typecheck` | Verifica TypeScript per web, API e contratti. |
-| `pnpm test` | Test delle rotte e dello stato frontend. Funziona senza PostgreSQL. |
+| `pnpm test` | Test delle rotte e dello stato frontend. Funziona senza PostgreSQL; con `THE_PLAN_TEST_DATABASE_URL` esegue anche i test di integrazione. |
 | `pnpm build` | Build Vite e compilazione Node.js in `dist` nei rispettivi workspace. |
 | `pnpm db:generate` | Genera i file SQL e i metadati Drizzle dopo una modifica allo schema. |
 | `pnpm db:migrate` | Applica le migrazioni pendenti al database configurato. |
@@ -50,3 +85,9 @@ Apri `http://127.0.0.1:5173`. Per verificare direttamente l'API da un secondo te
 Per avviare gli artefatti compilati, usa `pnpm --filter @the-plan/api start` e `pnpm --filter @the-plan/web preview` in terminali separati dopo la build. Vite indica l'indirizzo di anteprima.
 
 La documentazione descrive architettura, migrazioni ed esito del collaudo. [Foundation](docs/foundation.md)
+
+La guida Expanding Energy Spheres descrive l'interazione corrente dei satelliti. Living Universe descrive l'ambiente e il collaudo del renderer. [Sfere espandibili](docs/sprint-01.3.md) · [Living Universe](docs/sprint-01.2.md) · [Home orbitale](docs/sprint-01.1.md) · [Sprint 01](docs/sprint-01.md)
+
+Lo [stato del progetto](docs/STATUS.md) e la [guida al workspace dello Sprint 02B](docs/sprint-02b.md) descrivono le funzioni attuali. Lo [Sprint 02A](docs/sprint-02a.md) documenta la composizione visiva di partenza.
+
+La revisione dell'esperienza missioni è descritta in [Sprint 03.2](docs/sprint-03.2.md), [Prodotto](docs/PRODUCT.md), [Design](docs/DESIGN.md) e [Componenti condivisi](docs/COMPONENTS.md). Lo stato aggiornato al checkpoint dello Sprint 03.7 è in [STATUS](docs/STATUS.md).

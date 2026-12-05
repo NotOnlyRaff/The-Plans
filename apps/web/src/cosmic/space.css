@@ -1,0 +1,26 @@
+.deep-space {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  isolation: isolate;
+  pointer-events: none;
+  overflow: hidden;
+  background: #030711;
+}
+
+.deep-space > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.space-renderer { visibility: hidden; }
+.deep-space[data-renderer="webgl"] .space-renderer { visibility: visible; }
+.deep-space[data-renderer="webgl"] .space-fallback { visibility: hidden; }
+
+.space-vignette {
+  background:
+    radial-gradient(ellipse 66% 64% at 50% 46%, transparent 42%, rgb(3 5 14 / 25%) 74%, rgb(1 3 10 / 83%) 100%),
+    radial-gradient(ellipse 92% 79% at 50% 43%, transparent 56%, rgb(1 3 8 / 77%) 100%);
+}

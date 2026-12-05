@@ -1,0 +1,25 @@
+.mission-page { position: relative; z-index: 3; width: min(1050px, calc(100% - 2rem)); margin: 6rem auto 3rem; padding: clamp(1.2rem, 3vw, 2.5rem); color: #e8f4ff; background: linear-gradient(130deg, #0b1c31eb, #07111fe8); border: 1px solid #65cbe658; border-radius: 1.2rem; box-shadow: 0 0 50px #0418279c; }
+.mission-page h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); margin: .5rem 0 1rem; }
+.mission-page h2 { font-size: 1.1rem; margin-top: 1rem; }
+.mission-page a { color: #94e5ff; }
+.mission-page form, .mission-page fieldset { display: grid; gap: .8rem; margin: 1rem 0; }
+.mission-page fieldset { border: 1px solid #5ec4db55; border-radius: .7rem; padding: 1rem; }
+.mission-page label { display: grid; gap: .3rem; font-size: .95rem; }
+.mission-page input, .mission-page textarea, .mission-page select { width: 100%; max-width: 100%; box-sizing: border-box; padding: .55rem .65rem; background: #06121f; border: 1px solid #6dc3dc79; border-radius: .35rem; color: #f0f8ff; font: inherit; }
+.mission-page input[type="checkbox"] { width: auto; margin-right: .4rem; }
+.mission-page button { justify-self: start; padding: .55rem .85rem; background: #123954; border: 1px solid #77daf1a6; border-radius: .35rem; color: #e8f6ff; font: inherit; cursor: pointer; }
+.mission-page button:disabled { opacity: .5; cursor: default; }
+.mission-page :is(button, input, select, textarea, a):focus-visible { outline: 2px solid #a9eeff; outline-offset: 3px; }
+.mission-page details { margin: 1rem 0; padding: .8rem 1rem; border: 1px solid #5ec4db55; border-radius: .7rem; }
+.mission-page summary { cursor: pointer; font-weight: 650; }
+.mission-page [role="alert"] { color: #ffb5ad; }
+.mission-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.mission-filters form { display: flex; align-items: end; margin: 0; }
+.mission-quick { display: flex !important; flex-wrap: wrap; align-items: end; }
+.mission-list { display: grid; gap: .45rem; padding: 0; list-style: none; }
+.mission-list li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; padding: .8rem; border-bottom: 1px solid #6dc3dc44; }
+.mission-list span { color: #b6d2e0; }
+@media (max-width: 600px) { .mission-page { width: calc(100% - 1rem); margin-top: 5rem; padding: 1rem; } .mission-filters, .mission-filters form { display: grid; width: 100%; } }
+
+/* Sprint 03.4.1: return link to the view the mission was opened from. */
+.mission-page__origin { margin-left: 1.25rem; }

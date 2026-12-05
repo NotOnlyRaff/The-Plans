@@ -1,0 +1,192 @@
+.command-center {
+  --core-size: clamp(16rem, min(36.5vw, 60svh), 33rem);
+  --core-y: 48%;
+  position: relative;
+  isolation: isolate;
+  height: 100svh;
+  min-height: 32rem;
+  overflow: clip;
+}
+
+.orbital-navigation {
+  --expanded-diameter: 224;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.satellite {
+  --sphere-diameter: clamp(18px, 1.65vw, 24px);
+  --sphere-ease: cubic-bezier(0.35, 0, 0.19, 1);
+  position: absolute;
+  top: var(--orbit-y);
+  left: var(--orbit-x);
+  width: 44px;
+  height: 44px;
+  translate: -50% -50%;
+  color: var(--sector-accent);
+}
+
+.satellite:focus-within { z-index: 1; }
+.satellite[data-expanded="true"] { z-index: 2; }
+
+.satellite__link {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(44px, var(--sphere-diameter));
+  height: max(44px, var(--sphere-diameter));
+  display: grid;
+  place-items: center;
+  translate: calc(-50% + var(--sphere-x, 0px)) calc(-50% + var(--sphere-y, 0px));
+  color: inherit;
+  border-radius: 50%;
+  text-decoration: none;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: width 440ms var(--sphere-ease), height 440ms var(--sphere-ease), translate 440ms var(--sphere-ease);
+}
+
+.satellite__link:focus-visible { outline-offset: 3px; }
+
+.satellite__core {
+  position: absolute;
+  width: var(--sphere-diameter);
+  height: var(--sphere-diameter);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 38% 30%, #fff8f1 0%, color-mix(in srgb, currentColor 32%, #fff) 11%, transparent 40%),
+    radial-gradient(ellipse at 54% 46%, currentColor 12%, color-mix(in srgb, currentColor 67%, #08162b) 38%, transparent 72%);
+  box-shadow: 0 0 14px color-mix(in srgb, currentColor 47%, transparent), 0 0 31px color-mix(in srgb, currentColor 25%, transparent);
+  transition: width 440ms var(--sphere-ease), height 440ms var(--sphere-ease), box-shadow 400ms ease;
+}
+
+.satellite[data-expanded="false"] :is(.satellite__link, .satellite__core) { transition-delay: 80ms; }
+.satellite[data-expanded="true"] .satellite__core {
+  box-shadow: 0 0 20px color-mix(in srgb, currentColor 52%, transparent), 0 0 52px color-mix(in srgb, currentColor 27%, transparent);
+}
+
+.satellite__surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 72%, #d7efff);
+  background:
+    radial-gradient(ellipse at 35% 31%, #060e1e 19%, color-mix(in srgb, currentColor 11%, #091326) 56%, transparent 78%),
+    radial-gradient(circle at 54% 38%, #040c18 43%, color-mix(in srgb, currentColor 59%, #152640) 77%, currentColor 91%),
+    #071323;
+  box-shadow: inset 0 0 18px color-mix(in srgb, currentColor 50%, transparent);
+  opacity: 0;
+  transition: opacity 310ms ease;
+  pointer-events: none;
+}
+
+.satellite__surface::before, .satellite__surface::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.satellite__surface::before {
+  background:
+    repeating-conic-gradient(from 25deg, transparent 0deg 17deg, color-mix(in srgb, currentColor 53%, transparent) 25deg, transparent 39deg),
+    radial-gradient(circle at 64% 44%, transparent 61%, #d2f6ff8c 76%, transparent 79%);
+  mask-image: radial-gradient(circle, transparent 46%, #000 74%, #0006 96%);
+  animation: energy-grain calc(var(--node-period) * 2.8) var(--node-delay) linear infinite;
+}
+
+.satellite__surface::after {
+  background:
+    radial-gradient(ellipse at 82% 24%, #edfaff 0%, currentColor 2%, transparent 17%),
+    radial-gradient(ellipse at 22% 78%, currentColor 0%, transparent 16%);
+  opacity: 0.8;
+  mix-blend-mode: screen;
+}
+
+.satellite[data-expanded="true"] .satellite__surface { opacity: 1; }
+
+.satellite__content {
+  position: absolute;
+  inset: 16% 12% 14%;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  place-items: center;
+  gap: 0.2rem;
+  color: #eef7ff;
+  text-align: center;
+  text-shadow: 0 1px 5px #03101e;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 105ms ease, visibility 105ms;
+}
+
+.satellite[data-expanded="true"] .satellite__content {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms ease 205ms, visibility 0s linear 205ms;
+}
+
+.satellite__title {
+  font-size: clamp(0.7rem, calc(var(--sphere-diameter) * 0.084), 0.96rem);
+  font-weight: 680;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.satellite__stats {
+  display: grid;
+  color: #c3d4e5;
+  font-size: clamp(0.67rem, calc(var(--sphere-diameter) * 0.077), 0.83rem);
+  line-height: 1.24;
+  text-wrap: balance;
+}
+.satellite__preview { display: grid; align-content: center; gap: .16rem; width: 100%; color: #e4f4ff; font-size: clamp(.72rem, calc(var(--sphere-diameter) * .059), .88rem); line-height: 1.15; }
+.satellite__preview > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.satellite__action {
+  position: relative;
+  color: color-mix(in srgb, var(--sector-accent) 46%, #ecf8ff);
+  font-size: clamp(0.67rem, calc(var(--sphere-diameter) * 0.07), 0.79rem);
+  font-weight: 620;
+  line-height: 1.12;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+}
+
+.satellite__action::after {
+  position: absolute;
+  inset: -14px -10px -8px;
+  content: "";
+}
+
+.satellite[data-expanded="true"] .satellite__action { pointer-events: auto; }
+
+@keyframes energy-grain { to { transform: rotate(360deg); } }
+
+@media (max-width: 1050px) {
+  .orbital-navigation { --expanded-diameter: 190; }
+}
+
+@media (max-width: 670px) {
+  .command-center {
+    --core-size: clamp(11.9rem, min(64vw, 44svh), 21rem);
+    --core-y: 45%;
+    min-height: 41rem;
+  }
+  .orbital-navigation { --expanded-diameter: 166; }
+  .satellite { top: var(--compact-orbit-y); left: var(--compact-orbit-x); }
+  .satellite__preview > span:nth-child(n+3) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .satellite :is(.satellite__link, .satellite__core, .satellite__surface, .satellite__content),
+  .satellite__surface::before {
+    animation: none;
+    transition: none;
+  }
+}

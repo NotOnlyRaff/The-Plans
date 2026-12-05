@@ -2,6 +2,21 @@
 
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background-color: #10131c;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background-color: #050811;
+  color: #e4edf9;
 }
+
+body {
+  min-width: 280px;
+  min-height: 100svh;
+}
+
+button:enabled { cursor: pointer; }
+
+:focus-visible {
+  outline: 2px solid #9de7f5;
+  outline-offset: 4px;
+}
+
+h1[tabindex="-1"]:focus { outline: none; }

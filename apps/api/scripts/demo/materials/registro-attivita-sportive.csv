@@ -1,0 +1,9 @@
+﻿# Registro attività sportive — DATI FITTIZI per l'universo demo di THE PLAN (nessuna indicazione medica)
+data;giorno;attivita;minuti_previsti;minuti_effettivi;fatica_percepita_1_10;note
+2026-11-16;Lun;Mobilità generale e cyclette leggera;60;55;4;Sessione dimostrativa
+2026-11-19;Gio;Cyclette e tecnica di palleggio al muro;60;60;5;Palleggi controllati, nessun salto
+2026-11-23;Lun;Camminata veloce e mobilità;60;50;4;Finita prima per impegni
+2026-11-26;Gio;— saltata —;60;0;;Esame e consegna in ufficio
+2026-12-01;Mar;Cyclette e bagher contro il muro;60;65;5;Spostata da lunedì 30
+2026-12-03;Gio;Mobilità, cyclette, palleggio in coppia;60;60;6;Buone sensazioni (dati fittizi)
+TOTALE;;;360;290;;

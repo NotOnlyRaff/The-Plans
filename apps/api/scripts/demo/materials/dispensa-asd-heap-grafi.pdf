@@ -1,0 +1,121 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [8 0 R 10 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Title (Dispensa ASD ∑ Heap e grafi) /Author (THE PLAN demo) /Producer (THE PLAN demo materials) /CreationDate (D:20261205090000+01'00') >>
+endobj
+7 0 obj
+<< /Length 4337 >>
+stream
+BT /F2 19 Tf 0.08 0.16 0.36 rg 56 790 Td (Dispensa ∑ Heap e grafi) Tj ET
+BT /F1 10 Tf 0.4 g 56 766.5 Td (Algoritmi e Strutture Dati ∑ preparazione all'appello di gennaio 2027 ∑ dispensa originale di esempio \(demo\)) Tj ET
+0.75 0.6 0.2 RG 1.2 w 56 748 m 539 748 l S
+BT /F1 10.5 Tf 0.1 g 56 732 Td (Questa dispensa riassume due argomenti del programma: le code di priorit‡ realizzate con) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 717 Td (heap binari e le visite dei grafi con il cammino minimo di Dijkstra. » pensata per il) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 702 Td (ripasso: definizioni, costi e un esercizio per sezione.) Tj ET
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 677 Td (1. Heap binario) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 657.5 Td (Un heap binario \(min-heap\) Ë un albero binario quasi completo in cui ogni nodo ha chiave) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 642.5 Td (minore o uguale a quella dei figli. Si memorizza in un array: il nodo in posizione i ha i) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 627.5 Td (figli in 2i+1 e 2i+2 e il padre in floor\(\(i-1\)/2\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 608.5 Td (ï  insert: si aggiunge in fondo e si fa risalire \(sift-up\). Costo O\(log n\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 593.5 Td (ï  extract-min: si prende la radice, si sposta l'ultimo elemento in cima e lo si fa) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 578.5 Td (   scendere \(sift-down\). Costo O\(log n\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 563.5 Td (ï  build-heap: sift-down da floor\(n/2\)-1 fino a 0. Costo O\(n\), non O\(n log n\): la maggior) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 548.5 Td (   parte dei nodi sta vicino alle foglie.) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 533.5 Td (ï  heapsort: build-heap e poi n estrazioni. Costo O\(n log n\), ordinamento in loco, non) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 518.5 Td (   stabile.) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 501.5 Td (siftDown\(A, i, n\):) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 487.5 Td (  loop:) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 473.5 Td (    m = i; l = 2i+1; r = 2i+2) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 459.5 Td (    if l < n and A[l] < A[m]: m = l) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 445.5 Td (    if r < n and A[r] < A[m]: m = r) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 431.5 Td (    if m == i: return) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 417.5 Td (    swap\(A[i], A[m]\); i = m) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 397.5 Td (Esercizio 1. Applica build-heap all'array [9, 4, 7, 1, 8, 2, 6] mostrando l'array dopo ogni) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 382.5 Td (chiamata a siftDown. Quanti scambi servono in tutto?) Tj ET
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 357.5 Td (2. Rappresentare un grafo) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 338 Td (Con n vertici e m archi: la matrice di adiacenza occupa O\(n≤\) e risponde in O\(1\) a ´esiste) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 323 Td (l'arco \(u, v\)?ª; le liste di adiacenza occupano O\(n + m\) e sono la scelta naturale per grafi) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 308 Td (sparsi e per le visite.) Tj ET
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 283 Td (3. Visite BFS e DFS) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 263.5 Td (ï  BFS usa una coda, visita per livelli e trova i cammini con il minor numero di archi.) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 248.5 Td (   Costo O\(n + m\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 233.5 Td (ï  DFS usa la ricorsione \(o una pila\), classifica gli archi e serve per l'ordinamento) Tj ET
+BT /F1 10.5 Tf 0.1 g 64 218.5 Td (   topologico e le componenti fortemente connesse. Costo O\(n + m\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 203.5 Td (Esercizio 2. Su un grafo orientato aciclico che rappresenta le dipendenze fra missioni,) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 188.5 Td (quale visita usi per proporre un ordine di esecuzione? Giustifica con i tempi di fine) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 173.5 Td (visita.) Tj ET
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 148.5 Td (4. Cammini minimi: Dijkstra) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 129 Td (Con pesi non negativi, Dijkstra estrae ogni volta il vertice non definitivo con distanza) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 114 Td (minima. Con un min-heap come coda di priorit‡ il costo Ë O\(\(n + m\) log n\).) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 93 Td (dijkstra\(G, s\):) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 79 Td (  dist[v] = inf per ogni v; dist[s] = 0) Tj ET
+BT /F1 8 Tf 0.45 g 56 30 Td (Dispensa ASD ∑ Heap e grafi ∑ materiale dimostrativo ∑ pagina 1 di 2) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2239 >>
+stream
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 790 Td (  Q = min-heap con \(0, s\)) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 776 Td (  while Q non vuota:) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 762 Td (    \(d, u\) = extractMin\(Q\)) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 748 Td (    if d > dist[u]: continue) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 734 Td (    for \(u, v, w\) in G.adj[u]:) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 720 Td (      if dist[u] + w < dist[v]:) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 706 Td (        dist[v] = dist[u] + w; insert\(Q, \(dist[v], v\)\)) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 686 Td (PerchÈ i pesi negativi rompono l'algoritmo: un vertice reso definitivo potrebbe essere) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 671 Td (migliorato pi˘ tardi passando da un arco negativo. In quel caso si usa Bellman-Ford, O\(n∑m\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 652 Td (Esercizio 3. Esegui Dijkstra da A sul grafo AñB \(4\), AñC \(1\), CñB \(2\), BñD \(5\), CñD \(8\).) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 637 Td (Scrivi l'ordine di estrazione e le distanze finali.) Tj ET
+0.8 g 0.6 w 56 614 m 539 614 l S
+BT /F2 13 Tf 0.08 0.16 0.36 rg 56 598 Td (Tabella dei costi da ricordare) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 576.5 Td (Struttura / algoritmo      Tempo              Spazio) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 562.5 Td (heap: insert / extractMin  O\(log n\)           O\(n\)) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 548.5 Td (build-heap                 O\(n\)               O\(1\) extra) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 534.5 Td (heapsort                   O\(n log n\)         O\(1\) extra) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 520.5 Td (BFS / DFS \(liste\)          O\(n + m\)           O\(n\)) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 506.5 Td (Dijkstra con heap          O\(\(n + m\) log n\)   O\(n\)) Tj ET
+BT /F3 9.5 Tf 0.15 0.2 0.25 rg 70 492.5 Td (Bellman-Ford               O\(n ∑ m\)           O\(n\)) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 472.5 Td (Soluzioni sintetiche. Es. 1: heap finale [1, 4, 2, 9, 8, 7, 6]. Es. 3: ordine A, C, B, D;) Tj ET
+BT /F1 10.5 Tf 0.1 g 56 457.5 Td (distanze A=0, C=1, B=3, D=8.) Tj ET
+BT /F1 8 Tf 0.45 g 56 30 Td (Dispensa ASD ∑ Heap e grafi ∑ materiale dimostrativo ∑ pagina 2 di 2) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000128 00000 n 
+0000000225 00000 n 
+0000000327 00000 n 
+0000000422 00000 n 
+0000000580 00000 n 
+0000004969 00000 n 
+0000005115 00000 n 
+0000007406 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R /Info 6 0 R >>
+startxref
+7553
+%%EOF

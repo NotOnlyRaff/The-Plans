@@ -1,0 +1,125 @@
+export type TaskStatus = "TODO" | "IN_PROGRESS" | "WAITING" | "BLOCKED" | "COMPLETED" | "CANCELLED";
+export type TaskPriority = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+export type PriorityMode = "MANUAL" | "ASSISTED";
+
+export interface AreaTaskStats {
+  pendingTasks: number;
+  completedTasks: number;
+  highPriorityTasks: number;
+  inProgressTasks: number;
+}
+
+export interface GlobalTaskStats {
+  totalActive: number;
+  totalCompleted: number;
+  totalInProgress: number;
+  totalHighPriority: number;
+  totalOverdue: number;
+  totalCancelled: number;
+}
+
+export interface TaskSummary {
+  id: string;
+  title: string;
+  description: string;
+  notes: string;
+  label: string;
+  areaId: string | null;
+  projectId: string | null;
+  goalId: string | null;
+  topicId: string | null;
+  parentId: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  importance: number | null;
+  priorityMode: PriorityMode;
+  essential: boolean | null;
+  sortOrder: number;
+  dueOn: string | null;
+  dueAt: string | null;
+  scheduledOn: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  estimatedMinutes: number | null;
+  actualMinutes: number | null;
+  autoCompleteChildren: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  deletedAt: string | null;
+  overdue: boolean;
+  tags: string[];
+  childCount: number;
+  completedChildren: number;
+}
+
+export type TaskInput = Partial<Pick<TaskSummary, "description" | "notes" | "label" | "areaId" | "projectId" |
+  "goalId" | "topicId" | "parentId" | "status" | "priority" | "importance" | "priorityMode" | "essential" |
+  "sortOrder" | "dueOn" | "dueAt" | "scheduledOn" | "startsAt" | "endsAt" | "estimatedMinutes" |
+  "actualMinutes" | "autoCompleteChildren" | "tags" | "version">> & {
+  title?: string;
+  otherAreaIds?: string[];
+  links?: string[];
+  resourceIds?: string[];
+  overrideReason?: string;
+  origin?: "local" | "jarvis";
+};
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  sortOrder: number;
+  completedAt: string | null;
+  promotedTaskId: string | null;
+  /** Sprint 03.4.3 · optimistic version of the item. */
+  version: number;
+}
+
+export interface TaskAttachment {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+export interface TaskHistory {
+  id: string;
+  action: string;
+  changes: Record<string, unknown>;
+  origin: string;
+  createdAt: string;
+}
+
+export interface TaskDetail extends TaskSummary {
+  otherAreaIds: string[];
+  links: string[];
+  resources: { id: string; title: string; url: string | null }[];
+  children: TaskSummary[];
+  checklist: ChecklistItem[];
+  blocking: (Pick<TaskSummary, "id" | "title" | "status" | "deletedAt"> & {
+    /** Sprint 03.4.3 · set when the linked mission is an ancestor or a descendant of this one: no longer allowed. */
+    hierarchy?: "ancestor" | "descendant" | null;
+  })[];
+  dependents: TaskDetail["blocking"];
+  attachments: TaskAttachment[];
+  history: TaskHistory[];
+  /** Sprint 03.4.3 · version token of the dependencies in both directions; sent back when changing them. */
+  dependenciesToken: string;
+}
+
+/** Sprint 03.4.3 · response of PATCH /tasks/:id. */
+export type TaskUpdateResult = TaskSummary & {
+  /** True when auto-completion was just switched on and every subtask is already completed: ask before completing. */
+  autoCompletionReady?: boolean;
+};
+
+export interface DependencyIssue {
+  taskId: string;
+  taskTitle: string;
+  dependencyId: string;
+  dependencyTitle: string;
+  relation: "dependsOnAncestor" | "dependsOnDescendant";
+}

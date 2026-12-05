@@ -1,0 +1,301 @@
+.cc-projection .cc-projection__chrome {
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  margin-block: -6px 0;
+}
+
+.cc-projection .cc-projection__index,
+.cc-projection .cc-projection__grip span {
+  color: #a9e3ea;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cc-projection__grip {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: 5px;
+  padding-inline-end: 4px;
+  text-align: start;
+  touch-action: none;
+  user-select: none;
+}
+
+.cc-projection__grip:enabled { cursor: grab; }
+.cc-projection__grip:active:enabled { cursor: grabbing; }
+
+.cc-projection__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.cc-projection .cc-projection__controls button,
+.cc-projection__resize {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: #a9d8e1;
+}
+
+.cc-projection :is(.cc-projection__controls button, .cc-projection__grip, .cc-projection__resize):is(:hover, :focus-visible) {
+  border-color: #9ee8ef;
+  background: #81ecf407;
+  color: #effeff;
+  filter: drop-shadow(0 0 5px #9ae9f3aa);
+}
+
+.cc-projection :is(.cc-projection__controls button, .cc-projection__grip, .cc-projection__resize) svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.cc-projection__resize {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 1;
+  touch-action: none;
+  user-select: none;
+}
+
+.cc-projection .cc-projection__resize:enabled { cursor: nwse-resize; }
+
+.cc-projection__inner:has(+ .cc-projection__resize) .cc-projection__footer {
+  margin-inline-end: 15px;
+}
+
+.cc-projection .cc-projection__heading,
+.cc-projection .cc-projection__rule,
+.cc-projection .cc-projection__footer {
+  flex: none;
+}
+
+.cc-projection .cc-projection__heading {
+  margin-top: clamp(8px, 1.65vh, 18px);
+}
+
+.cc-projection .cc-projection__heading :is(p, h2),
+.cc-projection .cc-projection__footer {
+  text-transform: uppercase;
+}
+
+.cc-projection .cc-projection__heading h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cc-projection__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #78b9c9 #092536;
+}
+
+.cc-projection__body > :is(.cc-mission, .cc-timeline) {
+  flex: 1 0 auto;
+}
+
+.cc-projection .cc-mission__rows > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.cc-projection .cc-mission__rows dt {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 5px;
+}
+
+.cc-projection .cc-mission__rows dd {
+  color: #a9c5cd;
+  font-size: 12px;
+}
+
+.cc-projection .cc-projection__footer {
+  align-items: center;
+}
+
+.cc-projection .cc-projection__signal {
+  opacity: .63;
+}
+
+.cc-projection .cc-projection__signal[data-active="true"] {
+  opacity: 1;
+  text-shadow: 0 0 11px #91e9ef;
+}
+
+.cc-module-list,
+.cc-jarvis-surface {
+  margin-top: 16px;
+  color: #c1e0e6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cc-module-list__entry {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 7px;
+  border-bottom: 1px solid #7dbcc42c;
+  text-align: start;
+}
+
+.cc-module-list__action {
+  flex: none;
+  color: #9de2eb;
+  font-size: 12px;
+}
+
+.cc-module-list__entry:focus-visible,
+.cc-jarvis-surface__action:focus-visible {
+  outline-offset: -2px;
+}
+
+.cc-module-list__entry:hover,
+.cc-jarvis-surface__action:hover {
+  background: #7de8f00d;
+  color: #effeff;
+}
+
+.cc-jarvis-surface kbd {
+  color: #cefcff;
+}
+
+.cc-jarvis-surface__action {
+  min-height: 44px;
+  margin-top: 8px;
+  border-bottom: 1px solid #7dbcc463;
+  color: #acebf1;
+}
+
+@media (max-width: 600px) {
+  .cc-projection .cc-projection__chrome {
+    margin-block: -10px -3px;
+  }
+
+  .cc-projection .cc-projection__controls button {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .cc-projection .cc-projection__inner {
+    padding-block: 14px;
+  }
+}
+
+/* Sprint 03.4.4 · Holographic Mission Architect: the mission editor inside a projection. */
+.cc-projection--mission { --panel-angle: 0deg; }
+/* Still a translucent surface, but dense enough that an editor stays legible above other projections. */
+.cc-projection--mission .cc-projection__edge { background-color: #04101bd9; backdrop-filter: blur(9px); }
+.cc-projection--mission[data-active="true"] .cc-projection__edge { background-color: #04101bf0; }
+.cc-projection--mission .cc-projection__inner { container: mission-frame / size; }
+.cc-projection--mission .cc-projection__grip span { white-space: nowrap; overflow-wrap: normal; }
+.cc-projection--mission h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(17px, 1.35vw, 23px); }
+@container mission-frame (max-height: 360px) {
+  .cc-projection--mission .cc-projection__heading { margin-top: 6px; }
+  .cc-projection--mission .cc-projection__heading p, .cc-projection--mission .cc-projection__footer { display: none; }
+  .cc-projection--mission h2 { -webkit-line-clamp: 1; font-size: 16px; }
+}
+.cc-projection--mission .cc-projection__body { margin-top: 10px; padding-inline-end: 4px; }
+.cc-architect { container: architect / inline-size; flex: 1 0 auto; min-width: 0; font-size: 14px; }
+.cc-architect .mission-page--projection {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+.cc-architect .mission-page--projection > a:first-child { display: inline-block; margin-bottom: .4rem; font-size: 12px; }
+.cc-architect .architect-head { gap: .8rem; margin-bottom: .6rem; }
+.cc-architect .architect-head__ring { width: 2.6rem; }
+.cc-architect .architect-head p { margin: .1rem 0; font-size: 12px; }
+.cc-architect .architect-nav { margin: .6rem 0 .9rem; }
+.cc-architect .architect-nav button { justify-self: stretch; min-height: 2.2rem; padding: .35rem .6rem; font-size: 12px; }
+.cc-architect .architect-nav:has(button:first-child[aria-current="page"]) button { min-height: 2.8rem; }
+.cc-architect .architect-overview { min-height: 0; padding: 1rem; }
+.cc-architect .architect-form > fieldset { min-height: 0; }
+.cc-architect h2 { margin-top: 1rem; font-size: 15px; font-weight: 620; letter-spacing: .02em; white-space: normal; }
+.cc-architect .projection-link { display: none; }
+.cc-architect .mission-tree__row { padding-inline-start: calc(6px + min(var(--level), 4) * 14px); }
+.cc-architect .mission-tree__inline { margin-inline-start: calc(6px + min(var(--level), 4) * 14px); }
+
+@container architect (max-width: 640px) {
+  .cc-architect .architect-nav, .cc-architect .architect-nav:has(button:first-child[aria-current="page"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cc-architect .architect-overview dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.2rem; }
+  .cc-architect .mission-page .architect-status .architect-priority { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-architect .architect-modes, .cc-architect .architect-interval { grid-template-columns: 1fr; }
+}
+
+/* Narrow projection (or phone): deep hierarchies stop indenting and show their level as text instead. */
+@container architect (max-width: 460px) {
+  .cc-architect .architect-head__ring { display: none; }
+  .cc-architect .architect-nav, .cc-architect .architect-nav:has(button:first-child[aria-current="page"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-architect .architect-overview dl { grid-template-columns: 1fr; }
+  .cc-architect .mission-tree__row { padding-inline-start: calc(4px + min(var(--level), 7) * 3px); gap: .25rem; }
+  .cc-architect .mission-tree__inline { margin-inline-start: calc(min(var(--level), 7) * 3px); }
+  .cc-architect .mission-tree__level { display: inline; }
+  .cc-architect .mission-tree__meta { width: 100%; }
+}
+
+/* Missions on the dock: a column beside the arc, a scrolling row on phones. */
+.cc-mission-dock {
+  position: absolute;
+  z-index: 31;
+  left: 2.2%;
+  bottom: 3%;
+  width: min(250px, 22vw);
+  opacity: 0;
+  transition: opacity 470ms ease 630ms;
+}
+.cc-scene[data-open="true"] .cc-mission-dock { opacity: 1; }
+.cc-mission-dock__title { margin-bottom: 6px; color: #7f9fac; font: 10px/1.2 Consolas, monospace; letter-spacing: .14em; }
+.cc-mission-dock ul { display: grid; gap: 4px; max-height: 31vh; overflow: auto; scrollbar-width: thin; }
+.cc-mission-dock__item {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border: 1px solid #6fb8c94d;
+  clip-path: polygon(0 0, 94% 0, 100% 30%, 100% 100%, 6% 100%, 0 70%);
+  background: #081c2bd9;
+  color: #b9d6dd;
+  font-size: 12px;
+  text-align: start;
+}
+.cc-mission-dock__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-mission-dock__symbol { flex: none; color: #9de7ef; }
+.cc-mission-dock__item[data-status="minimized"] { border-style: dashed; color: #8eacb8; }
+.cc-mission-dock__item[data-status="minimized"] .cc-mission-dock__symbol { opacity: .55; }
+.cc-mission-dock__item:is(:hover, :focus-visible, [aria-current="true"]) { border-color: #b5f2f4; color: white; box-shadow: 0 0 16px #8ceaf13a; }
+
+@media (max-width: 850px) {
+  /* Below the reactor and above the dock and the mission row. */
+  .cc-projection.cc-projection--mission { top: calc(11% + 46px); height: calc(89% - 186px); }
+  .cc-mission-dock { left: 3%; right: 3%; bottom: 94px; width: auto; }
+  .cc-mission-dock__title { display: none; }
+  .cc-mission-dock ul { display: flex; overflow-x: auto; max-height: none; }
+  .cc-mission-dock li { flex: 0 0 min(42vw, 180px); }
+}
