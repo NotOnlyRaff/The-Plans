@@ -148,22 +148,27 @@ simulatore: `#mock:propose <titolo>` (proposta di missione con due passi e una d
 
 ## 12. Collaudo reale con OpenAI (da eseguire solo dal proprietario)
 
-1. Backup del database personale (`pg_dump`) e chiusura delle API personali in esecuzione.
-2. Controllo in sola lettura delle migrazioni applicate:
-   `docker exec the-plan-db-1 psql -U <utente> -d <database> -Atc "select count(*) from drizzle.__drizzle_migrations"`
-   (13 = aggiornato; 9 = mancano 0009–0012; meno di 9 = mancano anche migrazioni precedenti).
-3. Se mancano: `pnpm db:migrate` (approvazione esplicita; additive, verificate nei percorsi B–G).
-4. Avvio normale: `pnpm dev`, interfaccia su `http://127.0.0.1:5173`.
-5. Console Jarvis → Account → «Accedi con ChatGPT»: completare l'accesso nel browser (callback su 127.0.0.1).
-6. Scegliere un modello per la modalità bilanciata.
-7. Autorizzazioni: tutto è disattivato. Abilitare solo ciò che si vuole condividere (per esempio consultazione e
-   condivisione di «Missioni»).
-8. Inviare una domanda semplice e controllare in Consumi che risulti **una** richiesta.
-9. Chiedere una proposta («prepara una missione per …»): verificare che non venga scritto nulla prima della conferma.
-10. Revocare un permesso a metà conversazione e verificare che la richiesta successiva non contenga quella categoria.
-11. Facoltativo, con costo: abilitare la modalità API in Impostazioni, aggiungere la chiave, selezionarla a mano e
-    ripetere il punto 8; poi disabilitarla.
-12. Annotare problemi ed esiti; in caso di dubbi ripristinare dal backup del punto 1.
+Preparazione: backup del database personale (`pg_dump`), chiusura delle API personali, controllo in sola lettura
+delle migrazioni applicate:
+`docker exec the-plan-db-1 psql -U <utente> -d <database> -Atc "select count(*) from drizzle.__drizzle_migrations"`
+(13 = aggiornato; 9 = mancano 0009–0012). Se mancano: `pnpm db:migrate` con approvazione esplicita, poi `pnpm dev`.
+
+1. Collegamento ufficiale: Console Jarvis → Account → «Accedi con ChatGPT», accesso nel browser (callback su 127.0.0.1).
+2. Consenso all'utilizzo del piano nella pagina ufficiale di OpenAI.
+3. Recupero dei modelli (elenco nella scelta del modello, cache per connessione).
+4. Selezione del modello per la modalità bilanciata.
+5. Primo messaggio breve; in Consumi deve risultare una sola richiesta.
+6. Verifica dello streaming (testo progressivo, stato completato dopo il ricaricamento).
+7. Memoria autorizzata: abilitare `share.memory`, condividere un ricordo con la connessione, chiedere qualcosa che lo
+   richiami; revocarlo e verificare che la richiesta successiva non lo usi.
+8. Proposta operativa su dati di prova (abilitare `propose.missions` e la categoria Missioni): nessuna scrittura prima
+   della conferma.
+9. Approvazione e verifica della missione reale nell'Architect.
+10. Annullamento di una generazione in corso.
+11. Scollegamento e riconnessione dell'account: conversazioni e memoria locale restano.
+12. Verifica dei consumi: richieste e token misurati/stimati; costi reali «Non disponibile» se non forniti ufficialmente.
+
+La modalità API non fa parte di questo collaudo: richiede un'autorizzazione separata e la verifica preventiva del Billing.
 
 ## 13. Stato e residui
 
