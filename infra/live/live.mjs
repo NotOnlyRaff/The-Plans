@@ -1,4 +1,4 @@
-/* global process, console */
+/* global process, console, URL */
 // Sprint 05.8 · launcher dell'ambiente isolato per il collaudo live con provider reali (Sign in with ChatGPT).
 //
 //   node infra/live/live.mjs start   avvia il container di prova, prepara il database (solo se vuoto) e apre API + Vite
@@ -26,7 +26,7 @@ function fail(message) {
 }
 
 if (live.THE_PLAN_ENV !== "live" || live.POSTGRES_DB !== "ThePlanLive") fail("infra/live/live.env non descrive l'ambiente di collaudo live.");
-if (!process.version.startsWith("v24.")) fail(`serve Node 24 (trovato ${process.version}). In PowerShell: . .\.local\usa-node-24.22.3.ps1`);
+if (!process.version.startsWith("v24.")) fail(`serve Node 24 (trovato ${process.version}). In PowerShell: . .\\.local\\usa-node-24.22.3.ps1`);
 
 const composeEnv = { ...process.env, ...live };
 const compose = (...args) => spawnSync("docker", ["compose", "-p", project, "--env-file", envFile, "-f", "infra/compose.yaml", ...args],

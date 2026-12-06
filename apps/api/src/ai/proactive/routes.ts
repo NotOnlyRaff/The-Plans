@@ -3,6 +3,7 @@ import type { AiMode } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { readAgentSettings } from "../agency/agent.js";
+import { canShare, effectivePermissions } from "../agency/permissions.js";
 import { createPlanningProposal } from "../agency/proposals.js";
 import { s } from "../agency/schema.js";
 import { readOnly, registerTool } from "../agency/tools.js";
@@ -86,6 +87,12 @@ async function synthesize(pool: Pool, runtime: AiRuntime, body: unknown): Promis
   if (!provider) throw new AiError("provider_unavailable", "Provider non disponibile.", { httpStatus: 409 });
   if (["credentials_expired", "plan_not_authorized", "not_connected", "authenticating"].includes(connection.status)) {
     throw new AiError(connection.status, "La connessione non è utilizzabile: nessuna richiesta inviata.", { httpStatus: 409 });
+  }
+  // Sprint 05.8 · i fatti del briefing sono missioni e calendario: escono solo con la condivisione concessa a questa connessione.
+  const permissions = await effectivePermissions(pool, environment, connection.id);
+  const blocked = (["missions", "calendar"] as const).filter((category) => !canShare(permissions, category));
+  if (blocked.length) {
+    throw new AiError("permission_missing", `Sintesi non inviata: manca l'autorizzazione a condividere ${blocked.map((category) => category === "missions" ? "le missioni" : "il calendario").join(" e ")} con questa connessione (vedi Autorizzazioni).`, { httpStatus: 409 });
   }
   const settings = await readSettings(pool);
   if (connection.provider === "openai-api" && !settings.openaiApiEnabled) throw new AiError("api_disabled", "Le richieste tramite API OpenAI non sono abilitate.", { httpStatus: 409 });

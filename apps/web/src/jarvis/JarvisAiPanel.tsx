@@ -8,6 +8,8 @@ import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-exp
 import { AgentExperience } from "./AgentExperience";
 import { MemoryCenter } from "./MemoryCenter";
 import { Permissions } from "./Permissions";
+import { Bridge } from "./Bridge";
+import { Briefing } from "./Briefing";
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -38,7 +40,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
   const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
-  const [section, setSection] = useState<"chat" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
+  const [section, setSection] = useState<"chat" | "briefing" | "imports" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -120,10 +122,22 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    const content = draft.trim();
+    await sendText(draft.trim(), conversation);
+  }
+
+  /** Chiede a JARVIS in una nuova conversazione con il titolo dato (usato dal Bridge per le proposte da import). */
+  async function askInNewConversation(content: string, title: string) {
+    try {
+      const created = await aiRequest<AiConversation>("/ai/conversations", json({ title: title.slice(0, 160) }));
+      setTargetMessageId(null); setConversation(created); setSection("chat");
+      await sendText(content, created);
+    } catch (error) { setNotice(errorText(error)); }
+  }
+
+  async function sendText(content: string, existing: AiConversation | null) {
     if (!content || streaming) return;
     setNotice(undefined);
-    let target = conversation;
+    let target = existing;
     try { if (!target) target = await newConversation(); } catch (error) { setNotice(errorText(error)); return; }
     const conversationId = target.id;
     const controller = new AbortController();
@@ -190,9 +204,9 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
-        {(["chat", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
+        {(["chat", "briefing", "imports", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
-            {{ chat: "Chat", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+            {{ chat: "Chat", briefing: "Briefing", imports: "Import", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
         <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
@@ -258,6 +272,8 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
           </div>
         </div>
       )}
+      {section === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
+      {section === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setSection("permissions")} />}
       {section === "permissions" && <Permissions connections={status?.connections ?? []} />}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
       {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}

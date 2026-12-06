@@ -111,6 +111,16 @@ ${JSON.stringify({ tool, args })}
       { op: "addDependency", task: "$b", dependsOn: "$a" },
     ] })}`;
   }
+  if (command === "import") {
+    // Sprint 05.8 · `#mock:import <itemId> <titolo>`: proposta da una conversazione importata, con l'import come fonte.
+    const [itemId = "", ...rest] = last.replace(/#mock:[a-z-]+/gu, "").trim().split(/\s+/u);
+    const title = rest.join(" ").slice(0, 80) || "Conversazione importata";
+    return `[Simulatore] Dalla conversazione importata preparo una proposta di attività: nulla verrà scritto senza la tua conferma.${block("proposals.missions", { title: `Proposta dall'import: ${title}`, rationale: "Azione del simulatore (#mock:import) sulla conversazione importata condivisa, nessuna AI reale.", sourceIds: [itemId], operations: [
+      { op: "create", ref: "$m", fields: { title: `Da import: ${title}` } },
+      { op: "create", ref: "$a", parentRef: "$m", fields: { title: "Riprendere i punti aperti", estimatedMinutes: 30 } },
+      { op: "create", ref: "$b", parentRef: "$m", fields: { title: "Decidere il prossimo passo", estimatedMinutes: 20 } },
+    ] })}`;
+  }
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
   return undefined;
 }
