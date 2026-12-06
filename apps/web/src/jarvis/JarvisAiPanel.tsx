@@ -7,6 +7,9 @@ import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey
 import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
 import { AgentExperience } from "./AgentExperience";
 import { MemoryCenter } from "./MemoryCenter";
+import type { MemoryKind } from "../../../../packages/contracts/memory.js";
+
+const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
 import { Permissions } from "./Permissions";
 import { Bridge } from "./Bridge";
 import { Briefing } from "./Briefing";
@@ -256,7 +259,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
             <section className="jv-ai__thread" aria-label="Conversazione">
               {conversation && <ConversationTitle conversation={conversation} onChange={(next) => { setConversation(next); void refreshConversations(); }} onDeleted={() => { setConversation(null); void refreshConversations(); }} busy={generating} onError={setNotice} />}
               <ol ref={threadRef} aria-live="polite">
-                {thread.map((message) => <MessageItem key={message.id} message={message} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
+                {thread.map((message) => <MessageItem key={message.id} message={message} onRemembered={() => setNotice(undefined)} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
               </ol>
               <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
@@ -277,7 +280,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
       {section === "permissions" && <Permissions connections={status?.connections ?? []} />}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
       {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}
-      {section === "usage" && <Usage />}
+      {section === "usage" && <Usage status={status} mode={mode} />}
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>
   );
@@ -324,8 +327,18 @@ const messageStatus: Partial<Record<AiMessage["status"], string>> = {
   streaming: "Generazione in corso",
 };
 
-function MessageItem({ message, streamingText }: { message: AiMessage; streamingText: string | null }) {
+function MessageItem({ message, streamingText, onRemembered }: { message: AiMessage; streamingText: string | null; onRemembered: () => void }) {
   const content = streamingText ?? message.content;
+  const [remember, setRemember] = useState<{ text: string; kind: MemoryKind } | null>(null);
+  const [remembered, setRemembered] = useState<string>();
+  async function propose(event: FormEvent) {
+    event.preventDefault();
+    if (!remember?.text.trim()) return;
+    try {
+      await aiRequest("/memory/proposals", json({ kind: remember.kind, content: remember.text.trim(), sourceMessageId: message.id }));
+      setRemember(null); setRemembered("Suggerimento creato: valutalo in Memoria. Finché non lo accetti JARVIS non lo usa."); onRemembered();
+    } catch (error) { setRemembered(errorText(error)); }
+  }
   return (
     <li id={`jarvis-message-${message.id}`} className="jv-ai__message" data-role={message.role} data-status={message.status}>
       <p className="jv-ai__who">{message.role === "user" ? "Tu" : "JARVIS"}
@@ -333,6 +346,15 @@ function MessageItem({ message, streamingText }: { message: AiMessage; streaming
       </p>
       <p className="jv-ai__text">{content || (message.status === "pending" || message.status === "streaming" ? "…" : "")}</p>
       {messageStatus[message.status] && streamingText === null && <p className="jv-ai__flag">{messageStatus[message.status]}{message.errorMessage ? ` · ${message.errorMessage}` : ""}</p>}
+      {message.role === "user" && message.status === "completed" && !remember && <button type="button" className="jv-ai__link jv-ai__remember" onClick={() => { setRemembered(undefined); setRemember({ text: message.content.slice(0, 4000), kind: "fact" }); }}>Suggerisci come ricordo</button>}
+      {remember && <form className="jv-ai__remember-form" onSubmit={(event) => void propose(event)}>
+        <label>Ricordo suggerito<textarea value={remember.text} maxLength={4000} rows={2} onChange={(event) => setRemember({ ...remember, text: event.target.value })} /></label>
+        <label>Tipo <select value={remember.kind} onChange={(event) => setRemember({ ...remember, kind: event.target.value as MemoryKind })}>
+          {Object.entries(memoryKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <div className="jv-ai__actions"><button type="submit" disabled={!remember.text.trim()}>Aggiungi ai suggerimenti</button><button type="button" onClick={() => setRemember(null)}>Annulla</button></div>
+      </form>}
+      {remembered && <p className="jv-ai__detail" role="status">{remembered}</p>}
     </li>
   );
 }
@@ -450,9 +472,13 @@ function AccountRow({ connection, onLogin, onAct }: {
   );
 }
 
-function Usage() {
+const billingUrl = "https://platform.openai.com/settings/organization/billing/overview";
+
+function Usage({ status, mode }: { status?: AiStatusResponse; mode: AiMode }) {
   const [report, setReport] = useState<AiUsageResponse>();
   const [error, setError] = useState<string>();
+  const [apiEnabled, setApiEnabled] = useState<boolean | null>(null);
+  useEffect(() => { void aiRequest<AiSettings>("/ai/settings").then((next) => setApiEnabled(next.openaiApiEnabled), () => setApiEnabled(null)); }, []);
   const load = useCallback(() => aiRequest<AiUsageResponse>("/ai/usage").then((next) => { setReport(next); setError(undefined); }, (reason) => setError(errorText(reason))), []);
   useEffect(() => { void load(); }, [load]);
   async function refreshCosts(id: string) {
@@ -462,6 +488,7 @@ function Usage() {
   if (!report) return <p role="status">Caricamento…</p>;
   return (
     <div className="jv-ai__panel">
+      <EconomicSummary status={status} mode={mode} report={report} apiEnabled={apiEnabled} />
       <p className="jv-ai__detail">Misurato = contato da THE PLAN o restituito da OpenAI. Stimato = listino locale {report.priceListUpdatedOn ? `del ${report.priceListUpdatedOn}` : "senza data"}. Confermato = costo registrato da OpenAI (solo con Admin key). Nessun valore qui è un addebito.</p>
       {report.connections.map((item) => (
         <section key={item.connectionId} className="jv-ai__box">
@@ -500,6 +527,38 @@ function Usage() {
   );
 }
 
+/**
+ * Sprint 05.8 · trasparenza economica: modalità attiva, account, modello, richieste, token misurati e stimati,
+ * costo API stimato, soglie e stato delle protezioni. Dove un dato non esiste: «Non disponibile» e il link a OpenAI.
+ */
+function EconomicSummary({ status, mode, report, apiEnabled }: { status?: AiStatusResponse; mode: AiMode; report: AiUsageResponse; apiEnabled: boolean | null }) {
+  const active = status?.connections.find((connection) => connection.active) ?? null;
+  const usage = active ? report.connections.find((item) => item.connectionId === active.id) : undefined;
+  const kind = !active ? "Nessuna connessione attiva" : active.provider === "mock" ? "Simulatore · nessuna AI reale, nessun costo"
+    : active.provider === "openai-chatgpt-plan" ? "Abbonamento ChatGPT (Sign in with ChatGPT) · nessun addebito a consumo da THE PLAN" : "OpenAI API a consumo · credito a pagamento";
+  const limits = usage?.limits;
+  const configured = limits ? Object.values(limits).filter((value) => value !== null && value !== undefined).length : 0;
+  const notAvailable = (link = billingUrl) => <>Non disponibile · <a href={link} target="_blank" rel="noreferrer">apri OpenAI</a></>;
+  return (
+    <section className="jv-ai__box" aria-label="Riepilogo economico">
+      <h3>Riepilogo <small>· connessione attiva</small></h3>
+      <table className="jv-ai__table"><tbody>
+        <tr><th scope="row">Modalità</th><td>{kind}</td></tr>
+        <tr><th scope="row">Modalità API</th><td>{apiEnabled === null ? "Non disponibile" : apiEnabled ? "Abilitata (consuma credito)" : "Disattivata"}</td></tr>
+        <tr><th scope="row">Account</th><td>{active ? `${active.label}${active.accountEmail ? ` · ${active.accountEmail}` : ""}` : "—"}</td></tr>
+        <tr><th scope="row">Modello ({mode})</th><td>{active?.modes[mode]?.model ?? "Non scelto"}</td></tr>
+        <tr><th scope="row">Richieste oggi / mese</th><td>{usage ? `${usage.requestsToday} / ${usage.requestsMonth}` : "—"}</td></tr>
+        <tr><th scope="row">Token misurati nel mese</th><td>{!usage ? "—" : usage.inputTokensMonth + usage.outputTokensMonth > 0 ? `${formatTokens(usage.inputTokensMonth)} in / ${formatTokens(usage.outputTokensMonth)} out` : active?.provider === "openai-chatgpt-plan" ? notAvailable("https://chatgpt.com/settings/usage") : "0"}</td></tr>
+        <tr><th scope="row">Token stimati</th><td>Non disponibile: THE PLAN non stima i token, mostra solo quelli restituiti dal provider.</td></tr>
+        <tr><th scope="row">Costo API stimato nel mese</th><td>{active?.provider !== "openai-api" ? "Nessuno (non a consumo)" : usage?.estimatedCostMonthUsd === null || usage?.estimatedCostMonthUsd === undefined ? <>Non disponibile: listino senza i modelli usati · <a href={billingUrl} target="_blank" rel="noreferrer">Billing OpenAI</a></> : `${formatUsd(usage.estimatedCostMonthUsd)} (stima locale, non un addebito)`}</td></tr>
+        <tr><th scope="row">Soglie</th><td>{configured ? `${configured} impostate (Impostazioni)` : "Nessuna soglia impostata"}</td></tr>
+        <tr><th scope="row">Protezioni</th><td>{usage?.blocked ? `Bloccata: ${usage.blocked}` : usage?.warnings.length ? `Avvisi attivi: ${usage.warnings.length}` : "Nessun blocco attivo"} · conferma obbligatoria per abilitare l'API · nessun passaggio automatico dall'abbonamento all'API</td></tr>
+        <tr><th scope="row">Saldo e fatturazione</th><td>{notAvailable()}</td></tr>
+      </tbody></table>
+    </section>
+  );
+}
+
 const limitFields: { key: keyof AiLimits; label: string }[] = [
   { key: "warnRequestsPerDay", label: "Avviso richieste/giorno" },
   { key: "maxRequestsPerDay", label: "Blocco richieste/giorno" },
@@ -526,7 +585,14 @@ function Settings({ status, onChanged, onError }: { status?: AiStatusResponse; o
     catch (error) { onError(errorText(error)); }
   }
   async function toggleApi(enabled: boolean) {
-    if (enabled && !window.confirm("Abilitare la modalità OpenAI API? Ogni richiesta fatta con una chiave API consuma credito a pagamento. Non esiste alcun passaggio automatico dall'abbonamento ChatGPT all'API.")) return;
+    if (enabled && !window.confirm([
+      "Abilitare la modalità OpenAI API?",
+      "• Ogni richiesta con una chiave API consuma credito a pagamento sul tuo account OpenAI.",
+      "• Non esiste alcun passaggio automatico dall'abbonamento ChatGPT all'API.",
+      "• Imposta prima le soglie di avviso e blocco e controlla saldo e limiti nella pagina Billing di OpenAI.",
+      "• Le stime di THE PLAN usano il listino locale e non sono addebiti.",
+      "Confermi di aver verificato queste condizioni?",
+    ].join("\n"))) return;
     await save({ openaiApiEnabled: enabled }, enabled ? "Modalità API abilitata." : "Modalità API disattivata.");
   }
   async function savePersona(reset: boolean) {
@@ -545,6 +611,7 @@ function Settings({ status, onChanged, onError }: { status?: AiStatusResponse; o
       <fieldset className="jv-ai__box">
         <legend>Modalità OpenAI API</legend>
         <label className="jv-ai__check"><input type="checkbox" checked={settings.openaiApiEnabled} onChange={(event) => void toggleApi(event.target.checked)} /> Abilita la modalità a consumo (disattivata di default)</label>
+        <p className="jv-ai__detail">Richiede conferma esplicita delle condizioni. Saldo e fatturazione: <a href={billingUrl} target="_blank" rel="noreferrer">Billing OpenAI</a>.</p>
       </fieldset>
       <fieldset className="jv-ai__box">
         <legend>Persona JARVIS {persona?.isDefault ? "(predefinita)" : "(personalizzata)"}</legend>

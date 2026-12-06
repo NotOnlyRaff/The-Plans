@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AgentPermissionKey, AgentPermissionsResponse } from "@the-plan/contracts/agent";
+import type { AgentPermissionKey, AgentPermissionsResponse, AgentToolInfo } from "@the-plan/contracts/agent";
 import type { AiConnection } from "@the-plan/contracts";
 import { aiRequest } from "./aiClient";
 
@@ -16,6 +16,8 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [tools, setTools] = useState<AgentToolInfo[]>([]);
+  useEffect(() => { void aiRequest<AgentToolInfo[]>("/ai/agent/tools").then(setTools, () => setTools([])); }, []);
 
   const load = useCallback(() => aiRequest<AgentPermissionsResponse>("/ai/agent/permissions").then((next) => { setData(next); setError(undefined); }, (reason) => setError(errorText(reason))), []);
   useEffect(() => { void load(); }, [load]);
@@ -92,7 +94,33 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
           <tr><th scope="row">Pianificazione</th>{cell("propose.planning", "Proposte di pianificazione")}</tr>
         </tbody></table>
       </fieldset>
+      <fieldset className="jv-ai__box">
+        <legend>Conferma delle modifiche</legend>
+        <p className="jv-ai__detail">Solo tu, dall'interfaccia: non è un'autorizzazione concedibile a JARVIS né al modello. Ogni proposta mostra l'anteprima e attende la tua approvazione.</p>
+      </fieldset>
       <p className="jv-ai__detail">Per la memoria vale anche la condivisione del singolo ricordo con la connessione, impostata nel Memory Center.</p>
+      <p className="jv-ai__detail">Documenti e allegati: non sono accessibili a JARVIS in questa versione, nessuna autorizzazione da impostare.</p>
+      {tools.length > 0 && <details className="jv-ai__box">
+        <summary>Strumenti di JARVIS e motivo se non utilizzabili {connectionId ? "con questa connessione" : "(tutte le connessioni)"}</summary>
+        <table className="jv-ai__permission-table"><tbody>
+          {tools.map((tool) => {
+            const missing = tool.permissions.filter((key) => !effective(key).granted);
+            return (
+              <tr key={tool.name}>
+                <th scope="row">{tool.name}<small className="jv-ai__detail"> · {tool.description}</small></th>
+                <td>{!tool.modelCallable ? "Riservato a te" : missing.length ? <>Non utilizzabile: manca {missing.map((key) => permissionLabel(key, data)).join(", ")}</> : "Utilizzabile"}</td>
+              </tr>
+            );
+          })}
+        </tbody></table>
+      </details>}
     </div>
   );
+}
+
+/** Nome leggibile di un permesso, per spiegare perché uno strumento o una fonte non è utilizzabile. */
+export function permissionLabel(key: AgentPermissionKey, data: AgentPermissionsResponse) {
+  const [level, category] = key.split(".") as [string, string];
+  const label = data.categories.find((item) => item.id === category)?.label ?? (category === "missions" ? "Missioni" : category === "planning" ? "Pianificazione" : category);
+  return `${{ read: "Consultazione", share: "Condivisione", propose: "Proposte" }[level] ?? level} · ${label}`;
 }

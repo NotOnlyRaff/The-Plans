@@ -12,6 +12,20 @@ const statusLabels: Record<PersonalMemory["status"], string> = {
   proposed: "Da confermare", confirmed: "Confermato", suspended: "Sospeso",
   superseded: "Superato", deleted: "Eliminato",
 };
+const kindLabel = (kind: MemoryKind) => kinds.find((entry) => entry.value === kind)?.label ?? kind;
+
+/** Sprint 05.8 · stato leggibile: proposta, superata, sospesa, privata, condivisa o solo locale. */
+export function memoryState(item: PersonalMemory): { key: "proposed" | "superseded" | "suspended" | "private" | "shared" | "local"; label: string } {
+  if (item.status === "proposed") return { key: "proposed", label: "Suggerita" };
+  if (item.status === "superseded") return { key: "superseded", label: "Superata" };
+  if (item.status === "suspended") return { key: "suspended", label: "Sospesa · JARVIS non la usa" };
+  if (item.sensitivity === "sensitive") return { key: "private", label: "Privata · mai inviata" };
+  if (item.sharedConnectionIds.length) return { key: "shared", label: `Condivisa con ${item.sharedConnectionIds.length} ${item.sharedConnectionIds.length === 1 ? "connessione" : "connessioni"}` };
+  return { key: "local", label: "Solo locale" };
+}
+const provenanceLabels: Record<PersonalMemory["provenance"], string> = {
+  explicit: "Inserita da te", extracted: "Estratta da un tuo messaggio, su tua richiesta", inferred: "Dedotta",
+};
 
 export function MemoryCenter({ connectionId, onOpenConversation }: {
   connectionId: string | null;
@@ -31,6 +45,8 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
   const [editText, setEditText] = useState("");
   const [replacing, setReplacing] = useState<string | null>(null);
   const [replacement, setReplacement] = useState("");
+  const [suggestedKey, setSuggestedKey] = useState(0);
+  const listed = status === "proposed" ? items : items.filter((item) => item.status !== "proposed");
 
   const reload = useCallback(async (page = offset) => {
     const params = new URLSearchParams({ limit: "30", offset: String(page) });
@@ -39,7 +55,7 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
     if (status) params.set("status", status);
     try {
       const result = await aiRequest<{ items: PersonalMemory[]; hasMore: boolean }>(`/memory?${params}`);
-      setItems(result.items); setHasMore(result.hasMore); setOffset(page); setError("");
+      setItems(result.items); setHasMore(result.hasMore); setOffset(page); setError(""); setSuggestedKey((current) => current + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Memoria locale non disponibile."); }
   }, [kind, offset, q, status]);
 
@@ -77,7 +93,7 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
   }
 
   async function remove(item: PersonalMemory) {
-    if (!window.confirm("Eliminare questo ricordo dalla memoria di JARVIS? La fonte originale rimane disponibile.")) return;
+    if (!window.confirm("Dimenticare questo ricordo? JARVIS non lo userà più; la conversazione o il dato da cui proviene rimane disponibile.")) return;
     setBusy(true);
     try {
       await aiRequest(`/memory/${item.id}`, { method: "DELETE", body: JSON.stringify({ version: item.version }) });
@@ -120,9 +136,10 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
       <label>Stato <select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tutti</option><option value="confirmed">Confermati</option><option value="proposed">Da confermare</option><option value="suspended">Sospesi</option><option value="superseded">Superati</option></select></label>
     </div>
     {error && <p role="alert" className="jv-ai__alert">{error}</p>}
-    {!error && items.length === 0 && <p>Nessun ricordo per questa ricerca.</p>}
-    <ul className="jv-memory__list">{items.map((item) => <li key={item.id}>
-      <div className="jv-memory__summary"><strong>{kinds.find((entry) => entry.value === item.kind)?.label}</strong><span>{statusLabels[item.status]}</span><span>{item.sensitivity === "sensitive" ? "Privato" : "Normale"}</span></div>
+    <SuggestedMemories refreshKey={suggestedKey} onChanged={() => void reload()} onOpenSource={(item) => void openSource(item)} />
+    {!error && listed.length === 0 && <p>Nessun ricordo per questa ricerca.</p>}
+    <ul className="jv-memory__list">{listed.map((item) => <li key={item.id} data-state={memoryState(item).key}>
+      <div className="jv-memory__summary"><strong>{kindLabel(item.kind)}</strong><span className="jv-memory__state" data-state={memoryState(item).key}>{memoryState(item).label}</span><span>{statusLabels[item.status]}</span></div>
       {editing === item.id ? <form onSubmit={(event) => { event.preventDefault(); void change(item, { content: editText }); }}>
         <label className="sr-only" htmlFor={`memory-${item.id}`}>Modifica ricordo</label>
         <textarea id={`memory-${item.id}`} value={editText} onChange={(event) => setEditText(event.target.value)} rows={3} />
@@ -134,10 +151,10 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
         <button type="button" onClick={() => setReplacing(null)}>Annulla</button>
       </form>}
       <details><summary>Fonte e controlli</summary>
-        <p>Fonte: {item.source?.title ?? (item.provenance === "explicit" ? "Inserita da te" : "Fonte non disponibile")}</p>
+        <p>Provenienza: {provenanceLabels[item.provenance]}{item.source?.title ? ` · «${item.source.title}»` : ""}{item.source?.observedAt ? ` · ${new Date(item.source.observedAt).toLocaleDateString("it-IT")}` : ""}</p>
         {item.source?.kind === "conversation_message" && <button type="button" onClick={() => void openSource(item)}>Apri il passaggio originale</button>}
         <p>Aggiornata il {new Date(item.updatedAt).toLocaleDateString("it-IT")}. Versione {item.version}.</p>
-        <p>Condivisa con {item.sharedConnectionIds.length} connessioni.</p>
+        <p>{item.sensitivity === "sensitive" ? "Privata: non viene inviata a nessuna connessione." : item.sharedConnectionIds.length ? `Inviabile solo a ${item.sharedConnectionIds.length} ${item.sharedConnectionIds.length === 1 ? "connessione autorizzata" : "connessioni autorizzate"}, e solo se l'autorizzazione «memoria» lo consente.` : "Resta sul computer: nessuna connessione la riceve."}</p>
         {item.supersedesId && <p>Sostituisce un ricordo precedente. La nuova condivisione richiede consenso esplicito.</p>}
         <div className="jv-memory__actions">
           <button type="button" disabled={busy} onClick={() => { setEditing(item.id); setEditText(item.content); }}>Modifica</button>
@@ -149,10 +166,92 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
             void change(item, item.sensitivity === "sensitive" ? { sensitivity: "normal" } : { sensitivity: "sensitive", sharedConnectionIds: [] });
           }}>{item.sensitivity === "sensitive" ? "Rendi condivisibile" : "Mantieni privata"}</button>}
           {connectionId && item.status === "confirmed" && item.sensitivity === "normal" && <button type="button" disabled={busy} onClick={() => void change(item, { sharedConnectionIds: item.sharedConnectionIds.includes(connectionId) ? item.sharedConnectionIds.filter((id) => id !== connectionId) : [...item.sharedConnectionIds, connectionId] })}>{item.sharedConnectionIds.includes(connectionId) ? "Revoca accesso" : "Consenti alla connessione attiva"}</button>}
-          <button type="button" disabled={busy} onClick={() => void remove(item)}>Elimina</button>
+          <button type="button" disabled={busy} onClick={() => void remove(item)}>Dimentica</button>
         </div>
+        <p className="jv-memory__hint">Sospendi: JARVIS smette di usarla, puoi riattivarla. Revoca accesso: resta locale, la connessione non la riceve più. Dimentica: il ricordo sparisce, la fonte originale resta. Per eliminare la fonte elimina la conversazione dalla Chat.</p>
       </details>
     </li>)}</ul>
     <div className="jv-memory__pages"><button type="button" disabled={offset === 0 || busy} onClick={() => void reload(Math.max(0, offset - 30))}>Precedenti</button><button type="button" disabled={!hasMore || busy} onClick={() => void reload(offset + 30)}>Successivi</button></div>
+  </section>;
+}
+
+/**
+ * Sprint 05.8 · memorie suggerite: nascono solo da una tua richiesta esplicita su un messaggio (nessuna estrazione continua),
+ * restano private e non usate finché non le accetti. Per ognuna: contenuto, categoria, fonte, motivo, riservatezza,
+ * eventuali ricordi simili già confermati e regole di condivisione.
+ */
+function SuggestedMemories({ refreshKey, onChanged, onOpenSource }: { refreshKey: number; onChanged: () => void; onOpenSource: (item: PersonalMemory) => void }) {
+  const [items, setItems] = useState<PersonalMemory[]>([]);
+  const [similar, setSimilar] = useState<Record<string, PersonalMemory[]>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState<MemoryKind>("fact");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void aiRequest<{ items: PersonalMemory[] }>("/memory?status=proposed&limit=50").then(async (result) => {
+      const found: Record<string, PersonalMemory[]> = {};
+      await Promise.all(result.items.map(async (item) => {
+        const words = item.content.split(/\s+/u).filter((word) => word.length > 3).slice(0, 4).join(" ");
+        if (!words) return;
+        const params = new URLSearchParams({ q: words, kind: item.kind, status: "confirmed", limit: "3" });
+        found[item.id] = (await aiRequest<{ items: PersonalMemory[] }>(`/memory?${params}`).catch(() => ({ items: [] }))).items;
+      }));
+      if (live) { setItems(result.items); setSimilar(found); setError(""); }
+    }, (cause) => { if (live) setError(cause instanceof Error ? cause.message : "Memorie suggerite non disponibili."); });
+    return () => { live = false; };
+  }, [refreshKey, tick]);
+
+  async function decide(item: PersonalMemory, action: "accept" | "edit" | "reject") {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (action === "reject") {
+        await aiRequest(`/memory/${item.id}`, { method: "DELETE", body: JSON.stringify({ version: item.version }) });
+        setNotice("Suggerimento rifiutato: JARVIS non lo userà. Il messaggio originale resta nella conversazione.");
+      } else {
+        const patch = action === "edit" ? { content: text.trim(), status: "confirmed" } : { status: "confirmed" };
+        if (action === "edit" && kind !== item.kind) {
+          // Il tipo non si cambia con PATCH: si conferma il contenuto e si sostituisce con il nuovo tipo (storia conservata).
+          const confirmed = await aiRequest<PersonalMemory>(`/memory/${item.id}`, { method: "PATCH", body: JSON.stringify({ version: item.version, ...patch }) });
+          await aiRequest(`/memory/${item.id}/replace`, { method: "POST", body: JSON.stringify({ version: confirmed.version, content: text.trim(), kind }) });
+        } else {
+          await aiRequest(`/memory/${item.id}`, { method: "PATCH", body: JSON.stringify({ version: item.version, ...patch }) });
+        }
+        setNotice("Ricordo accettato: resta privato finché non lo rendi condivisibile e autorizzi una connessione.");
+      }
+      setEditing(null); setTick((current) => current + 1); onChanged();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Operazione non riuscita. Ricarica la memoria."); }
+    finally { setBusy(false); }
+  }
+
+  if (!items.length && !error && !notice) return null;
+  return <section className="jv-memory__suggested" aria-label="Memorie suggerite">
+    <h4>Memorie suggerite <small>· {items.length} da valutare</small></h4>
+    {error && <p role="alert" className="jv-ai__alert">{error}</p>}
+    {notice && <p role="status" className="jv-ai__detail">{notice}</p>}
+    <ul className="jv-memory__list">{items.map((item) => <li key={item.id} data-state="proposed">
+      <div className="jv-memory__summary"><strong>{kindLabel(item.kind)}</strong><span className="jv-memory__state" data-state="proposed">Suggerita</span><span>{item.sensitivity === "sensitive" ? "Privata finché non decidi" : "Normale"}</span></div>
+      {editing === item.id ? <form onSubmit={(event) => { event.preventDefault(); void decide(item, "edit"); }}>
+        <label>Testo del ricordo<textarea value={text} maxLength={4000} rows={3} onChange={(event) => setText(event.target.value)} /></label>
+        <label>Tipo <select value={kind} onChange={(event) => setKind(event.target.value as MemoryKind)}>{kinds.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}</select></label>
+        <div className="jv-memory__actions"><button disabled={busy || !text.trim()}>Salva e accetta</button><button type="button" onClick={() => setEditing(null)}>Annulla</button></div>
+      </form> : <p>{item.content}</p>}
+      <dl className="jv-memory__facts">
+        <dt>Fonte</dt><dd>{item.source?.title ? `Conversazione «${item.source.title}»` : "Non disponibile"}{item.source?.observedAt ? `, ${new Date(item.source.observedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}` : ""}</dd>
+        <dt>Motivo</dt><dd>{provenanceLabels[item.provenance]}: va confermato prima che JARVIS lo usi.</dd>
+        <dt>Condivisione</dt><dd>Dopo l'accettazione resta privato. Per inviarlo a un modello servono «Rendi condivisibile», il consenso per la connessione e l'autorizzazione «memoria».</dd>
+        {similar[item.id]?.length ? <><dt>Ricordi simili già confermati</dt><dd><ul>{(similar[item.id] ?? []).map((other) => <li key={other.id}>{other.content}</li>)}</ul><small>Se lo sostituisce, accettalo e poi usa «Sostituisci» sul ricordo precedente.</small></dd></> : null}
+      </dl>
+      <div className="jv-memory__actions">
+        <button type="button" disabled={busy} onClick={() => void decide(item, "accept")}>Accetta</button>
+        <button type="button" disabled={busy} onClick={() => { setEditing(item.id); setText(item.content); setKind(item.kind); }}>Modifica e accetta</button>
+        <button type="button" disabled={busy} onClick={() => void decide(item, "reject")}>Rifiuta</button>
+        {item.source?.kind === "conversation_message" && <button type="button" onClick={() => onOpenSource(item)}>Apri la fonte</button>}
+      </div>
+    </li>)}</ul>
   </section>;
 }
