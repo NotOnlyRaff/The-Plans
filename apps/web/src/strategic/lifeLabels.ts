@@ -10,6 +10,10 @@ export const goalActions: Record<string, string> = {
   created: "Creato", updated: "Modificato", rescheduled: "Data cambiata", suspended: "Sospeso", reactivated: "Riattivato",
   completed: "Raggiunto", archived: "Archiviato", restored: "Ripristinato", "direction-changed": "Cambio di direzione",
 };
+/** Indicative period of a goal without a precise date (same labels as the Personal Worlds editor). */
+export const goalHorizons = { SHORT: "Breve termine", MEDIUM: "Medio termine", LONG: "Lungo termine" } as const;
+export const goalTiming = (item: { targetDate: string | null; horizon?: keyof typeof goalHorizons | null }) =>
+  item.targetDate ?? (item.horizon ? `${goalHorizons[item.horizon]} (indicativo)` : "Senza scadenza");
 export const goalStates: Record<string, string> = { PLANNED: "Pianificato", ACTIVE: "Attivo", PAUSED: "Sospeso", COMPLETED: "Raggiunto", ARCHIVED: "Archiviato" };
 export const evidenceLabels = { actual: "Dato effettivo", planned: "Dato pianificato", estimate: "Stima", hypothesis: "Ipotesi", missing: "Informazione mancante" } as const;
 export const natureLabels = { activity: "Avanzamento di un’attività", result: "Risultato raggiunto" } as const;

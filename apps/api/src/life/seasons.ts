@@ -77,12 +77,8 @@ export async function seasonSituation(pool: Pool, seasonId: string): Promise<Sea
   const unavailable: string[] = [];
   let time: Awaited<ReturnType<typeof timeSituation>> | null = null;
   let economy: Awaited<ReturnType<typeof economicSituation>> | null = null;
-  const needs = (domain: string) => data.rules.some((rule) => rule.domain === domain);
   try { time = await timeSituation(pool, period.from, period.to); } catch { unavailable.push("La situazione temporale non è disponibile per questo periodo."); }
-  void needs;
-  {
-    try { economy = await economicSituation(pool, period.from, period.to); } catch { unavailable.push("La situazione economica non è disponibile per questo periodo."); }
-  }
+  try { economy = await economicSituation(pool, period.from, period.to); } catch { unavailable.push("La situazione economica non è disponibile per questo periodo."); }
   const frequencies = time?.snapshot.frequencies ?? [];
   const shortfalls = frequencies.filter((item) => item.completed < item.required && item.windowEnd <= period.to).length;
   const observedMetric = (metric: SeasonMetric): number | null => {

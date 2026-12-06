@@ -59,12 +59,13 @@ describe("Strategic Life Management · funzioni pure", () => {
   });
 
   it("nomina i cambi di rotta senza trattarli come fallimenti", () => {
-    const base = { title: "A", targetDate: null, status: "ACTIVE", archived: false, areaIds: [] };
+    const base = { title: "A", targetDate: null, horizon: null, status: "ACTIVE", archived: false, areaIds: [] };
     expect(goalAction(null, base, false)).toBe("created");
     expect(goalAction(base, { ...base, status: "PAUSED" }, false)).toBe("suspended");
     expect(goalAction({ ...base, status: "PAUSED" }, base, false)).toBe("reactivated");
     expect(goalAction(base, { ...base, status: "COMPLETED" }, false)).toBe("completed");
     expect(goalAction(base, { ...base, targetDate: "2027-01-01" }, false)).toBe("rescheduled");
+    expect(goalAction(base, { ...base, horizon: "LONG" }, false)).toBe("rescheduled");
     expect(goalAction(base, { ...base, archived: true }, false)).toBe("archived");
     expect(goalAction({ ...base, archived: true }, base, false)).toBe("restored");
     expect(goalAction(base, { ...base, title: "B" }, true)).toBe("direction-changed");

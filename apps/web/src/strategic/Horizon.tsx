@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { HorizonData, HorizonEntity } from "../../../../packages/contracts/strategic.js";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { GoalLife } from "./GoalLife";
-import { goalStates } from "./lifeLabels";
+import { goalHorizons, goalStates, goalTiming } from "./lifeLabels";
 
 const modes = { orbit: "Universo temporale", timeline: "Timeline", map: "Mappa strategica" } as const;
 const types = { goal: "Obiettivo", project: "Progetto", milestone: "Traguardo" };
@@ -81,7 +81,7 @@ export function Horizon({ initialEntity }: { initialEntity?: string }) {
     {editing && <GoalForm key={item?.id ?? "new"} item={item} areas={data?.areas ?? []} save={saveGoal} cancel={() => setEditing(false)} />}
     {!editing && item && <section className="strat-detail" aria-label="Elemento selezionato">
       <h3>{item.title}</h3>
-      <p>{types[item.kind]} · {states[item.status as keyof typeof states] ?? item.status} · {item.targetDate ?? "Senza data"}</p>
+      <p>{types[item.kind]} · {states[item.status as keyof typeof states] ?? item.status} · {item.kind === "goal" ? goalTiming(item) : item.targetDate ?? "Senza data"}</p>
       <p>{item.areaIds.map((id) => data?.areas.find((entry) => entry.id === id)?.title ?? id).join(" · ") || "Indipendente"}</p>
       <div className="strat-actions">
         {item.kind === "goal" && item.status !== "ARCHIVED" && <button type="button" onClick={() => setEditing(true)}>Modifica obiettivo</button>}
@@ -103,13 +103,17 @@ function HorizonScene({ mode, page, relations, selected, select, today }: {
     { label: "Oltre un anno", test: (delta: number) => delta > 365 },
   ];
   const node = (item: HorizonEntity) => <button type="button" title={item.title} aria-pressed={selected === item.id} onClick={() => select(item)}><span>{item.title}</span><small>{types[item.kind]}</small></button>;
-  if (mode === "timeline") return <ol className="strat-timeline">{page.map((item) => <li key={item.id}><span>{item.targetDate ?? "Senza data"}</span>{node(item)}</li>)}</ol>;
+  if (mode === "timeline") return <ol className="strat-timeline">{page.map((item) => <li key={item.id}><span>{goalTiming(item)}</span>{node(item)}</li>)}</ol>;
   if (mode === "orbit") return <div className="strat-orbits">
     <div className="strat-present">Presente <time>{today}</time></div>
     {groups.map((group) => <div className="strat-orbit" key={group.label}>
       <strong>{group.label}</strong><div>{page.filter((item) => item.targetDate && group.test((Date.parse(item.targetDate) - Date.parse(today)) / 86400000)).map((item) => <span key={item.id}>{node(item)}</span>)}</div>
     </div>)}
-    <div className="strat-orbit"><strong>Senza data</strong><div>{page.filter((item) => !item.targetDate).map((item) => <span key={item.id}>{node(item)}</span>)}</div></div>
+    {(Object.keys(goalHorizons) as (keyof typeof goalHorizons)[]).map((key) => {
+      const items = page.filter((item) => !item.targetDate && item.horizon === key);
+      return items.length ? <div className="strat-orbit" key={key}><strong>{goalHorizons[key]} · periodo indicativo</strong><div>{items.map((item) => <span key={item.id}>{node(item)}</span>)}</div></div> : null;
+    })}
+    <div className="strat-orbit"><strong>Senza scadenza</strong><div>{page.filter((item) => !item.targetDate && !item.horizon).map((item) => <span key={item.id}>{node(item)}</span>)}</div></div>
   </div>;
   const points = page.map((item, index) => ({ item, x: (index % 3 + 0.5) * 100 / 3, y: (Math.floor(index / 3) + 0.5) * 100 / Math.ceil(page.length / 3) }));
   const edges = [...relations, ...page.flatMap((item) => item.parentIds.map((parent) => ({ from: parent, to: item.id, kind: "hierarchy" })))];
@@ -132,13 +136,15 @@ function GoalForm({ item, areas, save, cancel }: {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     setBusy(true);
-    try { await save({ title: fields.get("title"), targetDate: fields.get("date") || null, status: fields.get("status"), areaIds: fields.getAll("area"), reason: fields.get("reason") || undefined, direction: fields.get("direction") === "on" }); }
+    try { await save({ title: fields.get("title"), targetDate: fields.get("date") || null, horizon: fields.get("horizon") || null, status: fields.get("status"), areaIds: fields.getAll("area"), reason: fields.get("reason") || undefined, direction: fields.get("direction") === "on" }); }
     finally { setBusy(false); }
   }
   return <form className="strat-form" onSubmit={(event) => void submit(event)}>
     <h3>{item ? "Modifica obiettivo" : "Nuovo obiettivo"}</h3>
     <label>Titolo<input name="title" required maxLength={160} defaultValue={item?.title} /></label>
-    <label>Data obiettivo<input name="date" type="date" defaultValue={item?.targetDate ?? ""} /></label>
+    <label>Data precisa (facoltativa)<input name="date" type="date" defaultValue={item?.targetDate ?? ""} /></label>
+    <label>Periodo indicativo<select name="horizon" defaultValue={item?.horizon ?? ""}><option value="">Nessuno</option>{Object.entries(goalHorizons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    <p className="strat-wide"><small>Senza data né periodo l’obiettivo resta senza scadenza: nessuna data viene inventata.</small></p>
     <label>Stato<select name="status" defaultValue={item?.status}>{editableStates.map((key) => <option key={key} value={key}>{states[key]}</option>)}</select></label>
     {item && <><label>Motivo della modifica (facoltativo)<input name="reason" maxLength={1000} /></label>
     <label className="strat-check"><input type="checkbox" name="direction" /> Cambio di direzione, non un fallimento</label></>}

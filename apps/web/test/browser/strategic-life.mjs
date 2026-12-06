@@ -73,13 +73,13 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   await fill(".strat-condition label:nth-of-type(3) select", option);
   await fill(".strat-condition input[aria-label], .strat-condition input[type=number]", "5");
   await page(`(()=>{const e=${find(".strat-condition label", "Titolo")}.querySelector('input');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Ore sufficienti');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Ore sufficienti '+${q(suite)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await click("form button", "Salva stagione");
   await text("Stagione " + suite);
   await text("In corso");
   await click("summary", "Situazione");
   await text("Rivalutazione");
-  await text("Ore sufficienti");
+  await text("Ore sufficienti " + suite);
 
   // 4 · adaptive review plan
   await click("nav[aria-label='Pianificazione strategica'] button", "Revisioni");
@@ -96,12 +96,12 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   await page("location.reload()");
   await waitFor("!!document.querySelector('.strat-room')", "Ricarica non riuscita");
   await click("nav[aria-label='Pianificazione strategica'] button", "Revisioni");
-  await text("Ore sufficienti");
+  await text("Ore sufficienti " + suite);
   const signals = await page(`fetch('/api/strategic/signals').then((r) => r.json())`, true);
-  assert.ok(signals.items.some((row) => row.title.includes("Ore sufficienti") && row.status === "open"), "Segnale adattivo mancante");
+  assert.ok(signals.items.some((row) => row.title.includes("Ore sufficienti " + suite) && row.status === "open"), "Segnale adattivo mancante");
 
   // 6 · review from the signal, completed and frozen
-  await click(".strat-signal button", "Avvia revisione");
+  await page(`[...document.querySelectorAll('.strat-signal')].find((e) => e.textContent.includes(${q("Ore sufficienti " + suite)})).querySelector('button').click()`);
   await text("Revisione in corso");
   await text(goalTitle);
   await fill("textarea[name=observations]", "Osservo che le ore sono in linea.");
@@ -120,12 +120,13 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   const again = (await page(`fetch('/api/strategic/records/${review.id}').then((r) => r.json())`, true));
   assert.ok(again.data.snapshot.goals.some((row) => row.title === goalTitle && row.status !== "COMPLETED"), "La fotografia è stata riscritta");
   const afterSignals = await page(`fetch('/api/strategic/signals/evaluate', { method: 'POST' }).then((r) => r.json())`, true);
-  assert.ok(!afterSignals.open.some((row) => row.title.includes("Ore sufficienti")), "Il segnale doveva risultare gestito");
+  assert.ok(!afterSignals.open.some((row) => row.title.includes("Ore sufficienti " + suite)), "Il segnale doveva risultare gestito");
 
   // 7 · Command Center: the same surfaces as projections
   await cdp("Page.navigate", { url: testUrl });
   await waitFor("!!document.querySelector('.deep-space')", "Home non disponibile");
-  await click("button[aria-label*='centro operativo' i], .satellite, [data-command-center], button", "Comando");
+  await page("document.querySelector('.reactor-toggle').click()");
+  await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Command Center chiuso");
   await waitFor("!!document.querySelector('.cc-strategy-dock')", "Dock strategico mancante");
   for (const [id, expected] of [["horizon", "Life Horizon"], ["indicators", "Indicatori"], ["seasons", "Stagioni"], ["reviews", "Revisioni"], ["scenarios", "Scenario Lab"], ["decision-lab", "Decision Lab"], ["economic", "Economic"]]) {
     await page(`document.querySelector('[data-dock-module=${q(id)}]').click()`);

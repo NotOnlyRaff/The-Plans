@@ -12,6 +12,8 @@ export interface VisionData {
   category: VisionCategory;
   text: string;
   time: VisionTime;
+  /** Sprint 06.4 · goals this vision item orients. References to canonical goals, never copies. */
+  goalIds?: string[];
 }
 export interface StrategicRecord<T = Record<string, unknown>> {
   id: string;
@@ -23,12 +25,17 @@ export interface StrategicRecord<T = Record<string, unknown>> {
   version: number;
   updatedAt: string;
 }
+/** Goal timing: a precise date (`targetDate`), an indicative period (`horizon`) or neither (no deadline). */
+export type GoalHorizon = "SHORT" | "MEDIUM" | "LONG";
+export interface VisionLinks { goalIds: string[] }
 export type StrategicEntityKind = "goal" | "project" | "milestone";
 export interface HorizonEntity {
   id: string;
   kind: StrategicEntityKind;
   title: string;
   targetDate: string | null;
+  /** Sprint 06.4 · indicative period of a goal without a precise date (existing `goals.horizon`). Null for projects and milestones. */
+  horizon: GoalHorizon | null;
   areaIds: string[];
   status: string;
   parentIds: string[];

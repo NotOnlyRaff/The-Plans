@@ -1,6 +1,6 @@
 
 import { useState, type FormEvent } from "react";
-import type { StrategicRecord, VisionData } from "../../../../packages/contracts/strategic.js";
+import type { HorizonData, StrategicRecord, VisionData } from "../../../../packages/contracts/strategic.js";
 import { missionRequest, useMissionData, announceMissionChange } from "../missions/missionClient";
 import { principles } from "../cosmic/principles";
 
@@ -16,6 +16,8 @@ export function Vision() {
   const [historyId, setHistoryId] = useState<string>();
   const history = useMissionData<{ version: number; snapshot: StrategicRecord<VisionData> }[]>(historyId ? `/strategic/records/${historyId}/history` : null);
   const [notice, setNotice] = useState("");
+  const horizon = useMissionData<HorizonData>("/strategic/horizon");
+  const goals = horizon.data?.entities.filter((entity) => entity.kind === "goal") ?? [];
   const [busy, setBusy] = useState(false);
 
   async function save(fields: object, record?: StrategicRecord<VisionData>) {
@@ -38,7 +40,7 @@ export function Vision() {
   return <section className="strat-surface" aria-label="Visione personale">
     <h2>Visione personale</h2>
     <details><summary>Principi del Reattore</summary>{principles.map((item) => <details key={item.id}><summary>{item.title}</summary><p className="strat-text">{item.text}</p></details>)}</details>
-    <VisionForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? undefined : editing} busy={busy} save={save} cancel={() => setEditing("new")} />
+    <VisionForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? undefined : editing} goals={goals} busy={busy} save={save} cancel={() => setEditing("new")} />
     {notice && <p role="status">{notice}</p>}
     {records.error && <p role="alert">{records.error}</p>}
     {records.loading && <p role="status">Caricamento…</p>}
@@ -46,6 +48,7 @@ export function Vision() {
       <strong>{entry.title}</strong><small>{categories[entry.data.category]} · {states[entry.status]}</small>
       <p className="strat-text">{entry.data.text}</p>
       <small>{entry.data.time.kind === "open" ? "Orizzonte indefinito" : entry.data.time.kind === "date" ? entry.data.time.date : `${entry.data.time.from} → ${entry.data.time.to}`}</small>
+      {!!entry.data.goalIds?.length && <small>Orienta: {entry.data.goalIds.map((id) => goals.find((goal) => goal.id === id)?.title ?? "obiettivo non nella panoramica").join(" · ")}</small>}
       <div className="strat-actions">
         <button type="button" onClick={() => setEditing(entry)}>Modifica</button>
         {entry.status === "active" && <button type="button" disabled={busy} onClick={() => void save({ status: "paused" }, entry)}>Sospendi</button>}
@@ -64,8 +67,8 @@ export function Vision() {
     </div>
   </section>;
 }
-function VisionForm({ item, busy, save, cancel }: {
-  item?: StrategicRecord<VisionData>; busy: boolean;
+function VisionForm({ item, goals, busy, save, cancel }: {
+  item?: StrategicRecord<VisionData>; goals: HorizonData["entities"]; busy: boolean;
   save: (fields: object, item?: StrategicRecord<VisionData>) => Promise<boolean>; cancel: () => void;
 }) {
   const [time, setTime] = useState(item?.data.time.kind ?? "open");
@@ -78,6 +81,7 @@ function VisionForm({ item, busy, save, cancel }: {
     const saved = await save({ title: fields.get("title"), data: {
       category: fields.get("category"), text: fields.get("text"),
       time: { kind: time, date: fields.get("date"), from: fields.get("from"), to: fields.get("to"), horizon },
+      goalIds: fields.getAll("goalIds"),
     } }, item);
     if (saved && !item) { form.reset(); setTime("open"); setHorizon("1m"); }
   }
@@ -95,6 +99,9 @@ function VisionForm({ item, busy, save, cancel }: {
       <label>Inizio<input type="date" name="from" required defaultValue={period?.from} /></label>
       {horizon === "custom" && <label>Fine<input type="date" name="to" required defaultValue={period?.to} /></label>}
     </>}
+    {!!goals.length && <label className="strat-wide">Obiettivi orientati da questa voce (facoltativo)<select name="goalIds" multiple size={Math.min(5, goals.length)} defaultValue={item?.data.goalIds ?? []}>
+      {goals.filter((goal) => goal.status !== "ARCHIVED" || item?.data.goalIds?.includes(goal.id)).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}
+    </select><small>Collegamento, non copia: l’obiettivo resta uno solo.</small></label>}
     <div className="strat-actions strat-wide"><button disabled={busy}>{item ? "Salva modifiche" : "Aggiungi alla visione"}</button>{item && <button type="button" onClick={cancel}>Annulla</button>}</div>
   </form>;
 }

@@ -96,7 +96,14 @@ interface Prepared {
 
 async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string, existing?: unknown): Promise<Prepared> {
   if (kind === "dossier") return { data: await evaluateDossier(pool, input), links: [] };
-  if (kind === "vision") return { data: vision(input), links: [] };
+  if (kind === "vision") {
+    const data = vision(input);
+    if (data.goalIds.length) {
+      const found = await pool.query("select id from the_plan.goals where id=any($1::uuid[])", [data.goalIds]);
+      if (found.rowCount !== data.goalIds.length) throw new StrategicError(409, "Un obiettivo collegato alla visione non è più disponibile.");
+    }
+    return { data, links: [] };
+  }
   if (kind === "scenario") {
     const simulated = await analyze(pool, input, recordId);
     return { data: { ...simulated, baseline: await baseline(pool), engineVersion: simulated.strategicAnalysis ? 4 : simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 }, links: [] };

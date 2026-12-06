@@ -46,6 +46,13 @@ export function indicator(value: unknown) {
   return { mode, initial: number(data.initial), current: number(data.current), target: number(data.target), unit: text(data.unit, 30, true) };
 }
 
+/** Sprint 06.4 · goals a vision item orients: canonical references only, at most 20, no duplicates. */
+function visionGoals(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 20) invalid("Collega al massimo 20 obiettivi.");
+  return [...new Set(value.map((entry) => id(text(entry, 36, true)).toLowerCase()))];
+}
+
 export function vision(value: unknown) {
   const data = object(value);
   const time = object(data.time);
@@ -75,5 +82,6 @@ export function vision(value: unknown) {
   return {
     category: choice(data.category, ["vision", "value", "principle", "aspiration", "direction", "priority", "constraint"]),
     text: text(data.text, 8000), time: normalized,
+    goalIds: visionGoals(data.goalIds),
   };
 }

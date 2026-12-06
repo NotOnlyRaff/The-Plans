@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 06.4 · Strategic Life Management
+
+Recuperato dal checkpoint intermedio `8a835a3` e completato: periodo indicativo degli obiettivi, legame visione → obiettivi, workspace di revisione con elenco obiettivi, rinvio dei segnali in pagina. Migrazione `0019`. Test API pertinenti e percorso browser obiettivo → revisione congelata → Command Center superati su PostgreSQL isolato. [Recovery, contratti e limiti](sprint-06.4.md).
+
 ## Sprint 06.3 · Strategic Decision Lab
 
 Su `dev`: dossier e fonti versionati, conseguenze strategiche simulate, matrice decisionale, rischi e metodi locali. Migrazione `0018` verificata da zero e dalla `0017` su PostgreSQL isolato. Superati 32 test pertinenti e il percorso browser fino alla riapertura del dossier. [Uso, contratti, collaudo e passaggio al 06.4](sprint-06.3.md).
