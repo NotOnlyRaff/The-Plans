@@ -138,6 +138,8 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
   const editorScope = (): ParentNode => formElement.current?.closest("[data-mission-scope]") ?? document;
   const [busy, setBusy] = useState(false);
   const [completionReasonRequired, setCompletionReasonRequired] = useState(false);
+  // Sprint 05.7 · stato scelto nel modulo: serve a chiedere cosa fare delle sessioni future annullando o riaprendo la missione.
+  const [selectedStatus, setSelectedStatus] = useState<TaskRecord["status"]>(task.status);
   const reasonField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (completionReasonRequired && module === "priority" && !busy) reasonField.current?.focus();
@@ -192,6 +194,8 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
       tags: text("tags").split(",").map((tag) => tag.trim()).filter(Boolean),
       links: text("links").split("\n").map((link) => link.trim()).filter(Boolean),
       ...(completionReasonRequired && text("status") === "COMPLETED" && text("overrideReason") ? { overrideReason: text("overrideReason") } : {}),
+      ...(task.id !== "new" && task.status !== "CANCELLED" && text("status") === "CANCELLED" && text("sessionChoice") === "future" ? { cancelFutureSessions: true } : {}),
+      ...(task.id !== "new" && task.status === "CANCELLED" && text("status") !== "CANCELLED" && data.get("restoreSessions") === "true" ? { restoreSessions: true } : {}),
       ...((replaceDeadline || (!task.dueAt && dueOn !== task.dueOn)) ? { dueOn, dueAt: null } : {}),
       ...((task.id==="new" && (replaceInterval || (!hasInterval && scheduledOn !== task.scheduledOn))) ? { scheduledOn, startsAt: null, endsAt: null } : {}),
       autoCompleteChildren: data.get("autoCompleteChildren") === "true",
@@ -220,6 +224,10 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
       try {
         const saved = await mutateMission<TaskUpdateResult>(`/tasks/${task.id}`, "PATCH", input);
         if (saved?.autoCompletionReady) onAutoCompletionReady?.(saved.version);
+        const changes = saved?.sessionChanges;
+        if (changes) setTimeout(() => setMessage(changes.cancelled.length || changes.recurringUntouched
+          ? `Missione annullata. Sessioni future annullate: ${changes.cancelled.length}${changes.recurringUntouched ? `; sessioni di ricorrenze lasciate invariate: ${changes.recurringUntouched}` : ""}.`
+          : `Missione riaperta. Sessioni ripristinate: ${changes.restored.length}${changes.skipped.length ? `; non ripristinate (già passate o in conflitto): ${changes.skipped.length}` : ""}.`), 0);
       }
       catch (reason) {
         if (reason instanceof RequestError && reason.status === 409 && reason.details.code === "OPEN_DEPENDENCIES") {
@@ -330,12 +338,22 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
             <option value="MANUAL">Manuale</option><option value="ASSISTED">Mista</option>
           </select></label>
           <label>Stato<select name="status" defaultValue={task.status} onChange={(event) => {
+            setSelectedStatus(event.target.value as TaskRecord["status"]);
             if (event.target.value !== "COMPLETED" && completionReasonRequired) {
               setCompletionReasonRequired(false);
               setError("");
             }
           }}>{Object.entries(statuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label>
         </div>
+        {task.id !== "new" && task.status !== "CANCELLED" && selectedStatus === "CANCELLED" && <fieldset className="architect-cancel-choice">
+          <legend>Sessioni pianificate</legend>
+          <label><input type="radio" name="sessionChoice" value="mission" defaultChecked /> Annulla solo la missione</label>
+          <label><input type="radio" name="sessionChoice" value="future" /> Annulla anche le sessioni future non completate</label>
+          <small>Le sessioni passate e completate restano nello storico. Nulla viene eliminato e le serie ricorrenti non vengono modificate.</small>
+        </fieldset>}
+        {task.id !== "new" && task.status === "CANCELLED" && selectedStatus !== "CANCELLED" && <label>
+          <input type="checkbox" name="restoreSessions" value="true" /> Ripristina le sessioni annullate insieme alla missione (solo se ancora future e senza conflitti)
+        </label>}
         {completionReasonRequired && <label>Motivazione del completamento
           <input ref={reasonField} name="overrideReason" maxLength={500} required />
         </label>}

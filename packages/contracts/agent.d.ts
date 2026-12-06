@@ -6,15 +6,21 @@ import type { AiMessage, AiProviderId } from "./ai.js";
 import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
 
 /**
- * Autorizzazioni operative del proprietario locale. Le letture `read.*` comportano l'invio dei risultati alla connessione AI scelta.
- * Personale: tutte disattivate di default. Demo e test: attive (dati fittizi, solo simulatore).
+ * Sprint 05.7 · categorie di dati su cui il proprietario concede autorizzazioni persistenti.
+ * I risultati degli strumenti e i frammenti del Context Engine seguono la categoria dei dati che contengono.
+ */
+export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations";
+
+/**
+ * Sprint 05.7 · tre livelli distinti (personale: tutti disattivati di default; demo e test: attivi, dati fittizi e solo simulatore).
+ * - `read.<categoria>`: JARVIS può consultare localmente quei dati (nessun invio).
+ * - `share.<categoria>`: i dati consultati possono essere inviati alla connessione AI selezionata. Richiede anche `read.*`.
+ * - `propose.*`: JARVIS può preparare proposte di modifica; ogni proposta concreta richiede comunque la conferma esplicita.
+ * Il modello non può modificare le autorizzazioni: si cambiano solo dalla rotta locale del proprietario.
  */
 export type AgentPermissionKey =
-  | "read.missions"
-  | "read.areas"
-  | "read.calendar"
-  | "read.history"
-  | "read.imports"
+  | `read.${AgentDataCategory}`
+  | `share.${AgentDataCategory}`
   | "propose.missions"
   | "propose.planning";
 
@@ -31,6 +37,8 @@ export interface AgentPermissionsResponse {
   defaults: Record<AgentPermissionKey, boolean>;
   grants: AgentPermission[];
   descriptions: Record<AgentPermissionKey, string>;
+  /** Sprint 05.7 · etichette delle categorie per l'interfaccia. */
+  categories: { id: AgentDataCategory; label: string; consumers: string[] }[];
 }
 
 /** Limiti applicativi di un'esecuzione. Raggiungerli produce uno stato esplicito, mai una prosecuzione automatica. */

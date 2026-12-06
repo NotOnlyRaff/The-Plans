@@ -159,7 +159,7 @@ describe.skipIf(!url)("JARVIS Proactive · calcoli locali deterministici (nessun
   it("strumenti deterministici nel registro, soggetti ai permessi di lettura", async () => {
     const names = toolCatalog().filter((tool) => tool.category === "deterministic").map((tool) => tool.name);
     expect(names).toEqual(expect.arrayContaining(["briefing.daily", "summary.weekly", "situations.list"]));
-    const context = { pool, environment: runtime.environment, connectionId: connection.id, conversationId: null, runId: null, signal: new AbortController().signal, permissions: new Set(["read.calendar", "read.missions"]) } as Json;
+    const context = { pool, environment: runtime.environment, connectionId: connection.id, conversationId: null, runId: null, signal: new AbortController().signal, permissions: new Set(["read.calendar", "read.missions", "share.calendar", "share.missions"]) } as Json;
     const result = await invokeTool(context, "briefing.daily", {});
     expect(result.status).toBe("completed");
     expect((result.output!.data as Json).factsHash).toMatch(/^[0-9a-f]{64}$/u);

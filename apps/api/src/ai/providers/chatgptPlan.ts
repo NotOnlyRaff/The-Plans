@@ -56,6 +56,7 @@ export class ChatGptPlanProvider implements AiProvider {
     let force = false;
     yield* streamWithRetry({
       signal,
+      preflight: request.preflight,
       map: planError,
       maxRetries: 2,
       onAuthRejected: async () => { force = true; return true; },

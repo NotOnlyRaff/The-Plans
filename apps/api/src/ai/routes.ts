@@ -2,10 +2,11 @@ import type { AiLimits, AiMode, AiModeBinding, AiPriceList, AiSendRequest, AiSta
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import type { AgentStreamEvent } from "@the-plan/contracts/agent";
-import { localRequestGuard } from "./agency/guard.js";
 import { registerAgencyRoutes } from "./agency/routes.js";
 import { registerBridgeRoutes } from "./bridge/store.js";
 import { registerProactiveRoutes } from "./proactive/routes.js";
+import { createContextComposer } from "../context/index.js";
+import { registerMemoryRoutes } from "../memory/routes.js";
 import { AiError, redact } from "./errors.js";
 import { abortConversation, modelsFor, prepareSend } from "./gateway.js";
 import type { ApiSecret } from "./providers/openaiApi.js";
@@ -86,10 +87,11 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, stat
 
 /** Sprint 05.1 · rotte dell'AI Gateway. API su 127.0.0.1: il browser non riceve mai token o chiavi. */
 export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOptions?: AiRuntime | AiRuntimeOptions) {
-  const runtime = runtimeOrOptions && "providers" in runtimeOrOptions ? runtimeOrOptions : createAiRuntime(pool, runtimeOrOptions);
+  // Sprint 05.7 · composition root unico: il Context Engine (Mind) è montato qui una sola volta, salvo runtime già pronto (test).
+  const runtime = runtimeOrOptions && "providers" in runtimeOrOptions ? runtimeOrOptions
+    : createAiRuntime(pool, { ...runtimeOrOptions, context: runtimeOrOptions?.context ?? createContextComposer(pool) });
   app.addHook("onClose", async () => runtime.close());
-  // Sprint 05.3 · solo richieste locali (Host e Origin di loopback, corpo JSON) per tutte le rotte /ai/*.
-  app.addHook("onRequest", localRequestGuard);
+  // Sprint 05.7 · la protezione delle rotte locali è centralizzata in createApp e copre tutte le rotte (non solo /ai/*).
   let swept = false;
   const sweep = async () => {
     if (swept) return;
@@ -322,6 +324,9 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
   });
 
   registerAgencyRoutes(app, pool, runtime, respond);
+  // Sprint 05.7 · Memory Center e ricerca conversazioni: stesso ambiente del runtime (personale, demo o test).
+  app.addHook("onRequest", async (request) => { if (request.url === "/memory" || request.url.startsWith("/memory/") || request.url.startsWith("/memory?")) await runtime.ready; });
+  registerMemoryRoutes(app, pool, () => runtime.environment);
   registerBridgeRoutes(app, pool, runtime, respond);
   registerProactiveRoutes(app, pool, runtime, respond);
   return runtime;

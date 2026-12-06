@@ -7,6 +7,7 @@ import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey
 import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
 import { AgentExperience } from "./AgentExperience";
 import { MemoryCenter } from "./MemoryCenter";
+import { Permissions } from "./Permissions";
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -37,7 +38,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
   const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
-  const [section, setSection] = useState<"chat" | "memory" | "accounts" | "usage" | "settings">("chat");
+  const [section, setSection] = useState<"chat" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -189,9 +190,9 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
-        {(["chat", "memory", "accounts", "usage", "settings"] as const).map((id) => (
+        {(["chat", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
-            {{ chat: "Chat", memory: "Memoria", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+            {{ chat: "Chat", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
         <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
@@ -257,6 +258,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
           </div>
         </div>
       )}
+      {section === "permissions" && <Permissions connections={status?.connections ?? []} />}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
       {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}
       {section === "usage" && <Usage />}

@@ -14,11 +14,14 @@ export async function* streamWithRetry(options: {
   /** Chiamato una volta quando il token è stato rifiutato: se restituisce true si ritenta subito. */
   onAuthRejected?: (error: AiError) => Promise<boolean>;
   random?: () => number;
+  /** Sprint 05.7 · rivalidazione locale prima di ogni tentativo (permessi, fonti, connessione, annullamento). */
+  preflight?: () => Promise<void>;
 }): AsyncGenerator<ProviderEvent> {
   const maxRetries = options.maxRetries ?? 2;
   let authRetried = false;
   for (let attempt = 0; ; attempt++) {
     let emitted = false;
+    await options.preflight?.();
     try {
       const response = await options.send(attempt);
       if (!response.ok) throw await errorFromResponse(response, options.map);

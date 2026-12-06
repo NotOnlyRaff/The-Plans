@@ -1,4 +1,4 @@
-import type { AgentPermission, AgentPermissionKey, AgentPermissionsResponse } from "@the-plan/contracts/agent";
+import type { AgentDataCategory, AgentPermission, AgentPermissionKey, AgentPermissionsResponse } from "@the-plan/contracts/agent";
 import type { Pool, PoolClient } from "pg";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
@@ -8,19 +8,36 @@ type Db = Pick<Pool | PoolClient, "query">;
 /** Proprietario locale (unico utente dell'installazione): distinto dall'account AI e dalla connessione. */
 export const localOwner = "local-owner";
 
+/** Sprint 05.7 · categorie di dati e consumatori reali (strumenti o Context Engine) che le usano. */
+export const dataCategories: AgentPermissionsResponse["categories"] = [
+  { id: "missions", label: "Missioni", consumers: ["missions.search", "missions.get", "missions.tree", "briefing e situazioni", "proposte di missione"] },
+  { id: "areas", label: "Aree, obiettivi e progetti", consumers: ["areas.overview"] },
+  { id: "calendar", label: "Calendario e disponibilità", consumers: ["calendar.range", "planning.availability", "briefing e situazioni", "proposte di pianificazione"] },
+  { id: "history", label: "Storico delle modifiche", consumers: ["missions.get (storico)"] },
+  { id: "imports", label: "Conversazioni importate", consumers: ["imports.search", "imports.read"] },
+  { id: "memory", label: "Memoria personale", consumers: ["Context Engine (solo ricordi confermati e condivisi con la connessione)"] },
+  { id: "conversations", label: "Cronologia delle conversazioni", consumers: ["Context Engine (turni recenti della conversazione)"] },
+];
+const categoryIds = dataCategories.map((category) => category.id);
+
 export const permissionKeys: AgentPermissionKey[] = [
-  "read.missions", "read.areas", "read.calendar", "read.history", "read.imports", "propose.missions", "propose.planning",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning",
 ];
 
-export const permissionDescriptions: Record<AgentPermissionKey, string> = {
-  "read.missions": "Leggere missioni, sottotask, checklist, dipendenze e risorse e inviarne gli estratti alla connessione AI scelta.",
-  "read.areas": "Leggere aree, obiettivi, progetti e milestone e inviarne gli estratti alla connessione AI scelta.",
-  "read.calendar": "Leggere calendario, sessioni, eventi, scadenze, frequenze e disponibilità e inviarne gli estratti alla connessione AI scelta.",
-  "read.history": "Leggere lo storico delle modifiche delle missioni.",
-  "read.imports": "Leggere estratti delle conversazioni importate (fonti non fidate) e inviarli alla connessione AI scelta.",
-  "propose.missions": "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma).",
-  "propose.planning": "Preparare proposte di pianificazione con lo Smart Planning (nessuna scrittura senza la tua conferma).",
-};
+export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
+  const [tier, id] = key.split(".") as [string, string];
+  const label = dataCategories.find((category) => category.id === id)?.label.toLowerCase();
+  if (tier === "read") return [key, `Consultare localmente: ${label}. Nessun invio al modello.`];
+  if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
+  return [key, id === "missions"
+    ? "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma)."
+    : "Preparare proposte di pianificazione con lo Smart Planning (nessuna scrittura senza la tua conferma)."];
+})) as Record<AgentPermissionKey, string>;
+
+/** `share.<cat>` è effettivo solo insieme a `read.<cat>`: condividere implica aver potuto consultare. */
+export function canShare(permissions: Set<AgentPermissionKey>, category: AgentDataCategory) {
+  return permissions.has(`read.${category}`) && permissions.has(`share.${category}`);
+}
 
 /** Personale: nulla esce dal computer senza un consenso esplicito. Demo e test: dati fittizi e solo simulatore. */
 export function defaultPermissions(environment: AiEnvironment): Record<AgentPermissionKey, boolean> {
@@ -36,6 +53,7 @@ export async function listPermissions(db: Db, environment: AiEnvironment): Promi
     environment,
     defaults: defaultPermissions(environment),
     descriptions: permissionDescriptions,
+    categories: dataCategories,
     grants: rows.map((row): AgentPermission => ({ permission: row.permission, connectionId: row.connection_scope === "*" ? null : row.connection_scope, granted: row.granted, updatedAt: row.updated_at.toISOString() })),
   };
 }

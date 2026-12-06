@@ -20,6 +20,12 @@ export class MockProvider implements AiProvider {
   delayMs = 15;
   /** Sprint 05.3 · risposte predefinite (test): ciascuna chiamata ne consuma una, spezzata in frammenti di 7 caratteri. */
   readonly script: string[] = [];
+  /** Sprint 05.7 · richieste HTTP simulate effettivamente partite (tentativi inclusi): misura, non stima, delle chiamate. */
+  requests = 0;
+  /** Sprint 05.7 · i prossimi N tentativi falliscono con un 503 ritentabile (verifica della rivalidazione prima del nuovo tentativo). */
+  failNextAttempts = 0;
+  /** Sprint 05.7 · hook di test eseguito a ogni tentativo partito. */
+  onSend: ((attempt: number) => Promise<void>) | null = null;
 
   async listModels(connection: ConnectionRecord): Promise<AiModel[]> {
     if (connection.status === "credentials_expired") throw new AiError("credentials_expired", "Credenziali scadute: ricollega l'account.", { httpStatus: 401, connectionStatus: "credentials_expired" });
@@ -43,10 +49,14 @@ export class MockProvider implements AiProvider {
     const delay = slow ? 120 : this.delayMs;
     yield* streamWithRetry({
       signal,
+      preflight: request.preflight,
       map: planError,
       maxRetries: 1,
       random: () => 0,
-      send: async () => {
+      send: async (attempt) => {
+        this.requests++;
+        await this.onSend?.(attempt);
+        if (this.failNextAttempts > 0) { this.failNextAttempts--; return json(503, { error: { code: "subscription_sharing_user_unavailable" } }); }
         if (command === "limit") return json(429, { error: { code: "subscription_sharing_usage_limit_exceeded" } });
         if (command === "auth") return json(401, { error: { code: "subscription_sharing_invalid_user" } });
         if (command === "unavailable") return json(503, { error: { code: "subscription_sharing_user_unavailable" } });

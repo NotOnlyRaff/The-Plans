@@ -48,6 +48,7 @@ export class OpenAiApiProvider implements AiProvider {
     const { apiKey } = await this.keys.apiSecret(request.connection.id);
     yield* streamWithRetry({
       signal,
+      preflight: request.preflight,
       map: apiError,
       maxRetries: 2,
       send: () => guardedFetch(this.fetchImpl, `${apiBase}/responses`, {

@@ -5,40 +5,21 @@
  * l'adapter passa `(input, signal) => composeContext(pool, input, signal)` tramite le opzioni del runtime.
  */
 
-export interface AgentContextSourceRef {
-  kind: string;
-  id: string;
-  revision: string | null;
-  title: string | null;
-  location: string | null;
-  observedAt: string;
-  environment: "personal" | "demo" | "test";
-}
+import type { ContextInput, ContextResult } from "@the-plan/contracts/context";
+import type { MemorySourceRef } from "@the-plan/contracts/memory";
 
-export interface AgentContextInput {
-  environment: "personal" | "demo" | "test";
-  localOwnerId: string;
-  conversationId: string;
-  conversationRevision: string;
-  currentMessage: string;
-  currentMessageId: string;
-  connectionId: string;
-  allowConversation: boolean;
-  allowPersonalMemories: boolean;
-  maxInputTokens: number;
-}
+/** Sprint 05.7 · tipi unici del contratto condiviso (packages/contracts/context.d.ts): nessuna copia divergente. */
+export type AgentContextSourceRef = MemorySourceRef;
+export type AgentContextInput = ContextInput;
+export type AgentContextResult = ContextResult;
 
-export interface AgentContextResult {
-  turns: { role: "user" | "assistant"; content: string }[];
-  locallyConsulted: AgentContextSourceRef[];
-  sharedSources: AgentContextSourceRef[];
-  estimatedTokens: number;
-  exclusions: string[];
-  limitations: string[];
-  truncated: boolean;
-}
-
-export type ContextComposer = (input: AgentContextInput, signal: AbortSignal) => Promise<AgentContextResult>;
+/**
+ * Sprint 05.7 · il composer può esporre `authorizeForEgress`: il runtime lo richiama subito prima di OGNI invio al provider
+ * (ogni passo del ciclo agentico e ogni nuovo tentativo), così una fonte revocata dopo il recupero non viene trasmessa.
+ */
+export type ContextComposer = ((input: AgentContextInput, signal: AbortSignal) => Promise<AgentContextResult>) & {
+  authorizeForEgress?: (input: AgentContextInput, context: AgentContextResult, signal: AbortSignal) => Promise<unknown>;
+};
 
 /**
  * Fallback esplicito del contratto: solo messaggio corrente e istruzioni di base, senza cronologia, fonti o memoria.
@@ -51,7 +32,7 @@ export const fallbackContext: ContextComposer = async (input, signal) => {
     locallyConsulted: [],
     sharedSources: [],
     estimatedTokens: Math.ceil(input.currentMessage.length / 3),
-    exclusions: ["Cronologia e memorie escluse: Context Engine non disponibile in questo branch."],
+    exclusions: ["Cronologia e memorie escluse: Context Engine non disponibile."],
     limitations: ["Fallback del contratto: solo il messaggio corrente."],
     truncated: false,
   };

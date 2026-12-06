@@ -15,7 +15,7 @@ suite("memory persistence in isolated PostgreSQL", () => {
 
   it("creates, searches, versions, and hides a deleted memory", async () => {
     const database = await pool.query<{ name: string }>("select current_database() as name");
-    expect(database.rows[0]?.name).toBe("audit_mind");
+    expect(database.rows[0]?.name).toMatch(/^audit(?:_[a-z]+)?$/u);
     const app = Fastify();
     registerMemoryRoutes(app, pool, "test");
     try {

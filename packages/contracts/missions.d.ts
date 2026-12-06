@@ -66,7 +66,21 @@ export type TaskInput = Partial<Pick<TaskSummary, "description" | "notes" | "lab
   resourceIds?: string[];
   overrideReason?: string;
   origin?: "local" | "jarvis";
+  /** Sprint 05.7 · con status CANCELLED: annulla anche le sessioni future non completate e non ricorrenti (mai eliminate). */
+  cancelFutureSessions?: boolean;
+  /** Sprint 05.7 · riaprendo una missione annullata: ripristina le sessioni annullate insieme a lei, se ancora future e senza conflitti. */
+  restoreSessions?: boolean;
 };
+
+/** Sprint 05.7 · esito delle operazioni sulle sessioni legate all'annullamento o al ripristino di una missione. */
+export interface MissionSessionChanges {
+  cancelled: string[];
+  restored: string[];
+  /** Sessioni non ripristinate, con il motivo (già passata, sovrapposizione, occorrenza o sessione legacy già presente). */
+  skipped: { id: string; reason: "past" | "overlap" | "occurrence_taken" | "legacy_taken" }[];
+  /** Sessioni di ricorrenze lasciate invariate: le serie non vengono mai modificate automaticamente. */
+  recurringUntouched: number;
+}
 
 export interface ChecklistItem {
   id: string;
@@ -114,6 +128,8 @@ export interface TaskDetail extends TaskSummary {
 
 /** Sprint 03.4.3 · response of PATCH /tasks/:id. */
 export type TaskUpdateResult = TaskSummary & {
+  /** Sprint 05.7 · sessioni annullate o ripristinate insieme alla missione. */
+  sessionChanges?: MissionSessionChanges;
   /** True when auto-completion was just switched on and every subtask is already completed: ask before completing. */
   autoCompletionReady?: boolean;
 };

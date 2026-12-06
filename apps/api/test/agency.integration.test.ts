@@ -86,7 +86,7 @@ describe.skipIf(!url)("JARVIS Agency · runtime, strumenti, proposte e conferme 
     const catalog = toolCatalog();
     expect(catalog.filter((tool) => tool.category === "write").every((tool) => !tool.modelCallable)).toBe(true);
     expect(catalog.map((tool) => tool.name)).toEqual(expect.arrayContaining(["missions.search", "missions.get", "calendar.range", "planning.availability", "proposals.missions", "proposals.planning"]));
-    const all = new Set(["read.missions", "read.areas", "read.calendar", "read.history", "read.imports", "propose.missions", "propose.planning"] as const);
+    const all = new Set(["read.missions", "read.areas", "read.calendar", "read.history", "read.imports", "share.missions", "share.areas", "share.calendar", "share.history", "share.imports", "propose.missions", "propose.planning"] as const);
     const context = { pool, environment: "test" as const, permissions: new Set(all), conversationId: null, runId: null, connectionId: null, signal: new AbortController().signal };
     expect(await invokeTool(context, "sql.execute", { query: "drop table x" })).toMatchObject({ status: "invalid", errorCode: "unknown_tool" });
     expect(await invokeTool(context, "proposals.confirm", {})).toMatchObject({ status: "denied", errorCode: "not_model_callable" });
@@ -386,8 +386,17 @@ describe.skipIf(!url)("JARVIS Agency · runtime, strumenti, proposte e conferme 
     await req("POST", "/ai/conversations", {}, 403, { "sec-fetch-site": "cross-site" });
     const form = await app.inject({ method: "POST", url: "/ai/conversations", payload: "title=x", headers: { "content-type": "application/x-www-form-urlencoded" } });
     expect(form.statusCode).toBe(403);
-    await req("POST", "/ai/conversations", {}, 201, { origin: "http://127.0.0.1:5382" });
-    expect((await app.inject({ url: "/tasks/stats", headers: { host: "evil.example" } })).statusCode).toBe(200);
+    const webOrigin = `http://127.0.0.1:${process.env.WEB_PORT || "5173"}`;
+    await req("POST", "/ai/conversations", {}, 201, { origin: webOrigin, "sec-fetch-site": "same-origin" });
+    // Sprint 05.7 · un'altra applicazione locale (altra porta, «same-site») non è ammessa: isolamento fra ambienti.
+    await req("POST", "/ai/conversations", {}, 403, { origin: "http://127.0.0.1:5174", "sec-fetch-site": "same-site" });
+    await req("POST", "/ai/conversations", {}, 403, { origin: "http://127.0.0.1:5174" });
+    // Sprint 05.7 · la protezione copre ora anche missioni, calendario, memoria e allegati.
+    expect((await app.inject({ url: "/tasks/stats", headers: { host: "evil.example" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/tasks", payload: { title: "x" }, headers: { origin: "https://evil.example" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/memory", payload: { kind: "fact", content: "x" }, headers: { "sec-fetch-site": "cross-site" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/calendar/events", payload: "title=x", headers: { "content-type": "text/plain" } })).statusCode).toBe(403);
+    expect((await app.inject({ url: "/tasks/stats", headers: { "sec-fetch-site": "same-origin", origin: webOrigin } })).statusCode).toBe(200);
   });
 
   it("persistenza: proposte e operazioni rilette da una nuova istanza dell'API", async () => {

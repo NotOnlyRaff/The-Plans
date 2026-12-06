@@ -9,6 +9,7 @@ import { registerTemporalRoutes } from "./mission/temporalRoutes.js";
 import { registerWorldRoutes } from "./mission/worldRoutes.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import type { AiRuntime, AiRuntimeOptions } from "./ai/runtime.js";
+import { configuredOrigins, createLocalRequestGuard } from "./ai/agency/guard.js";
 
 interface AppOptions {
   checkDatabase: () => Promise<unknown>;
@@ -19,10 +20,17 @@ interface AppOptions {
   environment?: EnvironmentResponse["mode"];
   /** Sprint 05.1 · AI Gateway: runtime già pronto (test) oppure opzioni; di default provider reali in personale, solo simulatore in demo. */
   ai?: AiRuntime | AiRuntimeOptions;
+  /** Sprint 05.7 · origini dell'interfaccia ammesse (predefinito: WEB_PORT su loopback e THE_PLAN_WEB_ORIGINS). */
+  allowedOrigins?: Set<string>;
 }
 
-export function createApp({ checkDatabase, logger = false, pool, environment = "personal", ai }: AppOptions) {
+export function createApp({ checkDatabase, logger = false, pool, environment = "personal", ai, allowedOrigins }: AppOptions) {
   const app = Fastify({ logger });
+  // Sprint 05.7 · un solo punto di protezione per tutte le rotte locali (vedi ai/agency/guard.ts).
+  app.addHook("onRequest", createLocalRequestGuard({
+    allowedOrigins: allowedOrigins ?? configuredOrigins(),
+    binaryRoutes: [/^\/tasks\/[0-9a-f-]{36}\/attachments$/iu],
+  }));
 
   app.get<{ Reply: HealthResponse }>("/health", async () => ({ status: "ok" }));
   app.get<{ Reply: EnvironmentResponse }>("/environment", async () => ({ mode: environment }));

@@ -8,8 +8,10 @@ import { isAbort, type TokenUsage } from "../responses.js";
 import type { AiRuntime } from "../runtime.js";
 import { getConnection, readMessage, readPersona, readSetting, setStatus, toRecord, updateConnection, updateMessage } from "../store.js";
 import { assertWithinLimits, estimateCost, recordUsage } from "../usage.js";
+import { readSettings } from "../store.js";
 import { fallbackContext } from "./context.js";
-import { effectivePermissions, localOwner } from "./permissions.js";
+import { canShare, effectivePermissions, localOwner } from "./permissions.js";
+import type { AgentDataCategory, AgentPermissionKey } from "@the-plan/contracts/agent";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
 import { availableTools, invokeTool, type ToolResult } from "./tools.js";
 
@@ -146,12 +148,46 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     const persona = await readPersona(pool);
     yield { type: "activity", v: 1, runId, kind: "context", status: "started", label: "Selezione del contesto" };
     const composer = runtime.context ?? fallbackContext;
-    const context = await composer({
+    // Sprint 05.7 · cronologia e memoria entrano nel contesto solo con le autorizzazioni persistenti del proprietario
+    // (lettura + condivisione per questa connessione), mai per impostazione fissa nel codice.
+    const initial = await effectivePermissions(pool, environment, connection.id);
+    const contextInput = {
       environment, localOwnerId: localOwner, conversationId, conversationRevision: userMessage.id, currentMessage: userMessage.content,
-      currentMessageId: userMessage.id, connectionId: connection.id, allowConversation: true, allowPersonalMemories: true, maxInputTokens: 8_000,
-    }, signal);
+      currentMessageId: userMessage.id, connectionId: connection.id,
+      allowConversation: canShare(initial, "conversations"), allowPersonalMemories: canShare(initial, "memory"), maxInputTokens: 8_000,
+    };
+    const context = await composer(contextInput, signal);
     const turns: ChatTurn[] = context.turns.map((turn) => ({ role: turn.role, content: turn.content }));
-    if (!turns.some((turn) => turn.role === "user" && turn.content === userMessage.content)) turns.push({ role: "user", content: userMessage.content });
+    // Il Context Engine chiude con il messaggio corrente: il runtime lo aggiunge solo se manca come ultimo turno, mai due volte.
+    const last = turns[turns.length - 1];
+    if (!last || last.role !== "user" || last.content !== userMessage.content) turns.push({ role: "user", content: userMessage.content });
+    // Categorie di dati già presenti nei turni da inviare: ogni invio successivo le ricontrolla.
+    const sentCategories = new Set<AgentDataCategory>();
+    for (const ref of context.sharedSources) {
+      if (ref.kind === "conversation_message") sentCategories.add("conversations");
+      else if (ref.kind === "personal_memory") sentCategories.add("memory");
+    }
+    /**
+     * Sprint 05.7 · verifica immediatamente precedente a ogni trasferimento al provider (passi successivi e nuovi tentativi):
+     * annullamento, connessione selezionata, modalità API, autorizzazioni correnti, fonti del contesto ancora valide.
+     * Una revoca locale impedisce gli invii successivi; non può richiamare quanto già trasmesso.
+     */
+    const revalidateEgress = async () => {
+      if (signal.aborted) throw new AiError("cancelled", "Generazione annullata.", { httpStatus: 499 });
+      const current = await getConnection(pool, connection.id).catch(() => null);
+      if (!current || current.provider !== connection.provider) throw new AiError("connection_changed", "La connessione selezionata non è più disponibile: nessun nuovo invio.", { httpStatus: 409 });
+      if (["credentials_expired", "plan_not_authorized", "not_connected", "authenticating"].includes(current.status)) {
+        throw new AiError(current.status, "La connessione non è più utilizzabile: nessuna nuova chiamata.", { httpStatus: 409 });
+      }
+      if (current.provider === "openai-api" && !(await readSettings(pool)).openaiApiEnabled) throw new AiError("api_disabled", "Modalità OpenAI API disattivata durante l'esecuzione: nessun nuovo invio.", { httpStatus: 403 });
+      const granted = await effectivePermissions(pool, environment, connection.id);
+      const revoked = [...sentCategories].filter((category) => !canShare(granted, category));
+      if (revoked.length) throw new AiError("permission_revoked", `Autorizzazione revocata durante l'esecuzione (${revoked.join(", ")}): nessun ulteriore invio al modello.`, { httpStatus: 403 });
+      await composer.authorizeForEgress?.({ ...contextInput, allowConversation: canShare(granted, "conversations"), allowPersonalMemories: canShare(granted, "memory") }, context, signal)
+        .catch((error: unknown) => { throw new AiError("source_revoked", `Una fonte del contesto è stata revocata o modificata: nessun ulteriore invio (${error instanceof Error ? error.message : "verifica non riuscita"}).`, { httpStatus: 409 }); });
+      if (signal.aborted) throw new AiError("cancelled", "Generazione annullata.", { httpStatus: 499 });
+      return granted;
+    };
     yield { type: "sources", v: 1, runId, sources: [], contextSources: context.sharedSources.map((ref) => ({ kind: ref.kind, id: ref.id, revision: ref.revision })) };
     yield { type: "activity", v: 1, runId, kind: "context", status: "completed", label: context.truncated ? "Contesto selezionato (troncato)" : "Contesto selezionato" };
     await updateMessage(pool, assistantMessage.id, { status: "streaming" });
@@ -160,14 +196,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       steps++;
       if (generativeCalls >= limits.maxGenerativeCalls) { status = "limit_reached"; stopReason = "max_generative_calls"; break; }
       // Verifiche prima di ogni chiamata generativa: annullamento, connessione, soglie locali, budget dell'esecuzione.
-      if (signal.aborted) throw new AiError("cancelled", "Generazione annullata.", { httpStatus: 499 });
+      const permissions: Set<AgentPermissionKey> = await revalidateEgress();
       connection = await getConnection(pool, connection.id);
-      if (["credentials_expired", "plan_not_authorized", "not_connected", "authenticating"].includes(connection.status)) {
-        throw new AiError(connection.status, "La connessione non è più utilizzabile: nessuna nuova chiamata.", { httpStatus: 409 });
-      }
       await assertWithinLimits(pool, connection);
       if (limits.maxRunEstimatedCostUsd !== null && connection.provider === "openai-api" && runCost >= limits.maxRunEstimatedCostUsd) { status = "limit_reached"; stopReason = "run_budget"; break; }
-      const permissions = await effectivePermissions(pool, environment, connection.id);
       const tools = availableTools(permissions);
       const instructions = agentInstructions(persona.instructions, tools, today());
 
@@ -178,7 +210,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       usage = null; rateLimit = null;
       generativeCalls++;
       try {
-        for await (const event of provider.stream({ connection: toRecord(connection), model, instructions, input: turns, reasoningEffort: effort }, signal)) {
+        for await (const event of provider.stream({ connection: toRecord(connection), model, instructions, input: [...turns], reasoningEffort: effort, preflight: async () => { await revalidateEgress(); } }, signal)) {
           if (event.type === "delta") {
             const visible = filter.push(event.text);
             if (visible) {
@@ -232,7 +264,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
           const proposal = result.output.proposal;
           yield { type: "proposal", v: 1, runId, proposal: { id: proposal.id, kind: proposal.kind, status: proposal.status, title: proposal.title, revision: proposal.revision, hash: proposal.hash, preview: proposal.preview, expiresAt: proposal.expiresAt, entities: proposal.preview.map((line) => line.targetId ?? line.ref ?? "").filter(Boolean) } };
         }
-        results.push({ tool: result.tool, status: result.status, message: result.message, data: result.output?.data ?? null });
+        // Il risultato torna al modello solo se ogni categoria che contiene è ancora condivisibile con questa connessione.
+        const shareable = result.categories.every((category) => canShare(current, category));
+        if (result.output && shareable) for (const category of result.categories) sentCategories.add(category);
+        results.push({ tool: result.tool, status: result.status, message: result.message, data: shareable ? result.output?.data ?? null : "[non condivisibile: autorizzazione di condivisione assente]" });
         if (result.status !== "completed" || result.category === "read" || result.category === "deterministic") needsFollowUp = true;
       }
       if (sharedSources.length) yield { type: "sources", v: 1, runId, sources: dedupe(sharedSources), contextSources: [] };

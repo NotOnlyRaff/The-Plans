@@ -1,4 +1,4 @@
-import type { AgentPermissionKey, AgentToolCategory, AgentToolInfo } from "@the-plan/contracts/agent";
+import type { AgentDataCategory, AgentPermissionKey, AgentToolCategory, AgentToolInfo } from "@the-plan/contracts/agent";
 import type { AgentProposal, ProposalSourceRef } from "@the-plan/contracts/proposals";
 import type { TaskSummary } from "@the-plan/contracts";
 import type { Pool, PoolClient } from "pg";
@@ -9,6 +9,7 @@ import { areaStats } from "../../mission/taskRead.js";
 import { listAreas, listWorldItems } from "../../mission/worldStore.js";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
+import { canShare } from "./permissions.js";
 import { createMissionProposal, createPlanningProposal, missionOperationsSchema } from "./proposals.js";
 import { s, SchemaError, type Schema } from "./schema.js";
 
@@ -134,7 +135,7 @@ const tools: ToolDefinition<unknown>[] = [
         throw error;
       });
       if (detail.deletedAt) throw new AiError("not_found", "La missione è nel cestino.", { httpStatus: 404 });
-      const history = permissions.has("read.history") ? detail.history.slice(0, 10).map((entry) => ({ action: entry.action, at: entry.createdAt, origin: entry.origin })) : "non autorizzato (read.history)";
+      const history = canShare(permissions, "history") ? detail.history.slice(0, 10).map((entry) => ({ action: entry.action, at: entry.createdAt, origin: entry.origin })) : "non autorizzato (read.history)";
       return {
         data: {
           ...compactTask(detail), description: detail.description?.slice(0, 1500) ?? "", notes: detail.notes?.slice(0, 1500) ?? "",
@@ -316,13 +317,24 @@ export function toolCatalog(): AgentToolInfo[] {
   }));
 }
 
-/** Strumenti offerti al modello: solo quelli invocabili e con tutte le autorizzazioni concesse. */
+/** Sprint 05.7 · categorie di dati che il risultato di uno strumento contiene (le sue letture `read.*`). */
+export function toolCategories(tool: { permissions: AgentPermissionKey[] }): AgentDataCategory[] {
+  return tool.permissions.filter((key) => key.startsWith("read.")).map((key) => key.slice(5) as AgentDataCategory);
+}
+
+/**
+ * Strumenti offerti al modello: solo quelli invocabili, con tutte le autorizzazioni concesse e il cui risultato è condivisibile
+ * con la connessione (`share.*` per ogni categoria letta). Così il modello non chiede dati che non potrebbe ricevere.
+ */
 export function availableTools(permissions: Set<AgentPermissionKey>) {
-  return tools.filter((tool) => tool.modelCallable && tool.permissions.every((key) => permissions.has(key)));
+  return tools.filter((tool) => tool.modelCallable && tool.permissions.every((key) => permissions.has(key))
+    && toolCategories(tool).every((category) => canShare(permissions, category)));
 }
 
 export interface ToolResult {
   tool: string;
+  /** Sprint 05.7 · categorie dei dati contenuti nel risultato: il risultato va al modello solo se tutte sono condivisibili. */
+  categories: AgentDataCategory[];
   category: AgentToolCategory | "unknown";
   status: "completed" | "denied" | "invalid" | "failed";
   errorCode: string | null;
@@ -333,11 +345,19 @@ export interface ToolResult {
 
 /** Validazione e invocazione: nome in allowlist, invocabile dal modello, autorizzazioni, parametri chiusi. */
 export async function invokeTool(context: ToolContext, name: unknown, rawArgs: unknown): Promise<ToolResult> {
+  const result = await invokeToolInner(context, name, rawArgs);
+  const tool = tools.find((entry) => entry.name === result.tool);
+  return { ...result, categories: tool ? toolCategories(tool) : [] };
+}
+
+async function invokeToolInner(context: ToolContext, name: unknown, rawArgs: unknown): Promise<Omit<ToolResult, "categories">> {
   const tool = typeof name === "string" ? tools.find((entry) => entry.name === name) : undefined;
   const label = typeof name === "string" ? name.slice(0, 80) : "?";
   if (!tool) return { tool: label, category: "unknown", status: "invalid", errorCode: "unknown_tool", message: `Strumento inesistente: ${label}.`, output: null, args: null };
   if (!tool.modelCallable) return { tool: tool.name, category: tool.category, status: "denied", errorCode: "not_model_callable", message: "Strumento riservato al proprietario: il modello non può confermare né scrivere.", output: null, args: null };
-  const missing = tool.permissions.filter((key) => !context.permissions.has(key));
+  // Sprint 05.7 · il risultato di uno strumento invocato dal modello torna al modello: servono lettura e condivisione.
+  const missing = [...tool.permissions.filter((key) => !context.permissions.has(key)),
+    ...toolCategories(tool).filter((category) => !canShare(context.permissions, category)).map((category) => `share.${category}`)];
   if (missing.length) return { tool: tool.name, category: tool.category, status: "denied", errorCode: "permission_denied", message: `Autorizzazione mancante: ${missing.join(", ")}.`, output: null, args: null };
   let args: unknown;
   try { args = tool.params.parse(rawArgs ?? {}, ""); }

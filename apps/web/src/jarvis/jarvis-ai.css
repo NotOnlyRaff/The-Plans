@@ -102,3 +102,10 @@
 .jv-agent__proposals > li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
 .jv-agent__proposals p { margin: .35rem 0; }
 .jv-agent__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+
+/* Sprint 05.7 · autorizzazioni di JARVIS: tabella essenziale, leggibile anche su mobile. */
+.jv-ai__permission-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.jv-ai__permission-table th, .jv-ai__permission-table td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid rgba(120, 220, 255, 0.15); vertical-align: top; }
+.jv-ai__permission-table small { opacity: 0.75; }
+.jv-ai__permissions { overflow-x: auto; }
+@media (max-width: 640px) { .jv-ai__permission-table th small { display: block; } }

@@ -1,4 +1,4 @@
-import type { TaskInput, TaskSummary } from "@the-plan/contracts";
+import type { MissionSessionChanges, TaskInput, TaskSummary } from "@the-plan/contracts";
 import type { Pool } from "pg";
 import { MissionError, missionTransaction, writeAudit, type Queryable } from "./db.js";
 import { writeLegacySchedule } from "./temporalStore.js";
@@ -48,6 +48,8 @@ const taskFields = {
   version: (value: unknown) => intValue(value, "versione", 1, 2147483647),
   overrideReason: (value: unknown) => stringValue(value, "motivazione", 500),
   origin: (value: unknown) => choice(value, ["local", "jarvis"] as const, "origine"),
+  cancelFutureSessions: (value: unknown) => boolValue(value, "annullamento delle sessioni future"),
+  restoreSessions: (value: unknown) => boolValue(value, "ripristino delle sessioni"),
 };
 
 export function taskInput(raw: unknown) {
@@ -207,7 +209,7 @@ export function updateTask(pool: Pool, id: string, body: unknown): Promise<TaskS
 }
 
 /** Sprint 05.3 · stessa modifica di updateTask dentro una transazione già aperta (Proposal Engine di JARVIS). */
-export async function updateTaskRecord(db: Queryable, id: string, input: TaskInput): Promise<TaskSummary & { autoCompletionReady?: boolean }> {
+export async function updateTaskRecord(db: Queryable, id: string, input: TaskInput): Promise<TaskSummary & { autoCompletionReady?: boolean; sessionChanges?: MissionSessionChanges }> {
   {
     const task = await assertLiveTask(db, id);
     if (input.version !== undefined && task.version !== input.version) throw new MissionError(409, "L'attività è cambiata. Riaprila prima di salvare.", { code: "VERSION", current: task });
@@ -236,6 +238,12 @@ export async function updateTaskRecord(db: Queryable, id: string, input: TaskInp
       const action = input.status === "COMPLETED" ? "COMPLETED" : input.status === "CANCELLED" ? "CANCELLED" : "STATUS";
       await writeAudit(db, id, action, { before: task.status, after: input.status, reason: input.overrideReason }, input.origin);
     }
+    // Sprint 05.7 · scelta del proprietario: annullare solo la missione oppure anche le sessioni future; ripristino con verifica.
+    let sessionChanges: MissionSessionChanges | undefined;
+    if (input.cancelFutureSessions && !(statusChanged && input.status === "CANCELLED")) invalid("Le sessioni future si annullano solo annullando la missione.");
+    if (input.restoreSessions && !(statusChanged && task.status === "CANCELLED")) invalid("Le sessioni si ripristinano solo riaprendo una missione annullata.");
+    if (input.cancelFutureSessions) sessionChanges = await cancelFutureSessions(db, id, input.origin);
+    if (input.restoreSessions) sessionChanges = await restoreMissionSessions(db, id, input.origin);
     if (input.priority && input.priority !== task.priority) await writeAudit(db, id, "PRIORITY", { before: task.priority, after: input.priority }, input.origin);
     if (values.some(({ field }) => ["scheduledOn", "startsAt", "endsAt", "dueOn", "dueAt"].includes(field))) {
       const changed = values.filter(({ field }) => ["scheduledOn", "startsAt", "endsAt", "dueOn", "dueAt"].includes(field));
@@ -246,10 +254,66 @@ export async function updateTaskRecord(db: Queryable, id: string, input: TaskInp
     // Switching the option on never completes silently: when every subtask is already completed the client asks first.
     if (input.autoCompleteChildren === true && !task.autoCompleteChildren) {
       const ready = await db.query(`select 1 from the_plan.tasks p where p.id=$1 and ${autoCompletable}`, [id]);
-      if (ready.rowCount) return { ...await findTask(db, id), autoCompletionReady: true };
+      if (ready.rowCount) return { ...await findTask(db, id), autoCompletionReady: true, ...(sessionChanges ? { sessionChanges } : {}) };
     }
-    return findTask(db, id);
+    return sessionChanges ? { ...await findTask(db, id), sessionChanges } : findTask(db, id);
   }
+}
+
+const futureBlock = `(case when b.starts_at is not null then b.starts_at > now()
+  else b.scheduled_date > (now() at time zone 'Europe/Rome')::date end)`;
+
+/**
+ * Sprint 05.7 · annulla (stato CANCELLED, mai eliminazione) le sessioni future ancora PLANNED della missione, nella stessa
+ * transazione dell'annullamento. Sessioni passate, completate e occorrenze di ricorrenze restano invariate.
+ * Ogni sessione riceve una voce di temporal_history con `before` completo e il motivo, che permette il ripristino.
+ */
+async function cancelFutureSessions(db: Queryable, taskId: string, origin = "local"): Promise<MissionSessionChanges> {
+  const { rows } = await db.query<Record<string, unknown> & { id: string }>(`select b.* from the_plan.schedule_blocks b
+    where b.task_id=$1 and b.status='PLANNED' and b.occurrence_key is null and ${futureBlock} order by b.id for update`, [taskId]);
+  const recurring = await db.query<{ n: number }>(`select count(*)::int as n from the_plan.schedule_blocks b
+    where b.task_id=$1 and b.status='PLANNED' and b.occurrence_key is not null and ${futureBlock}`, [taskId]);
+  for (const block of rows) {
+    await db.query("update the_plan.schedule_blocks set status='CANCELLED',version=version+1,updated_at=now() where id=$1", [block.id]);
+    await db.query("insert into the_plan.temporal_history(target_id,kind,action,before,after) values($1,'schedule_blocks','CANCELLED',$2,$3)",
+      [block.id, block, { reason: "mission_cancelled", taskId }]);
+  }
+  const changes: MissionSessionChanges = { cancelled: rows.map((row) => row.id), restored: [], skipped: [], recurringUntouched: recurring.rows[0]?.n ?? 0 };
+  await writeAudit(db, taskId, "SESSIONS_CANCELLED", { sessionIds: changes.cancelled, recurringUntouched: changes.recurringUntouched }, origin);
+  return changes;
+}
+
+/**
+ * Sprint 05.7 · ripristina le sessioni annullate insieme alla missione (ultima voce di storico con motivo mission_cancelled),
+ * solo se ancora future e senza conflitti: occorrenza o sessione legacy già occupata, sovrapposizione con sessioni o eventi.
+ * Le sessioni in conflitto restano annullate e vengono indicate al proprietario.
+ */
+async function restoreMissionSessions(db: Queryable, taskId: string, origin = "local"): Promise<MissionSessionChanges> {
+  const { rows } = await db.query<{ id: string; future: boolean; origin: string; occurrence_key: string | null; starts_at: Date | null; ends_at: Date | null }>(
+    `select b.id,${futureBlock} as future,b.origin,b.occurrence_key,b.starts_at,b.ends_at from the_plan.schedule_blocks b
+     where b.task_id=$1 and b.status='CANCELLED' and (select h.after->>'reason' from the_plan.temporal_history h
+       where h.target_id=b.id order by h.created_at desc,h.id desc limit 1)='mission_cancelled'
+     order by b.id for update`, [taskId]);
+  const changes: MissionSessionChanges = { cancelled: [], restored: [], skipped: [], recurringUntouched: 0 };
+  for (const block of rows) {
+    if (!block.future) { changes.skipped.push({ id: block.id, reason: "past" }); continue; }
+    if (block.occurrence_key && (await db.query("select 1 from the_plan.schedule_blocks where task_id=$1 and occurrence_key=$2 and status<>'CANCELLED'", [taskId, block.occurrence_key])).rowCount) {
+      changes.skipped.push({ id: block.id, reason: "occurrence_taken" }); continue;
+    }
+    if (block.origin === "legacy" && (await db.query("select 1 from the_plan.schedule_blocks where task_id=$1 and origin='legacy' and status<>'CANCELLED'", [taskId])).rowCount) {
+      changes.skipped.push({ id: block.id, reason: "legacy_taken" }); continue;
+    }
+    if (block.starts_at && block.ends_at) {
+      const overlap = await db.query(`select 1 from the_plan.schedule_blocks where id<>$1 and status<>'CANCELLED' and starts_at < $3 and ends_at > $2
+        union all select 1 from the_plan.calendar_events where status<>'CANCELLED' and starts_at < $3 and ends_at > $2 limit 1`, [block.id, block.starts_at, block.ends_at]);
+      if (overlap.rowCount) { changes.skipped.push({ id: block.id, reason: "overlap" }); continue; }
+    }
+    await db.query("update the_plan.schedule_blocks set status='PLANNED',version=version+1,updated_at=now() where id=$1", [block.id]);
+    await db.query("insert into the_plan.temporal_history(target_id,kind,action,after) values($1,'schedule_blocks','RESTORED',$2)", [block.id, { reason: "mission_restored", taskId }]);
+    changes.restored.push(block.id);
+  }
+  await writeAudit(db, taskId, "SESSIONS_RESTORED", { restored: changes.restored, skipped: changes.skipped }, origin);
+  return changes;
 }
 
 export function completeTaskBranch(pool: Pool, id: string, body: unknown) {

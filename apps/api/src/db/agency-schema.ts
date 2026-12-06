@@ -21,7 +21,8 @@ export const aiAgentPermissions = thePlan.table("ai_agent_permissions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   check("ai_agent_permission_env", sql`${t.environment} in ${environments}`),
-  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','propose.missions','propose.planning')`),
+  // Sprint 05.7 · tre livelli: lettura locale (read.*), condivisione con il modello (share.*), proposte (propose.*).
+  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning')`),
   uniqueIndex("ai_agent_permission_unique").on(t.environment, t.permission, t.connectionScope),
 ]);
 

@@ -22,9 +22,11 @@ export interface StreamRequest {
   model: string;
   /** Persona JARVIS: inviata solo come `instructions`, mai come messaggio role=system. */
   instructions: string;
-  /** Cronologia completa da PostgreSQL. */
+  /** Turni selezionati dal Context Engine (mai la cronologia completa). */
   input: ChatTurn[];
   reasoningEffort?: AiReasoningEffort | null;
+  /** Sprint 05.7 · verifica locale eseguita subito prima di ogni invio (anche dei nuovi tentativi); se fallisce non parte nulla. */
+  preflight?: () => Promise<void>;
 }
 
 /** Interfaccia minima di un provider (FASE A): capacità dichiarate, modelli, stream, stato. */
