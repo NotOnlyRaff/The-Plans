@@ -4,6 +4,9 @@ import type {
   AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
+import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
+import { AgentExperience } from "./AgentExperience";
+import { MemoryCenter } from "./MemoryCenter";
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -19,17 +22,22 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
  * Sprint 05.1 · JARVIS nella proiezione «Console Jarvis»: collegamento account, scelta connessione e modello,
  * chat in streaming, cronologia, consumi e impostazioni essenziali. La console circolare resta per i comandi locali.
  */
-export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
+export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => void; onOpenMission: (taskId: string) => void }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [mode, setMode] = useState<AiMode>("bilanciata");
   const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
+  const [conversationQuery, setConversationQuery] = useState("");
+  const [conversationMatches, setConversationMatches] = useState<{ messageId: string; conversationId: string; title: string; excerpt: string }[]>([]);
+  const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AiConversation | null>(null);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
+  const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
+  const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
-  const [section, setSection] = useState<"chat" | "accounts" | "usage" | "settings">("chat");
+  const [section, setSection] = useState<"chat" | "memory" | "accounts" | "usage" | "settings">("chat");
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -68,10 +76,22 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const models = current?.list ?? null;
   const modelsError = current?.error;
 
-  async function openConversation(id: string) {
-    try { setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
+  async function openConversation(id: string, messageId?: string) {
+    try { if (conversation?.id !== id) setAgentEvents([]); setTargetMessageId(messageId ?? null); setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
     catch (error) { setNotice(errorText(error)); }
   }
+
+  useEffect(() => {
+    if (!conversationQuery.trim()) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void aiRequest<{ items: typeof conversationMatches }>(`/memory/conversations/search?q=${encodeURIComponent(conversationQuery.trim())}&limit=20`).then(
+        (result) => { if (live) setConversationMatches(result.items); },
+        () => { if (live) setConversationMatches([]); },
+      );
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  }, [conversationQuery]);
 
   // Dopo un ricaricamento: se una risposta è ancora in generazione, la cronologia si aggiorna finché non termina.
   const pendingId = conversation?.generating && !streaming ? conversation.id : null;
@@ -81,10 +101,17 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
     return () => clearInterval(timer);
   }, [pendingId]);
 
-  useEffect(() => { threadRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" }); }, [conversation?.messages.length, streaming?.text]);
+  useEffect(() => {
+    if (targetMessageId) {
+      document.getElementById(`jarvis-message-${targetMessageId}`)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    threadRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" });
+  }, [conversation?.messages.length, streaming?.text, targetMessageId]);
 
   async function newConversation() {
     const created = await aiRequest<AiConversation>("/ai/conversations", json({}));
+    setTargetMessageId(null);
     setConversation(created);
     void refreshConversations();
     return created;
@@ -101,6 +128,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
     const controller = new AbortController();
     abortRef.current = controller;
     setStreaming({ conversationId, text: "" });
+    setAgentEvents([]);
     setDraft("");
     try {
       await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode }, (streamEvent) => {
@@ -111,6 +139,8 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
           setStreaming((current) => current && { ...current, text: current.text + streamEvent.text });
         } else if (streamEvent.type === "error") {
           setNotice(streamEvent.text);
+        } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
+          setAgentEvents((current) => [...current.slice(-39), streamEvent as JarvisAgentEvent]);
         }
       }, controller.signal);
     } catch (error) {
@@ -119,6 +149,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
       abortRef.current = null;
       setStreaming(null);
       await openConversation(conversationId);
+      setProposalRefreshKey((current) => current + 1);
       void refreshConversations();
       void refreshStatus();
     }
@@ -158,9 +189,9 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
-        {(["chat", "accounts", "usage", "settings"] as const).map((id) => (
+        {(["chat", "memory", "accounts", "usage", "settings"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
-            {{ chat: "Chat", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+            {{ chat: "Chat", memory: "Memoria", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
         <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
@@ -194,6 +225,8 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
           <div className="jv-ai__workspace">
             <aside className="jv-ai__history" aria-label="Cronologia conversazioni">
               <button type="button" className="jv-ai__new" onClick={() => void newConversation().catch((error) => setNotice(errorText(error)))} disabled={generating}>+ Nuova</button>
+              <label className="jv-ai__history-search"><span className="sr-only">Cerca nelle conversazioni</span><input type="search" value={conversationQuery} onChange={(event) => { setConversationQuery(event.target.value); setConversationMatches([]); }} placeholder="Cerca nella cronologia" /></label>
+              {conversationQuery.trim() && <ul aria-label="Passaggi trovati">{conversationMatches.map((match) => <li key={match.messageId}><button type="button" onClick={() => void openConversation(match.conversationId, match.messageId)}><span>{match.title}</span><small>{match.excerpt}</small></button></li>)}</ul>}
               <ul>
                 {conversations.map((item) => (
                   <li key={item.id}>
@@ -210,6 +243,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
               <ol ref={threadRef} aria-live="polite">
                 {thread.map((message) => <MessageItem key={message.id} message={message} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
               </ol>
+              <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
                 <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
                 <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}
@@ -224,6 +258,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
         </div>
       )}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
+      {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}
       {section === "usage" && <Usage />}
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>
@@ -274,7 +309,7 @@ const messageStatus: Partial<Record<AiMessage["status"], string>> = {
 function MessageItem({ message, streamingText }: { message: AiMessage; streamingText: string | null }) {
   const content = streamingText ?? message.content;
   return (
-    <li className="jv-ai__message" data-role={message.role} data-status={message.status}>
+    <li id={`jarvis-message-${message.id}`} className="jv-ai__message" data-role={message.role} data-status={message.status}>
       <p className="jv-ai__who">{message.role === "user" ? "Tu" : "JARVIS"}
         {message.role === "assistant" && message.model && <small> · {message.model} · {message.connectionLabel}</small>}
       </p>

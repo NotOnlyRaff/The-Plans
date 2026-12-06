@@ -1,5 +1,5 @@
 {
-  "id": "8cb7c5a0-e732-4dff-b6ea-dc3000dceff1",
+  "id": "12804b5d-4c85-401e-a355-5a2b6f576bb5",
   "prevId": "38aa866a-c8e7-430a-b146-9c53e17fd1a4",
   "version": "7",
   "dialect": "postgresql",
@@ -4410,19 +4410,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "call_kind": {
-          "name": "call_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'inference'"
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4473,280 +4460,11 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "ai_usage_call_kind": {
-          "name": "ai_usage_call_kind",
-          "value": "\"the_plan\".\"ai_usage_events\".\"call_kind\" in ('inference','metadata')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "the_plan.ai_agent_permissions": {
-      "name": "ai_agent_permissions",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "permission": {
-          "name": "permission",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connection_scope": {
-          "name": "connection_scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'*'"
-        },
-        "granted": {
-          "name": "granted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_agent_permission_unique": {
-          "name": "ai_agent_permission_unique",
-          "columns": [
-            {
-              "expression": "environment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "permission",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "connection_scope",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_agent_permission_env": {
-          "name": "ai_agent_permission_env",
-          "value": "\"the_plan\".\"ai_agent_permissions\".\"environment\" in ('personal','demo','test')"
-        },
-        "ai_agent_permission_key": {
-          "name": "ai_agent_permission_key",
-          "value": "\"the_plan\".\"ai_agent_permissions\".\"permission\" in ('read.missions','read.areas','read.calendar','read.history','read.imports','propose.missions','propose.planning')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_agent_runs": {
-      "name": "ai_agent_runs",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'running'"
-        },
-        "stop_reason": {
-          "name": "stop_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "generative_calls": {
-          "name": "generative_calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "tool_calls": {
-          "name": "tool_calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "steps": {
-          "name": "steps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "limits": {
-          "name": "limits",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_mode": {
-          "name": "context_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ai_agent_run_conversation_idx": {
-          "name": "ai_agent_run_conversation_idx",
-          "columns": [
-            {
-              "expression": "conversation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_agent_runs_conversation_id_ai_conversations_id_fk": {
-          "name": "ai_agent_runs_conversation_id_ai_conversations_id_fk",
-          "tableFrom": "ai_agent_runs",
-          "tableTo": "ai_conversations",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ai_agent_runs_connection_id_ai_connections_id_fk": {
-          "name": "ai_agent_runs_connection_id_ai_connections_id_fk",
-          "tableFrom": "ai_agent_runs",
-          "tableTo": "ai_connections",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_agent_run_env": {
-          "name": "ai_agent_run_env",
-          "value": "\"the_plan\".\"ai_agent_runs\".\"environment\" in ('personal','demo','test')"
-        },
-        "ai_agent_run_status": {
-          "name": "ai_agent_run_status",
-          "value": "\"the_plan\".\"ai_agent_runs\".\"status\" in ('running','completed','limit_reached','failed','cancelled','timeout')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_briefings": {
-      "name": "ai_briefings",
+    "the_plan.personal_memories": {
+      "name": "personal_memories",
       "schema": "the_plan",
       "columns": {
         "id": {
@@ -4768,173 +4486,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "period_start": {
-          "name": "period_start",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "facts_hash": {
-          "name": "facts_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_briefing_unique": {
-          "name": "ai_briefing_unique",
-          "columns": [
-            {
-              "expression": "environment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "facts_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_briefings_connection_id_ai_connections_id_fk": {
-          "name": "ai_briefings_connection_id_ai_connections_id_fk",
-          "tableFrom": "ai_briefings",
-          "tableTo": "ai_connections",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_briefing_kind": {
-          "name": "ai_briefing_kind",
-          "value": "\"the_plan\".\"ai_briefings\".\"kind\" in ('daily','weekly')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_import_items": {
-      "name": "ai_import_items",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "import_id": {
-          "name": "import_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_created_at": {
-          "name": "source_created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_updated_at": {
-          "name": "source_updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "messages": {
-          "name": "messages",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message_count": {
-          "name": "message_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "chars": {
-          "name": "chars",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_hash": {
-          "name": "content_hash",
+        "content": {
+          "name": "content",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -4944,486 +4497,59 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'preview'"
+          "default": "'proposed'"
         },
-        "duplicate_of": {
-          "name": "duplicate_of",
-          "type": "uuid",
+        "sensitivity": {
+          "name": "sensitivity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'normal'"
+        },
+        "provenance": {
+          "name": "provenance",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
-        "warnings": {
-          "name": "warnings",
+        "shared_connection_ids": {
+          "name": "shared_connection_ids",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "search_text": {
-          "name": "search_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "imported_at": {
-          "name": "imported_at",
+        "valid_from": {
+          "name": "valid_from",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        }
-      },
-      "indexes": {
-        "ai_import_item_unique_content": {
-          "name": "ai_import_item_unique_content",
-          "columns": [
-            {
-              "expression": "environment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "content_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"the_plan\".\"ai_import_items\".\"status\" = 'imported'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         },
-        "ai_import_item_import_idx": {
-          "name": "ai_import_item_import_idx",
-          "columns": [
-            {
-              "expression": "import_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_import_items_import_id_ai_imports_id_fk": {
-          "name": "ai_import_items_import_id_ai_imports_id_fk",
-          "tableFrom": "ai_import_items",
-          "tableTo": "ai_imports",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "import_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_import_item_status": {
-          "name": "ai_import_item_status",
-          "value": "\"the_plan\".\"ai_import_items\".\"status\" in ('preview','imported','skipped','duplicate')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_imports": {
-      "name": "ai_imports",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filename": {
-          "name": "filename",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_hash": {
-          "name": "content_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'preview'"
-        },
-        "warnings": {
-          "name": "warnings",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "imported_at": {
-          "name": "imported_at",
+        "valid_until": {
+          "name": "valid_until",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        }
-      },
-      "indexes": {
-        "ai_import_env_idx": {
-          "name": "ai_import_env_idx",
-          "columns": [
-            {
-              "expression": "environment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_import_env": {
-          "name": "ai_import_env",
-          "value": "\"the_plan\".\"ai_imports\".\"environment\" in ('personal','demo','test')"
         },
-        "ai_import_kind": {
-          "name": "ai_import_kind",
-          "value": "\"the_plan\".\"ai_imports\".\"kind\" in ('text','markdown','chatgpt-export-json','chatgpt-export-zip')"
-        },
-        "ai_import_status": {
-          "name": "ai_import_status",
-          "value": "\"the_plan\".\"ai_imports\".\"status\" in ('preview','imported','discarded')"
-        },
-        "ai_import_title": {
-          "name": "ai_import_title",
-          "value": "length(\"the_plan\".\"ai_imports\".\"title\") between 1 and 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_operations": {
-      "name": "ai_operations",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
+        "supersedes_id": {
+          "name": "supersedes_id",
           "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "proposal_id": {
-          "name": "proposal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proposal_revision": {
-          "name": "proposal_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proposal_hash": {
-          "name": "proposal_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "confirmation_key": {
-          "name": "confirmation_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
-        "error": {
-          "name": "error",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_operation_confirmation": {
-          "name": "ai_operation_confirmation",
-          "columns": [
-            {
-              "expression": "proposal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "confirmation_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_operation_single_apply": {
-          "name": "ai_operation_single_apply",
-          "columns": [
-            {
-              "expression": "proposal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"the_plan\".\"ai_operations\".\"status\" = 'applied'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_operations_proposal_id_ai_proposals_id_fk": {
-          "name": "ai_operations_proposal_id_ai_proposals_id_fk",
-          "tableFrom": "ai_operations",
-          "tableTo": "ai_proposals",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "proposal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_operation_status": {
-          "name": "ai_operation_status",
-          "value": "\"the_plan\".\"ai_operations\".\"status\" in ('applied','failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_proposals": {
-      "name": "ai_proposals",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner": {
-          "name": "owner",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rationale": {
-          "name": "rationale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "revision": {
-          "name": "revision",
+        "version": {
+          "name": "version",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 1
         },
-        "hash": {
-          "name": "hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operations": {
-          "name": "operations",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "planning": {
-          "name": "planning",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "preview": {
-          "name": "preview",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "sources": {
-          "name": "sources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "conflicts": {
-          "name": "conflicts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5437,29 +4563,11 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "ai_proposal_status_idx": {
-          "name": "ai_proposal_status_idx",
+        "memory_environment_status_idx": {
+          "name": "memory_environment_status_idx",
           "columns": [
             {
               "expression": "environment",
@@ -5472,158 +4580,26 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_proposals_conversation_id_ai_conversations_id_fk": {
-          "name": "ai_proposals_conversation_id_ai_conversations_id_fk",
-          "tableFrom": "ai_proposals",
-          "tableTo": "ai_conversations",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         },
-        "ai_proposals_run_id_ai_agent_runs_id_fk": {
-          "name": "ai_proposals_run_id_ai_agent_runs_id_fk",
-          "tableFrom": "ai_proposals",
-          "tableTo": "ai_agent_runs",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ai_proposals_connection_id_ai_connections_id_fk": {
-          "name": "ai_proposals_connection_id_ai_connections_id_fk",
-          "tableFrom": "ai_proposals",
-          "tableTo": "ai_connections",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_proposal_env": {
-          "name": "ai_proposal_env",
-          "value": "\"the_plan\".\"ai_proposals\".\"environment\" in ('personal','demo','test')"
-        },
-        "ai_proposal_origin": {
-          "name": "ai_proposal_origin",
-          "value": "\"the_plan\".\"ai_proposals\".\"origin\" in ('agent','suggestion','owner')"
-        },
-        "ai_proposal_kind": {
-          "name": "ai_proposal_kind",
-          "value": "\"the_plan\".\"ai_proposals\".\"kind\" in ('missions','planning')"
-        },
-        "ai_proposal_status": {
-          "name": "ai_proposal_status",
-          "value": "\"the_plan\".\"ai_proposals\".\"status\" in ('draft','awaiting_confirmation','applied','rejected','expired','failed')"
-        },
-        "ai_proposal_title": {
-          "name": "ai_proposal_title",
-          "value": "length(\"the_plan\".\"ai_proposals\".\"title\") between 1 and 200"
-        },
-        "ai_proposal_payload": {
-          "name": "ai_proposal_payload",
-          "value": "(\"the_plan\".\"ai_proposals\".\"kind\" = 'missions' and \"the_plan\".\"ai_proposals\".\"operations\" is not null) or (\"the_plan\".\"ai_proposals\".\"kind\" = 'planning' and \"the_plan\".\"ai_proposals\".\"planning\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_suggestion_states": {
-      "name": "ai_suggestion_states",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "until": {
-          "name": "until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_suggestion_unique": {
-          "name": "ai_suggestion_unique",
+        "memory_content_fts_idx": {
+          "name": "memory_content_fts_idx",
           "columns": [
             {
-              "expression": "environment",
-              "isExpression": false,
+              "expression": "to_tsvector('italian', \"content\")",
               "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
-          "method": "btree",
+          "method": "gin",
           "with": {}
         }
       },
@@ -5632,138 +4608,29 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "ai_suggestion_status": {
-          "name": "ai_suggestion_status",
-          "value": "\"the_plan\".\"ai_suggestion_states\".\"status\" in ('dismissed','snoozed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.ai_tool_invocations": {
-      "name": "ai_tool_invocations",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+        "memory_environment": {
+          "name": "memory_environment",
+          "value": "\"the_plan\".\"personal_memories\".\"environment\" in ('personal','demo','test')"
         },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
+        "memory_kind": {
+          "name": "memory_kind",
+          "value": "\"the_plan\".\"personal_memories\".\"kind\" in ('fact','preference','interest','principle','decision','habit','goal','other')"
         },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
+        "memory_status": {
+          "name": "memory_status",
+          "value": "\"the_plan\".\"personal_memories\".\"status\" in ('proposed','confirmed','suspended','superseded','deleted')"
         },
-        "tool": {
-          "name": "tool",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
+        "memory_sensitivity": {
+          "name": "memory_sensitivity",
+          "value": "\"the_plan\".\"personal_memories\".\"sensitivity\" in ('normal','sensitive')"
         },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
+        "memory_provenance": {
+          "name": "memory_provenance",
+          "value": "\"the_plan\".\"personal_memories\".\"provenance\" in ('explicit','extracted','inferred')"
         },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "args": {
-          "name": "args",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "result_chars": {
-          "name": "result_chars",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "duration_ms": {
-          "name": "duration_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_tool_invocation_seq": {
-          "name": "ai_tool_invocation_seq",
-          "columns": [
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_tool_invocations_run_id_ai_agent_runs_id_fk": {
-          "name": "ai_tool_invocations_run_id_ai_agent_runs_id_fk",
-          "tableFrom": "ai_tool_invocations",
-          "tableTo": "ai_agent_runs",
-          "schemaTo": "the_plan",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_tool_invocation_status": {
-          "name": "ai_tool_invocation_status",
-          "value": "\"the_plan\".\"ai_tool_invocations\".\"status\" in ('completed','denied','invalid','failed','limit_reached')"
-        },
-        "ai_tool_invocation_tool": {
-          "name": "ai_tool_invocation_tool",
-          "value": "length(\"the_plan\".\"ai_tool_invocations\".\"tool\") between 1 and 80"
+        "memory_content": {
+          "name": "memory_content",
+          "value": "length(\"the_plan\".\"personal_memories\".\"content\") between 1 and 4000"
         }
       },
       "isRLSEnabled": false

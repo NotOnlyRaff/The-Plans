@@ -1,12 +1,13 @@
 import { Calendar } from "../../temporal/Calendar";
-import type { KeyboardEventHandler, PointerEventHandler, ReactNode } from "react";
+import { lazy, Suspense, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import { missionTaskId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { GlobalTaskStats, TaskSummary } from "@the-plan/contracts";
 import { useMissionData } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
 import { MissionProjection } from "./MissionProjection";
-import { JarvisAiPanel } from "../../jarvis/JarvisAiPanel";
 import "./projection-content.css";
+
+const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
 
 export type TimePeriod = "day" | "week" | "month";
 
@@ -189,7 +190,7 @@ export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMissio
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
     case "modules": return <SystemModules onOpen={onOpen} />;
-    case "jarvis": return <JarvisSurface onCommand={onCommand} />;
+    case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
   }
 }
 
@@ -239,6 +240,6 @@ function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] })
 }
 
 /** Sprint 05.1 · la proiezione ospita JARVIS AI; la console circolare resta il campo dei comandi locali. */
-function JarvisSurface({ onCommand }: { onCommand: ProjectionContentProps["onCommand"] }) {
-  return <JarvisAiPanel onCommand={onCommand} />;
+function JarvisSurface({ onCommand, onOpenMission }: { onCommand: ProjectionContentProps["onCommand"]; onOpenMission: ProjectionContentProps["onOpenMission"] }) {
+  return <Suspense fallback={<p role="status">Apertura console JARVIS…</p>}><JarvisAiPanel onCommand={onCommand} onOpenMission={onOpenMission} /></Suspense>;
 }

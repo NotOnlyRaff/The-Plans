@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnection, AiStreamEvent } from "@the-plan/contracts";
+import type { JarvisAgentEvent } from "../../../packages/contracts/jarvis-experience.js";
 import { createSseParser, formatUsd, panelStatus, providerNames, statusLabels } from "../src/jarvis/aiClient";
 import { resolveLocalCommand } from "../src/cosmic/command/localCommands";
 
@@ -36,6 +37,13 @@ describe("JARVIS AI · console", () => {
     parse('event: error\ndata: {"type":"error","message":null,"code":"x","text":"t"}', true);
     expect(received.map((event) => event.type)).toEqual(["delta", "delta", "error"]);
     expect(received.filter((e) => e.type === "delta").map((e) => (e as { text: string }).text).join("")).toBe("Ciao mondo");
+  });
+
+  it("conserva gli eventi strutturati dell'agente senza trasformarli in risposta testuale", () => {
+    const received: (AiStreamEvent | JarvisAgentEvent)[] = [];
+    const parse = createSseParser<AiStreamEvent | JarvisAgentEvent>((event) => received.push(event));
+    parse('event: activity\ndata: {"type":"activity","v":1,"runId":"run-1","kind":"tool","status":"started","label":"Ricerca missioni"}\n\n');
+    expect(received).toMatchObject([{ type: "activity", label: "Ricerca missioni", status: "started" }]);
   });
 
   it("i costi non disponibili restano «Non disponibile», mai zero", () => {
