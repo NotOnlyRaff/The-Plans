@@ -7,3 +7,4 @@
 - Esegui `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build` quando pertinenti. Documenta risultati effettivi, verifiche mancanti e decisioni tecniche rilevanti.
 - Esegui test e migrazioni di prova solo su PostgreSQL isolato (database `audit` usa e getta) o sul Demo Universe; mai sul database indicato dal `.env`. Vedi «Ambienti separati» nel README.
 - Richiedi approvazione prima di push, deploy o operazioni distruttive.
+- Contesto di progetto, decisioni, stato e passaggio di consegne fra assistenti: leggi `AI_CONTEXT.md` (root) prima di un incarico e aggiornalo ai checkpoint significativi secondo il suo protocollo. Non duplicarlo qui.

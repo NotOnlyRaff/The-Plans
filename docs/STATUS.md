@@ -1,5 +1,13 @@
 # Stato di THE PLAN
 
+## Sprint 06 · sintesi
+
+06.0–06.5 completati sul branch di sessione `claude/project-thread-rgmb21` (PR verso `dev`). Migrazioni fino alla `0020`. Sprint 07 non avviato. [Sintesi e invarianti](sprint-06-summary.md).
+
+## Sprint 06.5 · JARVIS Strategic Intelligence
+
+Modalità Observer, Advisor, Architect e Strategic Guardian dello stesso JARVIS, sette prospettive in una sola risposta, strumenti strategici nel Tool Registry, permessi strategia ed economia anche sui dati derivati, proposte strategiche con applicazione parziale e controllo di versione, Strategic Advisor locale, Guided Analysis nello Scenario Lab. Migrazione `0020` da zero e da `0018`/`0019`. 184 test API (1 saltato, solo Windows), 93 web, percorsi browser 06.4 e 06.5 superati con il simulatore. [Uso, contratti, verifiche e limiti](sprint-06.5.md).
+
 ## Sprint 06.4 · Strategic Life Management
 
 Recuperato dal checkpoint intermedio `8a835a3` e completato: periodo indicativo degli obiettivi, legame visione → obiettivi, workspace di revisione con elenco obiettivi, rinvio dei segnali in pagina. Migrazione `0019`. Test API pertinenti e percorso browser obiettivo → revisione congelata → Command Center superati su PostgreSQL isolato. [Recovery, contratti e limiti](sprint-06.4.md).
