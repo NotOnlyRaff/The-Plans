@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
 import { composeContext } from "../src/context/compose.js";
+import { authorizeContextForEgress } from "../src/context/authorize.js";
 
 const base = {
   environment: "test" as const, localOwnerId: "local", conversationId: "conversation",
@@ -36,5 +37,22 @@ describe("bounded context", () => {
   it("rejects insufficient budgets without shortening the user message", async () => {
     await expect(composeContext({ query: vi.fn() } as unknown as Pool,
       { ...base, maxInputTokens: 1 }, new AbortController().signal)).rejects.toThrow("Budget");
+  });
+
+  it("fails closed if a memory grant or version changed before egress", async () => {
+    const now = new Date("2026-12-06T09:00:00Z");
+    const result = {
+      turns: [{ role: "user" as const, content: "Context" }], locallyConsulted: [],
+      sharedSources: [{ kind: "personal_memory" as const, id: "memory", revision: "3", title: null,
+        location: null, observedAt: now.toISOString(), environment: "test" as const }],
+      estimatedTokens: 10, exclusions: [], limitations: [], truncated: false,
+    };
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    await expect(authorizeContextForEgress({ query } as unknown as Pool, base, result,
+      new AbortController().signal)).rejects.toThrow("Autorizzazione");
+    expect(query.mock.calls[0]?.[0]).toContain("shared_connection_ids @>");
+    query.mockResolvedValue({ rows: [{ version: 3 }] });
+    await expect(authorizeContextForEgress({ query } as unknown as Pool, base, result,
+      new AbortController().signal)).resolves.toEqual(result);
   });
 });

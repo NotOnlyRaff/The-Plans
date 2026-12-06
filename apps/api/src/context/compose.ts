@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { ContextInput, ContextResult } from "../../../../packages/contracts/context.js";
 import type { MemorySourceRef } from "../../../../packages/contracts/memory.js";
@@ -36,7 +37,8 @@ export async function composeContext(pool: Pool, input: ContextInput, signal: Ab
       historyTokens += cost;
       estimatedTokens += cost;
       history.push({ role: row.role, content: row.content });
-      const source = reference("conversation_message", row.id, row.seq, row.created_at);
+      const revision = createHash("sha256").update(row.seq).update("\0").update(row.content).digest("hex");
+      const source = reference("conversation_message", row.id, revision, row.created_at);
       locallyConsulted.push(source);
       sharedSources.push(source);
     }
