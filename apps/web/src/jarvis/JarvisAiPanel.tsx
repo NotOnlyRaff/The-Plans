@@ -185,7 +185,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
           {active ? <>{active.label} · {providerNames[active.provider]}{active.accountEmail ? ` · ${active.accountEmail}` : ""}</> : "Nessuna connessione attiva"}
         </p>
         {active?.statusDetail && <p className="jv-ai__detail">{active.statusDetail}</p>}
-        {status?.environment !== "personal" && status && <p className="jv-ai__badge">{status.environment === "demo" ? "Demo: solo simulatore, nessuna AI reale" : "Test: simulatore attivo"}</p>}
+        {status?.environment !== "personal" && status && <p className="jv-ai__badge">{{ demo: "Demo: solo simulatore, nessuna AI reale", test: "Test: simulatore attivo", live: "Collaudo live: provider reali su database di prova", personal: "" }[status.environment]}</p>}
       </div>
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 

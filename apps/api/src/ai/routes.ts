@@ -86,7 +86,7 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, stat
 }
 
 /** Sprint 05.1 · rotte dell'AI Gateway. API su 127.0.0.1: il browser non riceve mai token o chiavi. */
-export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOptions?: AiRuntime | AiRuntimeOptions) {
+export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOptions?: AiRuntime | AiRuntimeOptions): AiRuntime {
   // Sprint 05.7 · composition root unico: il Context Engine (Mind) è montato qui una sola volta, salvo runtime già pronto (test).
   const runtime = runtimeOrOptions && "providers" in runtimeOrOptions ? runtimeOrOptions
     : createAiRuntime(pool, { ...runtimeOrOptions, context: runtimeOrOptions?.context ?? createContextComposer(pool) });

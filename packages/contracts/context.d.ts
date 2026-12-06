@@ -1,7 +1,7 @@
 import type { MemorySourceRef } from "./memory.js";
 
 export interface ContextInput {
-  environment: "personal" | "demo" | "test";
+  environment: import("./environment.js").DataEnvironment;
   localOwnerId: string;
   conversationId: string;
   conversationRevision: string;

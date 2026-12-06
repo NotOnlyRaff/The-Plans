@@ -8,7 +8,7 @@ export interface MemorySourceRef {
   title: string | null;
   location: string | null;
   observedAt: string;
-  environment: "personal" | "demo" | "test";
+  environment: import("./environment.js").DataEnvironment;
 }
 
 export interface PersonalMemory {

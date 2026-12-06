@@ -29,10 +29,12 @@ export function App() {
   const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
   const [selectedId, setSelectedId] = useState<string>();
   const { quality, applyQuality } = useGraphicsQuality();
-  // Sprint 03.5 · the API says whether it serves the isolated demo universe; the badge makes it recognisable.
+  // Sprint 05.8 · the API is the only source of the environment (personal, demo, test, isolated live test).
   const environment = useMissionData<EnvironmentResponse>("/environment");
-  const isDemo = environment.data?.mode === "demo";
-  useLayoutEffect(() => { document.title = isDemo ? "THE PLAN · DEMO" : "THE PLAN"; }, [isDemo]);
+  const mode = environment.data?.mode;
+  const isDemo = mode === "demo";
+  const marked = mode && mode !== "personal" ? mode : undefined;
+  useLayoutEffect(() => { document.title = marked ? `THE PLAN · ${{ demo: "DEMO", test: "TEST", live: "COLLAUDO LIVE" }[marked]}` : "THE PLAN"; }, [marked]);
 
   useLayoutEffect(() => { enterInitialRoute(previousRoute.current); }, []);
   useLayoutEffect(() => {
@@ -44,14 +46,19 @@ export function App() {
   }, [route]);
 
   return (
-    <div className="site-shell" data-home={isHome} data-demo={isDemo || undefined}>
+    <div className="site-shell" data-home={isHome} data-demo={isDemo || undefined} data-env={marked}>
       <StarField quality={quality} />
       <header className="site-header">
         <a className="site-brand" href="#/" aria-label="THE PLAN, Home">
           <span className="brand-orbit" aria-hidden="true"><i /></span>
           THE PLAN
         </a>
-        {isDemo && <span className="demo-badge" role="note" title="Universo dimostrativo isolato: database ThePlanDemo, dati fittizi">Ambiente demo · dati fittizi</span>}
+        {marked && environment.data && (
+          <span className="demo-badge" data-env={marked} role="note"
+            title={`${environment.data.label}. Database ${environment.data.database ?? "non disponibile"}; ${environment.data.ai.realProviders ? "provider AI reali disponibili solo con il tuo consenso" : "solo simulatore, nessuna AI reale"}.`}>
+            {{ demo: "Ambiente demo · dati fittizi", test: "Ambiente di test · simulatore", live: "Collaudo live · dati di prova" }[marked]}
+          </span>
+        )}
         <div className="site-tools">
           {isHome && <GraphicsQuality quality={quality} onChange={applyQuality} />}
           <a className="site-status" href="#/stato" aria-label="Stato dei servizi" aria-current={isStatus ? "page" : undefined}>

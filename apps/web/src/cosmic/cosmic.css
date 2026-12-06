@@ -44,6 +44,20 @@
   pointer-events: none;
 }
 
+/* Sprint 05.8 · test (blue) and isolated live test (red) are as recognisable as the demo. */
+.site-shell[data-env="test"]::before, .site-shell[data-env="live"]::before {
+  content: "";
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  height: 3px;
+  pointer-events: none;
+}
+.site-shell[data-env="test"]::before { background: repeating-linear-gradient(135deg, #5ab0ff 0 14px, #06121f 14px 24px); }
+.site-shell[data-env="live"]::before { background: repeating-linear-gradient(135deg, #ff6b6b 0 14px, #1f0606 14px 24px); }
+.demo-badge[data-env="test"] { border-color: #5ab0ff; color: #bfe0ff; background: rgb(4 22 40 / 0.72); }
+.demo-badge[data-env="live"] { border-color: #ff6b6b; color: #ffc9c9; background: rgb(40 6 6 / 0.72); }
+
 .demo-badge {
   margin-right: auto;
   margin-left: 0.9rem;

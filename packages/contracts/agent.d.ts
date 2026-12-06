@@ -33,7 +33,7 @@ export interface AgentPermission {
 }
 
 export interface AgentPermissionsResponse {
-  environment: "personal" | "demo" | "test";
+  environment: import("./environment.js").DataEnvironment;
   defaults: Record<AgentPermissionKey, boolean>;
   grants: AgentPermission[];
   descriptions: Record<AgentPermissionKey, string>;

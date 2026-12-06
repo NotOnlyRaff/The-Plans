@@ -4,10 +4,7 @@ export interface HealthResponse {
 
 export type ReadinessResponse = { status: "ready" } | { status: "unavailable" };
 
-/** Sprint 03.5 · which universe the API is serving: the personal one or the isolated demo. */
-export interface EnvironmentResponse {
-  mode: "personal" | "demo";
-}
+export type * from "./environment.js";
 export type * from "./missions.js";
 export type * from "./recurrence.js";
 export type * from "./worlds.js";

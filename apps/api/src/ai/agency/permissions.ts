@@ -39,9 +39,12 @@ export function canShare(permissions: Set<AgentPermissionKey>, category: AgentDa
   return permissions.has(`read.${category}`) && permissions.has(`share.${category}`);
 }
 
-/** Personale: nulla esce dal computer senza un consenso esplicito. Demo e test: dati fittizi e solo simulatore. */
+/**
+ * Personale e collaudo live (provider reali): nulla esce dal computer senza un consenso esplicito.
+ * Demo e test: dati fittizi e solo simulatore.
+ */
 export function defaultPermissions(environment: AiEnvironment): Record<AgentPermissionKey, boolean> {
-  const value = environment !== "personal";
+  const value = environment === "demo" || environment === "test";
   return Object.fromEntries(permissionKeys.map((key) => [key, value])) as Record<AgentPermissionKey, boolean>;
 }
 

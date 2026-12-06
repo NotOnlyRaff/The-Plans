@@ -60,7 +60,7 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
   return (
     <div className="jv-ai__panel jv-ai__permissions">
       <p className="jv-ai__detail">
-        Ambiente: <strong>{data.environment === "personal" ? "personale" : data.environment}</strong>. Consultare in locale non autorizza l'invio al modello;
+        Ambiente: <strong>{{ personal: "personale", demo: "demo", test: "test", live: "collaudo live" }[data.environment]}</strong>. Consultare in locale non autorizza l'invio al modello;
         poter proporre modifiche non equivale ad approvarle: ogni proposta richiede comunque la tua conferma. Il modello non può cambiare queste impostazioni.
         Una revoca vale dal passaggio successivo e non può richiamare dati già trasmessi.
       </p>

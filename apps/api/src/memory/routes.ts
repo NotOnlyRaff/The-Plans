@@ -8,7 +8,7 @@ const editableStatuses = statuses.filter((status) => status !== "deleted");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const columns = `id,kind,content,status,sensitivity,provenance,source,shared_connection_ids as "sharedConnectionIds",valid_from as "validFrom",valid_until as "validUntil",supersedes_id as "supersedesId",version,created_at as "createdAt",updated_at as "updatedAt"`;
 
-type Environment = "personal" | "demo" | "test";
+type Environment = import("@the-plan/contracts").DataEnvironment;
 type MemoryRow = { id: string; kind: string; content: string; status: string; version: number };
 function validContent(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 4000;

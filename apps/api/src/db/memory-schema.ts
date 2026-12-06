@@ -19,7 +19,7 @@ export const personalMemories = thePlan.table("personal_memories", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  check("memory_environment", sql`${t.environment} in ('personal','demo','test')`),
+  check("memory_environment", sql`${t.environment} in ('personal','demo','test','live')`),
   check("memory_kind", sql`${t.kind} in ('fact','preference','interest','principle','decision','habit','goal','other')`),
   check("memory_status", sql`${t.status} in ('proposed','confirmed','suspended','superseded','deleted')`),
   check("memory_sensitivity", sql`${t.sensitivity} in ('normal','sensitive')`),

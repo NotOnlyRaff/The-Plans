@@ -78,7 +78,7 @@ export interface AiModelList {
 }
 
 export interface AiStatusResponse {
-  environment: "personal" | "demo" | "test";
+  environment: import("./environment.js").DataEnvironment;
   providers: AiProviderInfo[];
   activeConnectionId: string | null;
   connections: AiConnection[];

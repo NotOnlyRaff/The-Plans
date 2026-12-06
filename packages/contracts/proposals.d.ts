@@ -91,7 +91,7 @@ export interface ProposalPreviewLine {
 
 export interface AgentProposal {
   id: string;
-  environment: "personal" | "demo" | "test";
+  environment: import("./environment.js").DataEnvironment;
   origin: ProposalOrigin;
   kind: ProposalKind;
   status: ProposalStatus;

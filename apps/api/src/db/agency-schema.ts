@@ -9,7 +9,7 @@ import { thePlan } from "./namespace.js";
  * Nessun segreto: credenziali e token restano nel vault DPAPI del backend.
  * Non esportato da `schema.ts` (file condiviso): l'integratore lo unirà nello schema unico (vedi docs/sprint-05-agency.md).
  */
-const environments = sql`('personal','demo','test')`;
+const environments = sql`('personal','demo','test','live')`;
 
 export const aiAgentPermissions = thePlan.table("ai_agent_permissions", {
   id: uuid().defaultRandom().primaryKey(),
