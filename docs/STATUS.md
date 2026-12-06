@@ -1,5 +1,32 @@
 # Stato di THE PLAN
 
+## Sprint 05.7 · Integrazione JARVIS (Agency + Mind) su `dev`
+
+Lavoro del 6 dicembre 2026 direttamente su `dev`, commit locali, nessun push, `main` intatto, Sprint 06 non iniziato.
+[Rapporto completo: SHA, conflitti, migrazioni, sicurezza, scenari, prestazioni, collaudo reale](sprint-05-integration.md).
+
+**Verificata** (cluster PostgreSQL isolato, simulatore, nessuna AI reale)
+- Merge di `feature/jarvis-agency` (296651a) e `feature/jarvis-mind-experience` (402a06d); migrazioni 0010–0012 consolidate.
+- Percorsi di migrazione: installazione completa, da 0003, da 0008, da 0009, permessi preesistenti, riesecuzione, riavvio reale.
+- Context Engine come unico punto di composizione dell'Agent Runtime; nessuna chiamata duplicata (contatore del simulatore).
+- Permessi a tre livelli (consultazione, condivisione, proposte), disattivati nel personale; rivalidazione prima di ogni invio e di ogni nuovo tentativo.
+- Protezione centralizzata di tutte le rotte locali (Host, Sec-Fetch-Site, Origin della propria interfaccia, corpo JSON).
+- Annullamento missione con scelta sulle sessioni future, ripristino con controllo dei conflitti; UI Autorizzazioni collegata al backend.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` superati; **81 test web e 118 API** superati; browser a 1440×900, 1280×800, 375×812.
+- Demo aggiornata a 13 migrazioni con esempi JARVIS «[DEMO]» additivi e rieseguibili.
+
+**Implementata ma non verificata**
+- Richieste reali con Sign in with ChatGPT e con l'OpenAI API (collaudo riservato a Raffaele, procedura nel rapporto).
+
+**Parziale/difettosa**
+- Livello «consultazione senza condivisione» poco visibile; `/memory/proposals` non usato dall'interfaccia; `/environment` dice «personal» nel runtime di test; 4 azioni per passaggio fisse; bundle oltre 500 kB.
+
+**Mancante**
+- Rilevamento di contraddizioni fra ricordi, categoria documenti, MCP, interfaccia dedicata per import e briefing.
+
+**Bloccata**
+- Migrazioni 0009–0012 sul database personale: non letto né migrato; serve il proprietario (backup, controllo in sola lettura, `pnpm db:migrate`).
+
 ## Sprint 05.1 FASE B · JARVIS Intelligence Foundation
 
 Lavoro del 6 dicembre 2026 sul branch `dev`, sopra lo Sprint 04 non committato; nessun commit o push, Sprint 05.2 non iniziato.
