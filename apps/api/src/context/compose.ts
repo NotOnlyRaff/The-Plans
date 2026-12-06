@@ -4,7 +4,7 @@ import type { ContextInput, ContextResult } from "../../../../packages/contracts
 import type { MemorySourceRef } from "../../../../packages/contracts/memory.js";
 
 type History = { id: string; role: "user" | "assistant"; content: string; created_at: Date; seq: string };
-type Memory = { id: string; content: string; version: number; updated_at: Date };
+type Memory = { id: string; content: string; version: number; updated_at: Date; provenance?: string; source?: { kind: string; id: string; revision: string } | null };
 const estimate = (text: string) => Math.ceil(text.length / 3);
 
 /** Bounded, provider-neutral context. The caller must recheck grants immediately before egress. */
@@ -46,7 +46,7 @@ export async function composeContext(pool: Pool, input: ContextInput, signal: Ab
   } else exclusions.push("Cronologia esclusa dalle autorizzazioni.");
 
   if (input.allowPersonalMemories) {
-    const { rows } = await pool.query<Memory>(`select id,content,version,updated_at from the_plan.personal_memories
+    const { rows } = await pool.query<Memory>(`select id,content,version,updated_at,provenance,source from the_plan.personal_memories
       where environment=$1 and status='confirmed' and sensitivity='normal'
       and shared_connection_ids @> $2::jsonb
       and exists (select 1 from the_plan.ai_connections c where c.id=$4::uuid and c.removed_at is null)
@@ -57,6 +57,17 @@ export async function composeContext(pool: Pool, input: ContextInput, signal: Ab
     if (signal.aborted) throw signal.reason;
     let memoryTokens = 0;
     for (const row of rows) {
+      if (row.provenance && row.provenance !== "explicit") {
+        const source = row.source;
+        if (source?.kind !== "conversation_message" || !source.id || !source.revision) { exclusions.push("Memoria senza fonte valida esclusa."); continue; }
+        const { rows: messages } = await pool.query<{ seq: string; content: string }>(
+          `select m.seq,m.content from the_plan.ai_messages m join the_plan.ai_conversations c on c.id=m.conversation_id
+           where m.id=$1 and m.role='user' and m.status='completed' and c.deleted_at is null`, [source.id]);
+        if (signal.aborted) throw signal.reason;
+        const message = messages[0];
+        const revision = message && createHash("sha256").update(String(message.seq)).update("\0").update(message.content).digest("hex");
+        if (revision !== source.revision) { exclusions.push("Memoria con fonte cambiata o rimossa esclusa."); continue; }
+      }
       const cost = estimate(row.content) + 20;
       if (memoryTokens + cost > 500 || estimatedTokens + cost > input.maxInputTokens - 100) { truncated = true; break; }
       memoryTokens += cost;

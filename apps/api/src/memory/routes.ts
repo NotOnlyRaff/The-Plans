@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { createHash } from "node:crypto";
 
 const kinds = ["fact", "preference", "interest", "principle", "decision", "habit", "goal", "other"];
 const statuses = ["proposed", "confirmed", "suspended", "superseded", "deleted"];
@@ -71,6 +72,25 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
     return { items: rows, limit, offset, hasMore: rows.length === limit };
   });
 
+  app.post<{ Body: { kind?: string; content?: string; sourceMessageId?: string } }>("/memory/proposals", async ({ body }, reply) => {
+    if (!body || !kinds.includes(body.kind ?? "") || !validContent(body.content) || !uuid.test(body.sourceMessageId ?? ""))
+      return reply.code(400).send({ code: "invalid_proposal" });
+    const { rows: sources } = await pool.query<{ id: string; seq: string; content: string; title: string; createdAt: Date }>(
+      `select m.id,m.seq,m.content,c.title,m.created_at as "createdAt" from the_plan.ai_messages m
+       join the_plan.ai_conversations c on c.id=m.conversation_id
+       where m.id=$1 and m.role='user' and m.status='completed' and c.deleted_at is null`, [body.sourceMessageId]);
+    const source = sources[0];
+    if (!source) return reply.code(404).send({ code: "source_unavailable", message: "Il messaggio originale non è disponibile." });
+    const revision = createHash("sha256").update(String(source.seq)).update("\0").update(source.content).digest("hex");
+    const ref = { kind: "conversation_message", id: source.id, revision, title: source.title, location: null,
+      observedAt: source.createdAt.toISOString(), environment };
+    const { rows } = await pool.query<MemoryRow>(`insert into the_plan.personal_memories
+      (environment,kind,content,status,sensitivity,provenance,source)
+      values ($1,$2,$3,'proposed','sensitive','extracted',$4::jsonb) returning ${columns}`,
+    [environment, body.kind, body.content.trim(), JSON.stringify(ref)]);
+    return reply.code(201).send(rows[0]);
+  });
+
   app.post<{ Body: { kind?: string; content?: string; sensitivity?: string } }>("/memory", async ({ body }, reply) => {
     if (!body || !kinds.includes(body.kind ?? "") || !validContent(body.content)) return reply.code(400).send({ code: "invalid_memory" });
     const sensitivity = body.sensitivity ?? "normal";
@@ -121,6 +141,23 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       const { rows } = await pool.query<{ id: string }>(
         "select id from the_plan.ai_connections where id=any($1::uuid[]) and removed_at is null", [unique]);
       if (rows.length !== unique.length) return reply.code(400).send({ code: "unknown_connection", message: "Una connessione non è più disponibile." });
+    }
+    if (body.status === "confirmed") {
+      const { rows } = await pool.query<{ provenance: string; source: { kind: string; id: string; revision: string } | null }>(
+        "select provenance,source from the_plan.personal_memories where id=$1 and environment=$2 and version=$3 and status<>'deleted'",
+        [params.id, environment, body.version]);
+      const prior = rows[0];
+      if (!prior) return reply.code(409).send({ code: "version_conflict" });
+      if (prior.provenance !== "explicit") {
+        if (prior.source?.kind !== "conversation_message" || !uuid.test(prior.source.id) || !prior.source.revision)
+          return reply.code(409).send({ code: "source_unavailable" });
+        const { rows: messages } = await pool.query<{ seq: string; content: string }>(
+          `select m.seq,m.content from the_plan.ai_messages m join the_plan.ai_conversations c on c.id=m.conversation_id
+           where m.id=$1 and m.role='user' and m.status='completed' and c.deleted_at is null`, [prior.source.id]);
+        const message = messages[0];
+        const revision = message && createHash("sha256").update(String(message.seq)).update("\0").update(message.content).digest("hex");
+        if (revision !== prior.source.revision) return reply.code(409).send({ code: "source_changed", message: "La fonte del ricordo è cambiata o è stata rimossa." });
+      }
     }
     const { rows } = await pool.query<MemoryRow>(`update the_plan.personal_memories set
       content=coalesce($4,content), status=coalesce($5,status), sensitivity=coalesce($6,sensitivity),

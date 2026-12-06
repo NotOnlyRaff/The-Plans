@@ -115,4 +115,33 @@ suite("memory persistence in isolated PostgreSQL", () => {
       await app.close();
     }
   });
+
+  it("keeps extracted memories private until confirmed and invalidates a removed source", async () => {
+    const app = Fastify();
+    registerMemoryRoutes(app, pool, "test");
+    const { rows: conversations } = await pool.query<{ id: string }>(
+      "insert into the_plan.ai_conversations(title) values ('Fonte audit') returning id");
+    const conversationId = conversations[0]!.id;
+    const { rows: messages } = await pool.query<{ id: string }>(`insert into the_plan.ai_messages(conversation_id,role,content,status)
+      values ($1,'user','Preferisco studiare musica al mattino','completed') returning id`, [conversationId]);
+    const created = await app.inject({ method: "POST", url: "/memory/proposals", payload: {
+      kind: "preference", content: "Studio musica al mattino", sourceMessageId: messages[0]!.id,
+    } });
+    expect(created.statusCode).toBe(201);
+    const memory = created.json<{ id: string; version: number; source: { id: string }; status: string; sensitivity: string; sharedConnectionIds: string[] }>();
+    try {
+      expect(memory).toMatchObject({ status: "proposed", sensitivity: "sensitive", sharedConnectionIds: [], source: { id: messages[0]!.id } });
+      const confirmed = await app.inject({ method: "PATCH", url: `/memory/${memory.id}`,
+        payload: { version: memory.version, status: "confirmed" } });
+      expect(confirmed.statusCode).toBe(200);
+      await pool.query("update the_plan.ai_conversations set deleted_at=now() where id=$1", [conversationId]);
+      const revoked = await app.inject({ method: "PATCH", url: `/memory/${memory.id}`,
+        payload: { version: confirmed.json<{ version: number }>().version, status: "confirmed" } });
+      expect(revoked.statusCode).toBe(409);
+    } finally {
+      await pool.query("delete from the_plan.personal_memories where id=$1", [memory.id]);
+      await pool.query("delete from the_plan.ai_conversations where id=$1", [conversationId]);
+      await app.close();
+    }
+  });
 });

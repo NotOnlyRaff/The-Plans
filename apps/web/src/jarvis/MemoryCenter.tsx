@@ -141,9 +141,14 @@ export function MemoryCenter({ connectionId, onOpenConversation }: {
         {item.supersedesId && <p>Sostituisce un ricordo precedente. La nuova condivisione richiede consenso esplicito.</p>}
         <div className="jv-memory__actions">
           <button type="button" disabled={busy} onClick={() => { setEditing(item.id); setEditText(item.content); }}>Modifica</button>
+          {item.status === "proposed" && <button type="button" disabled={busy} onClick={() => void change(item, { status: "confirmed" })}>Conferma ricordo</button>}
           {item.status === "confirmed" && <button type="button" disabled={busy} onClick={() => { setReplacing(item.id); setReplacement(item.content); }}>Sostituisci</button>}
-          <button type="button" disabled={busy} onClick={() => void change(item, { status: item.status === "suspended" ? "confirmed" : "suspended" })}>{item.status === "suspended" ? "Riattiva" : "Sospendi"}</button>
-          {connectionId && <button type="button" disabled={busy} onClick={() => void change(item, { sharedConnectionIds: item.sharedConnectionIds.includes(connectionId) ? item.sharedConnectionIds.filter((id) => id !== connectionId) : [...item.sharedConnectionIds, connectionId] })}>{item.sharedConnectionIds.includes(connectionId) ? "Revoca accesso" : "Consenti alla connessione attiva"}</button>}
+          {["confirmed", "suspended"].includes(item.status) && <button type="button" disabled={busy} onClick={() => void change(item, { status: item.status === "suspended" ? "confirmed" : "suspended" })}>{item.status === "suspended" ? "Riattiva" : "Sospendi"}</button>}
+          {item.status === "confirmed" && <button type="button" disabled={busy} onClick={() => {
+            if (item.sensitivity === "sensitive" && !window.confirm("Rendere questo ricordo condivisibile? Servirà comunque autorizzare separatamente una connessione.")) return;
+            void change(item, item.sensitivity === "sensitive" ? { sensitivity: "normal" } : { sensitivity: "sensitive", sharedConnectionIds: [] });
+          }}>{item.sensitivity === "sensitive" ? "Rendi condivisibile" : "Mantieni privata"}</button>}
+          {connectionId && item.status === "confirmed" && item.sensitivity === "normal" && <button type="button" disabled={busy} onClick={() => void change(item, { sharedConnectionIds: item.sharedConnectionIds.includes(connectionId) ? item.sharedConnectionIds.filter((id) => id !== connectionId) : [...item.sharedConnectionIds, connectionId] })}>{item.sharedConnectionIds.includes(connectionId) ? "Revoca accesso" : "Consenti alla connessione attiva"}</button>}
           <button type="button" disabled={busy} onClick={() => void remove(item)}>Elimina</button>
         </div>
       </details>
