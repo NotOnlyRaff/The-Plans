@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
+import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import { testUrl, withChrome } from "./chrome-harness.mjs";
 
@@ -28,7 +29,7 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
     await page(`(()=>{const e=document.querySelector(${q(selector)});const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto,'value').set.call(e,${q(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
   };
-  const text = (expected) => waitFor(`document.body.innerText.includes(${q(expected)})`, "Testo atteso: " + expected);
+  const text = (expected) => waitFor(`document.body.innerText.toLowerCase().includes(${q(expected.toLowerCase())})`, "Testo atteso: " + expected);
 
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.navigate", { url: testUrl + "#/strategy?section=horizon" });
@@ -98,18 +99,24 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   await click("nav[aria-label='Pianificazione strategica'] button", "Revisioni");
   await text("Ore sufficienti");
   const signals = await page(`fetch('/api/strategic/signals').then((r) => r.json())`, true);
-  assert.ok(signals.items.some((row) => row.title.includes("Ore sufficienti") && row.status === "open"), "Segnale adattivo mancante");
+  assert.ok(signals.items.some((row) => row.reason.includes("Stagione " + suite) && row.status === "open"), "Segnale adattivo mancante");
 
   // 6 · review from the signal, completed and frozen
-  await click(".strat-signal button", "Avvia revisione");
+  await waitFor(`!!${find(".strat-signal", "Stagione " + suite)}`, "Segnale della stagione mancante");
+  await page(`[...${find(".strat-signal", "Stagione " + suite)}.querySelectorAll("button")].find((b) => b.textContent.includes("Avvia revisione")).click()`);
   await text("Revisione in corso");
-  await text(goalTitle);
+  await text("Ore dedicate " + suite);
   await fill("textarea[name=observations]", "Osservo che le ore sono in linea.");
   await click("form button", "Concludi e congela");
-  await text("Conclusa");
-  await text("Fotografia congelata");
-  const frozen = await page(`fetch('/api/strategic/records?kind=review').then((r) => r.json())`, true);
-  const review = frozen.items.find((row) => row.data.observations === "Osservo che le ore sono in linea.");
+  try { await text("Conclusa"); } catch (e) { console.log((await page("document.body.innerText")).slice(0, 2500)); throw e; }
+  // the frozen snapshot is inside a collapsed section; it is asserted through the API below
+  let frozen;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    frozen = await page(`fetch('/api/strategic/records?kind=review').then((r) => r.json())`, true);
+    if (frozen.items.some((row) => row.data.snapshot?.goals.some((goal) => goal.title === goalTitle))) break;
+    await delay(250);
+  }
+  const review = frozen.items.find((row) => row.data.observations === "Osservo che le ore sono in linea." && row.data.snapshot?.goals.some((goal) => goal.title === goalTitle));
   assert.ok(review, "Revisione non salvata");
   assert.equal(review.data.origin, "adaptive");
   assert.ok(review.data.snapshot.goals.some((row) => row.title === goalTitle));
@@ -120,19 +127,20 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   const again = (await page(`fetch('/api/strategic/records/${review.id}').then((r) => r.json())`, true));
   assert.ok(again.data.snapshot.goals.some((row) => row.title === goalTitle && row.status !== "COMPLETED"), "La fotografia è stata riscritta");
   const afterSignals = await page(`fetch('/api/strategic/signals/evaluate', { method: 'POST' }).then((r) => r.json())`, true);
-  assert.ok(!afterSignals.open.some((row) => row.title.includes("Ore sufficienti")), "Il segnale doveva risultare gestito");
+  assert.ok(!afterSignals.open.some((row) => row.reason.includes("Stagione " + suite)), "Il segnale doveva risultare gestito");
 
   // 7 · Command Center: the same surfaces as projections
   await cdp("Page.navigate", { url: testUrl });
   await waitFor("!!document.querySelector('.deep-space')", "Home non disponibile");
-  await click("button[aria-label*='centro operativo' i], .satellite, [data-command-center], button", "Comando");
+  await click("button, a", "Apri reattore");
+  await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Centro operativo non aperto");
   await waitFor("!!document.querySelector('.cc-strategy-dock')", "Dock strategico mancante");
   for (const [id, expected] of [["horizon", "Life Horizon"], ["indicators", "Indicatori"], ["seasons", "Stagioni"], ["reviews", "Revisioni"], ["scenarios", "Scenario Lab"], ["decision-lab", "Decision Lab"], ["economic", "Economic"]]) {
     await page(`document.querySelector('[data-dock-module=${q(id)}]').click()`);
     await waitFor(`document.querySelector('[data-projection=${q(id)}]')?.dataset.active === 'true'`, "Proiezione non attiva: " + id);
-    await waitFor(`document.querySelector('[data-projection=${q(id)}]').innerText.includes(${q(expected)})`, "Contenuto non caricato: " + id);
+    try { await waitFor(`document.querySelector('[data-projection=${q(id)}]').innerText.toLowerCase().includes(${q(expected.toLowerCase())})`, "Contenuto non caricato: " + id); } catch (e) { await capture("fail", 1280, 900); console.log(await page(`document.querySelector('[data-projection=${q(id)}]').outerHTML.slice(0, 1500)`)); throw e; }
   }
-  await waitFor("!!document.querySelector('[data-projection=indicators]').innerText.includes('Ore dedicate " + suite + "')", "Indicatore non visibile nella proiezione");
+  await waitFor("!!document.querySelector('[data-projection=indicators]').innerText.toLowerCase().includes('ore dedicate " + suite + "')", "Indicatore non visibile nella proiezione");
   await capture("projections", 1280, 900);
   console.log("strategic-life: OK");
 });

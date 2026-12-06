@@ -1,5 +1,25 @@
 # Stato di THE PLAN
 
+## Sprint 06.4 · Strategic Life Management
+
+Su `dev` (commit locali, nessun push): storico e ciclo di vita degli obiettivi, relazioni modificabili, indicatori misti, stagioni strutturate, revisioni manuali/periodiche/adattive con fotografia congelata, diario collegato ai dossier e sette proiezioni nel Command Center. Migrazione `0019`. [Uso, contratti per il 06.5, verifiche e limiti](sprint-06.4.md).
+
+**Verificata**
+- Backend: 171 test API su PostgreSQL isolato (obiettivi, relazioni, indicatori, stagioni, segnalazioni, revisioni, diario, reload, regressioni 06.1–06.3). Migrazione `0019` da zero e dalla `0018`.
+- Browser: obiettivo → indicatore → stagione con condizione → piano adattivo → segnale dopo reload → revisione congelata → proiezioni del Command Center. Lint, typecheck, build, 92 test web.
+
+**Implementata ma non verificata**
+- Modifica e rimozione delle relazioni, archiviazione e ripristino dalla UI (coperte solo dai test API); cadenze periodiche e checkpoint dal browser; esito archiviato/attuale dei dossier dalla UI; mobile e accessibilità.
+
+**Parziale/difettosa**
+- Condizioni autonome limitate a data, indicatore, stato obiettivo e traguardo; Life Horizon senza modifica per trascinamento; dock strategico sovrapposto alle finestre laterali su schermi stretti; bundle iniziale oltre 500 kB.
+
+**Mancante**
+- JARVIS Strategic Advisor, permessi strategici e applicazione degli scenari (06.5).
+
+**Bloccata**
+- Collaudo reale OpenAI (consenso di Raffaele); database personale non letto né migrato.
+
 ## Sprint 06.3 · Strategic Decision Lab
 
 Su `dev`: dossier e fonti versionati, conseguenze strategiche simulate, matrice decisionale, rischi e metodi locali. Migrazione `0018` verificata da zero e dalla `0017` su PostgreSQL isolato. Superati 32 test pertinenti e il percorso browser fino alla riapertura del dossier. [Uso, contratti, collaudo e passaggio al 06.4](sprint-06.3.md).

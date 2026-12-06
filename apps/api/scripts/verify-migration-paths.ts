@@ -109,6 +109,23 @@ for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["
   if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query(`drop database if exists ${name}`); await root.end(); }
 }
 
+// Sprint 06.4 · aggiornamento dalla 0018 con dati strategici sintetici: relazioni, stagione testuale e indicatore preesistenti restano leggibili.
+await withDb("audit_mig_18", async (pool) => {
+  await migrateTo(pool, folderUpTo(18));
+  const goals = (await pool.query("insert into the_plan.goals(title) values ('Obiettivo A'),('Obiettivo B') returning id")).rows.map((row) => row.id);
+  await pool.query("insert into the_plan.strategic_goal_relations(from_goal,to_goal,kind) values ($1,$2,'dependency')", goals);
+  await pool.query(`insert into the_plan.strategic_records(kind,title,data,goal_id) values
+    ('season','Stagione testuale','{"from":"2030-01-01","to":"2030-03-01","mode":"Focus","priorities":"Solo testo","resources":"","availability":"","constraints":"Nessun vincolo formale","observations":""}',null),
+    ('indicator','Indicatore 0018','{"mode":"quantitative","unit":"ore","initial":0,"current":3,"target":10}',$1)`, [goals[0]]);
+  await migrateTo(pool, full);
+  const relation = (await pool.query("select kind,note from the_plan.strategic_goal_relations")).rows;
+  const records = (await pool.query("select kind,data->>'priorities' as p,data->>'current' as c from the_plan.strategic_records order by kind")).rows;
+  const same = (await signature(pool)) === reference;
+  const kept = relation.length === 1 && relation[0].kind === "dependency" && relation[0].note === "" && records.length === 2 && records[0].c === "3" && records[1].p === "Solo testo";
+  results["H · aggiornamento da 0018 (strategia 06.4)"] = `${same ? "schema identico all'installazione completa" : "SCHEMA DIVERSO"}; dati: ${kept ? "conservati (relazione, stagione testuale, indicatore)" : "PERSI"}`;
+});
+if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query("drop database if exists audit_mig_18"); await root.end(); }
+
 await withDb("audit_mig_0011", async (pool) => {
   await migrateTo(pool, folderUpTo(11));
   await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('personal','read.missions','*',true),('personal','read.calendar','*',false)");
