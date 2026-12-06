@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
   AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModelList, AiPersona, AiSettings,
   AiStatusResponse, AiUsageResponse,
@@ -6,13 +6,14 @@ import type {
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
 import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
 import { AgentExperience } from "./AgentExperience";
-import { MemoryCenter } from "./MemoryCenter";
 import type { MemoryKind } from "../../../../packages/contracts/memory.js";
 
 const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
-import { Permissions } from "./Permissions";
-import { Bridge } from "./Bridge";
-import { Briefing } from "./Briefing";
+// Sprint 05.8 · sezioni secondarie caricate solo quando si aprono: la Chat (sezione iniziale) non le scarica.
+const MemoryCenter = lazy(() => import("./MemoryCenter").then((module) => ({ default: module.MemoryCenter })));
+const Permissions = lazy(() => import("./Permissions").then((module) => ({ default: module.Permissions })));
+const Bridge = lazy(() => import("./Bridge").then((module) => ({ default: module.Bridge })));
+const Briefing = lazy(() => import("./Briefing").then((module) => ({ default: module.Briefing })));
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -275,11 +276,13 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
           </div>
         </div>
       )}
+      <Suspense fallback={<p role="status">Caricamento…</p>}>
       {section === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
       {section === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setSection("permissions")} />}
       {section === "permissions" && <Permissions connections={status?.connections ?? []} />}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
       {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}
+      </Suspense>
       {section === "usage" && <Usage status={status} mode={mode} />}
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>
