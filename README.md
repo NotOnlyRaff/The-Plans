@@ -44,6 +44,7 @@ Per il centro operativo seleziona **Apri reattore** nella sfera. Su desktop tras
 | --- | --- | --- | --- |
 | Personale | `DATABASE_URL` nel `.env` | `.local/attachments/` | `pnpm dev` (5173, API 3001) |
 | Demo | ThePlanDemo, progetto Compose `the-plan-demo`, porta 5434, `infra/demo/demo.env` | `.local/demo/attachments/` | `pnpm demo:start`, `demo:reset`, `demo:check`, `demo:stop` (5174, API 3101) |
+| Collaudo live | ThePlanLive, progetto Compose `the-plan-live`, porta 5435, `infra/live/live.env` | `.local/live/attachments/` | `pnpm live:start`, `live:check`, `live:stop` (5175, API 3102) |
 | Test | PostgreSQL usa e getta con database `audit` | cartella temporanea (`PLAN_ATTACHMENT_DIR`) | variabili `DATABASE_URL`, `API_PORT`, `WEB_PORT`, `THE_PLAN_TEST_DATABASE_URL`, `THE_PLAN_TEST_URL` |
 
 Le variabili d'ambiente hanno la precedenza sul `.env`. I test di integrazione API partono solo con `THE_PLAN_TEST_DATABASE_URL`; gli scenari Chrome in `apps/web/test/browser/` rifiutano un database che non si chiami `audit`. Non eseguire mai test o migrazioni di prova sul database del `.env`.

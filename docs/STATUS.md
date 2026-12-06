@@ -1,5 +1,26 @@
 # Stato di THE PLAN
 
+## Sprint 05.8 · JARVIS Finalization & Operational Readiness
+
+Lavoro del 6 dicembre 2026 su `dev`, commit locali, nessun push, Sprint 06 non iniziato.
+[Rapporto, collaudo live e procedura per il database personale](sprint-05-finalization.md).
+
+**Verificata** (simulatore, nessuna AI reale)
+- Ambienti canonici, import da testo → proposta, memorie suggerite, briefing e suggerimenti, motivi dei permessi, riepilogo consumi.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`; **127 test API e 83 web** superati. Console JARVIS 37,27 kB.
+
+**Implementata ma non verificata**
+- Interfaccia di import da file e archivio ChatGPT; `pnpm live:start` con Docker; navigazione completa da tastiera.
+
+**Parziale/difettosa**
+- Eventi di tutto il giorno contati come 24 ore occupate; scadenze annullate visibili in Time Navigation; fonte importata non mostrata nelle proposte; `index` oltre 500 kB.
+
+**Mancante**
+- Documenti per JARVIS, rilevamento di contraddizioni fra ricordi, MCP, stima dei token.
+
+**Bloccata**
+- Collaudo reale ChatGPT e OpenAI API (consenso di Raffaele); database personale non letto né migrato.
+
 ## Sprint 05.7 · Integrazione JARVIS (Agency + Mind) su `dev`
 
 Lavoro del 6 dicembre 2026 direttamente su `dev`, commit locali, nessun push, `main` intatto, Sprint 06 non iniziato.

@@ -116,6 +116,9 @@ describe.skipIf(!url)("Sprint 05.8 · Bridge, memorie suggerite e briefing dall'
   });
 
   it("D/E · sintesi del briefing: bloccata senza condivisione di missioni e calendario, nessuna chiamata; il briefing resta locale", async () => {
+    // Fatti nuovi (scadenza odierna con etichetta unica): nessuna sintesi già calcolata può essere riusata.
+    const fresh = await req("POST", "/tasks", { title: `Scadenza briefing ${tag}`, dueOn: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }) }, 201);
+    tasks.push(fresh.id);
     await grant("share.calendar", false, connection.id);
     const before = mock.requests;
     const denied = await req("POST", "/ai/briefing/synthesis", { connectionId: connection.id }, 409);
