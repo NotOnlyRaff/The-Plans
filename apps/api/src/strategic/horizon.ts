@@ -1,8 +1,8 @@
 
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { HorizonData, HorizonEntity } from "../../../../packages/contracts/strategic.js";
 
-export async function readHorizon(pool: Pool): Promise<HorizonData> {
+export async function readHorizon(pool: Pool | PoolClient, relationLimit: number | null = null): Promise<HorizonData> {
   const { rows } = await pool.query<HorizonEntity>(`
     with memberships as (
       select goal_id as id, array_agg(area_id order by area_id) as areas from the_plan.goal_areas group by goal_id
@@ -31,7 +31,8 @@ export async function readHorizon(pool: Pool): Promise<HorizonData> {
     pool.query<HorizonData["areas"][number]>("select id,title,accent from the_plan.areas order by title"),
     pool.query<HorizonData["relations"][number]>(`select from_goal as "from",to_goal as "to",kind
       from the_plan.strategic_goal_relations where from_goal=any($1::uuid[]) and to_goal=any($1::uuid[])
-      order by from_goal,to_goal,kind`, [goalIds]),
+      order by from_goal,to_goal,kind limit $2`, [goalIds, relationLimit === null ? null : relationLimit + 1]),
   ]);
-  return { entities, areas: areas.rows, relations: relations.rows, hasMore: rows.length > entities.length };
+  return { entities, areas: areas.rows, relations: relationLimit === null ? relations.rows : relations.rows.slice(0, relationLimit),
+    hasMore: rows.length > entities.length || relationLimit !== null && relations.rows.length > relationLimit };
 }

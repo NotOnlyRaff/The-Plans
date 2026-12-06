@@ -22,7 +22,7 @@ export function App() {
   const previousRoute = useRef(route);
   const sector = sectors.find((entry) => sectorHref(entry) === route.split("?")[0]);
   const isStatus = route === "#/stato";
-  const isStrategic = route === "#/strategy";
+  const isStrategic = route.split("?")[0] === "#/strategy";
   const isCalendar = route.startsWith("#/calendar");
   const isMatrix = route.startsWith("#/tasks");
   const isNewMission = route.startsWith("#/mission/new");
@@ -73,7 +73,7 @@ export function App() {
       <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
         areaStats={areaStats.data} globalStats={globalStats.data}
         dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
-      {isStrategic && <Suspense fallback={<p role="status">Apertura stanza strategica…</p>}><StrategicRoom /></Suspense>}
+      {isStrategic && <Suspense fallback={<p role="status">Apertura stanza strategica…</p>}><StrategicRoom key={route} route={route} /></Suspense>}
       {isCalendar ? <main className="mission-page temporal-page"><h1 id="page-title" tabIndex={-1}>Temporal Command</h1><Calendar key={new URLSearchParams(route.split("?")[1]).get("task")??"all"} taskId={new URLSearchParams(route.split("?")[1]).get("task")??undefined} /></main> : sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
         areaId={new URLSearchParams(route.split("?")[1] ?? "").get("area")}
         projectId={new URLSearchParams(route.split("?")[1] ?? "").get("project")}

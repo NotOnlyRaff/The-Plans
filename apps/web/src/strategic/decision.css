@@ -1,0 +1,17 @@
+
+.decision-lab-panel, .decision-flow, .decision-group { display: grid; gap: .75rem; min-width: 0; align-content: start; }
+.decision-lab-panel { border-inline-start: 2px solid #4693a6; background: #091b2ad9; padding: clamp(.85rem, 3vw, 1.65rem); }
+.decision-lab-panel > fieldset { border: 0; padding: 0; margin: 0; }
+.decision-group { border-top: 1px solid #679ca967; padding-block-start: .7rem; }
+.decision-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; align-items: start; }
+.decision-grid :is(input, select, textarea) { min-width: 0; }
+.decision-item { display: grid; min-width: 0; gap: .65rem; border: 1px solid #679ca967; border-radius: .4rem; padding: .65rem; }
+.decision-item legend { color: #b7edf9; padding-inline: .33rem; }
+.decision-group button, .decision-item button, .decision-flow > button { justify-self: start; }
+.strat-room .decision-check { display: flex; align-items: center; gap: .5rem; min-height: 42px; }
+.decision-flow details > :not(summary), .decision-group details > :not(summary) { margin-block: .4rem; }
+.decision-flow h4, .decision-group h4, .decision-lab-panel h3 { margin: 0; }
+.decision-flow table { min-width: min(100%, 34rem); }
+.decision-flow table caption { text-align: left; font-weight: 700; padding-block: .35rem; }
+.decision-flow :is(th, td) { vertical-align: top; }
+.decision-flow li, .decision-flow p { overflow-wrap: anywhere; }

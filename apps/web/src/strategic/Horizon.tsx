@@ -19,14 +19,14 @@ function modePreference(): Mode {
   return "orbit";
 }
 
-export function Horizon() {
+export function Horizon({ initialEntity }: { initialEntity?: string }) {
   const request = useMissionData<HorizonData>("/strategic/horizon");
   const [mode, setMode] = useState(modePreference);
   const [area, setArea] = useState("");
   const [kind, setKind] = useState("");
   const [zoom, setZoom] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialEntity);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const data = request.data;
@@ -84,6 +84,7 @@ export function Horizon() {
     {request.loading && !data && <p role="status">Caricamento…</p>}
     {data?.hasMore && <p>La panoramica mostra i primi 1.000 elementi.</p>}
     {data && !page.length && <p>Nessun elemento in questa vista.</p>}
+    {initialEntity && selected === initialEntity && data && !item && <p>L’entità collegata non è nella panoramica corrente.</p>}
     {!!page.length && <HorizonScene mode={mode} page={page} relations={data?.relations ?? []} selected={selected} select={select} today={today} />}
     {visible.length > 18 && <div className="strat-actions"><button disabled={offset === 0} onClick={() => setOffset(offset - 18)}>Precedenti</button><button disabled={offset + 18 >= visible.length} onClick={() => setOffset(offset + 18)}>Successivi</button></div>}
     {editing && <GoalForm key={item?.id ?? "new"} item={item} areas={data?.areas ?? []} save={saveGoal} cancel={() => setEditing(false)} />}

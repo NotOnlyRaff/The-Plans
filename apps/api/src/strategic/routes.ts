@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import { createHash } from "node:crypto";
 import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategic.js";
 import type { TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
+import type { DecisionDossier } from "../../../../packages/contracts/decision-lab.js";
+import type { ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
 import { readHorizon } from "./horizon.js";
 import { expandPreferences, freeSlots, plusDay, type TimePreference } from "../mission/planning.js";
 import { calendarRows } from "../mission/temporalStore.js";
@@ -13,9 +15,15 @@ import { simulateScenario, type ScenarioData } from "./scenario.js";
 import { captureTimeSnapshot } from "./timeSnapshot.js";
 import { evaluateTime, readSelection, readTimeHypotheses } from "./timeAnalysis.js";
 import { analyzeEconomicStudy, economicFreshness } from "../economic/scenario.js";
+import { dossierReferences, evaluateDossier } from "../decision/dossier.js";
+import { captureImpactSnapshot, evaluateImpact, readImpact } from "../decision/impact.js";
 import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
+const pinDossierSources = `insert into the_plan.strategic_decision_sources(dossier_id,dossier_version,source_id,source_version)
+  select written.id,written.version,sources.id,sources.version from written
+  join logged on logged.record_id=written.id and logged.version=written.version
+  cross join jsonb_to_recordset($6::jsonb) as sources(id uuid, version integer)`;
 
 async function respond(reply: FastifyReply, action: () => Promise<unknown>, code = 200) {
   try {
@@ -43,10 +51,11 @@ async function baseline(pool: Pool) {
 }
 
 async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string) {
+  if (kind === "dossier") return evaluateDossier(pool, input);
   if (kind === "vision") return vision(input);
   if (kind === "scenario") {
     const simulated = await analyze(pool, input, recordId);
-    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 };
+    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.strategicAnalysis ? 4 : simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 };
   }
   if (kind === "indicator") return indicator(input);
   const data = object(input);
@@ -76,6 +85,7 @@ async function analyze(pool: Pool, input: unknown, recordId?: string) {
     ...raw,
     temporal: raw.temporalStudy == null ? raw.temporal : {},
     economic: raw.economicStudy == null ? raw.economic : { currency: "EUR" },
+    strategic: raw.strategicStudy == null ? raw.strategic : { ...object(raw.strategic ?? {}), change: object(raw.strategic ?? {}).change || "Scenario strategico" },
   }, raw.economicStudy != null && raw.temporalStudy == null && raw.temporal == null ? 1830 : 366);
   let temporalAnalysis;
   if (raw.temporalStudy != null) {
@@ -102,7 +112,25 @@ async function analyze(pool: Pool, input: unknown, recordId?: string) {
   }
   const economicAnalysis = raw.economicStudy == null ? undefined
     : await analyzeEconomicStudy(pool, raw.economicStudy, result.from, result.to, temporalAnalysis?.input.changes.length ?? 0, recordId);
-  if (!result.strategic?.goalId) return { ...result, affectedGoals: [], temporalAnalysis, economicAnalysis };
+  if (economicAnalysis) result.limitations.splice(1);
+  if (raw.strategicStudy != null) {
+    const study = object(raw.strategicStudy);
+    const input = readImpact(study, temporalAnalysis?.input.changes.length ?? 0, economicAnalysis?.input.changes.length ?? 0);
+    let snapshot: ImpactSnapshot;
+    if (study.reuse != null) {
+      const reuse = object(study.reuse);
+      const source = id(text(reuse.id, 36, true));
+      if (recordId && source !== recordId) invalid("La fotografia appartiene a un altro scenario.");
+      const { rows } = await pool.query<{ snapshot: ImpactSnapshot | null }>(`select r.snapshot->'data'->'strategicAnalysis'->'snapshot' as snapshot
+        from the_plan.strategic_revisions r join the_plan.strategic_records s on s.id=r.record_id
+        where s.kind='scenario' and s.id=$1 and r.version=$2`, [source, version(reuse.version)]);
+      if (!rows[0]?.snapshot) throw new StrategicError(409, "La fotografia strategica non è disponibile.");
+      snapshot = rows[0].snapshot;
+    } else snapshot = await captureImpactSnapshot(pool);
+    if (study.fingerprint && study.fingerprint !== snapshot.fingerprint) throw new StrategicError(409, "Le fonti strategiche sono cambiate. Importa una nuova fotografia.");
+    return { ...result, affectedGoals: [], temporalAnalysis, economicAnalysis, strategicAnalysis: evaluateImpact(snapshot, input) };
+  }
+  if (!result.strategic?.goalId) return { ...result, affectedGoals: [], temporalAnalysis, economicAnalysis, strategicAnalysis: undefined };
   const goal = result.strategic.goalId;
   const { rows } = await pool.query<{ id: string; title: string; revision: string; direct: boolean }>(`
     with recursive affected(id) as (
@@ -116,12 +144,28 @@ async function analyze(pool: Pool, input: unknown, recordId?: string) {
     from affected a join the_plan.goals g on g.id=a.id order by (g.id=$1) desc,direct desc,g.title,g.id limit 52`, [goal]);
   if (!rows.length) invalid("L’obiettivo di partenza non è disponibile.");
   if (rows.length === 52) result.limitations.push("Mostrati i primi 50 obiettivi dipendenti.");
-  return { ...result, temporalAnalysis, economicAnalysis, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
+  return { ...result, temporalAnalysis, economicAnalysis, strategicAnalysis: undefined, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
     source: { id: rows[0]!.id, revision: rows[0]!.revision, title: rows[0]!.title } };
 }
 
 export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
   registerStrategicGoals(app, pool, respond);
+  app.post("/strategic/decision-lab/evaluate", ({ body }, reply) => respond(reply, () => evaluateDossier(pool, body)));
+  app.get("/strategic/impact/snapshot", (_, reply) => respond(reply, () => captureImpactSnapshot(pool)));
+  app.get<{ Params: { id: string } }>("/strategic/impact/:id/freshness", ({ params }, reply) => respond(reply, async () => {
+    const { rows } = await pool.query<{ fingerprint: string | null }>(`select data->'strategicAnalysis'->'snapshot'->>'fingerprint' as fingerprint
+      from the_plan.strategic_records where kind='scenario' and id=$1`, [id(params.id)]);
+    if (!rows[0]?.fingerprint) throw new StrategicError(404, "Fotografia strategica non disponibile.");
+    return { changed: (await captureImpactSnapshot(pool)).fingerprint !== rows[0].fingerprint };
+  }));
+  app.get<{ Params: { id: string }; Querystring: { version?: string } }>("/strategic/records/:id", ({ params, query }, reply) => respond(reply, async () => {
+    const { rows } = await pool.query(`select r.record_id as id,r.version,r.snapshot->>'title' as title,
+      r.snapshot->'data' as data,s.kind,r.snapshot->>'status' as status,s.version as "currentVersion"
+      from the_plan.strategic_records s join the_plan.strategic_revisions r on r.record_id=s.id
+      where s.id=$1 and r.version=coalesce($2::integer,s.version)`, [id(params.id), query.version ? version(Number(query.version)) : null]);
+    if (!rows[0]) throw new StrategicError(404, "Versione non trovata.");
+    return rows[0];
+  }));
   app.get<{ Params: { id: string } }>("/strategic/economic/:id/freshness", ({ params }, reply) =>
     respond(reply, () => economicFreshness(pool, id(params.id))));
   app.post("/strategic/time/snapshot", ({ body }, reply) => respond(reply, async () => {
@@ -167,13 +211,15 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
   }));
   app.get("/strategic/horizon", (_, reply) => respond(reply, () => readHorizon(pool)));
   app.post("/strategic/simulate", ({ body }, reply) => respond(reply, () => analyze(pool, body)));
-  app.get<{ Querystring: { kind?: string; offset?: string; goalId?: string } }>("/strategic/records", ({ query }, reply) => respond(reply, async () => {
+  app.get<{ Querystring: { kind?: string; offset?: string; goalId?: string; search?: string; summary?: string } }>("/strategic/records", ({ query }, reply) => respond(reply, async () => {
     const kind = choice(query.kind, kinds);
     const offset = Number(query.offset ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) invalid("Pagina non valida.");
-    const { rows } = await pool.query<StrategicRecord>(`select ${columns} from the_plan.strategic_records
-      where kind=$1 and ($3::uuid is null or goal_id=$3) order by updated_at desc,id limit 51 offset $2`, [kind, offset, query.goalId ? id(query.goalId) : null]);
-    const fingerprint = kind === "scenario" && rows.length ? await baseline(pool) : null;
+    const projection = query.summary === "1" ? columns.replace(",data,", ", '{}'::jsonb as data,") : columns;
+    const { rows } = await pool.query<StrategicRecord>(`select ${projection} from the_plan.strategic_records
+      where kind=$1 and ($3::uuid is null or goal_id=$3) and ($4='' or strpos(lower(title),lower($4))>0)
+      order by updated_at desc,id limit 51 offset $2`, [kind, offset, query.goalId ? id(query.goalId) : null, text(query.search ?? "", 160)]);
+    const fingerprint = kind === "scenario" && query.summary !== "1" && rows.length ? await baseline(pool) : null;
     return { items: rows.slice(0, 50), hasMore: rows.length > 50, fingerprint };
   }));
   app.get<{ Params: { id: string }; Querystring: { before?: string } }>("/strategic/records/:id/history", ({ params, query }, reply) => respond(reply, async () => {
@@ -188,31 +234,36 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
     const title = text(raw.title, 160, true);
     const data = await normalize(pool, kind, raw.data);
     const goalId = kind === "indicator" ? id(text(raw.goalId, 36, true)) : null;
+    const sources = kind === "dossier" ? dossierReferences(data as DecisionDossier) : [];
     const { rows } = await pool.query(`with written as (
-      insert into the_plan.strategic_records(kind,title,data,goal_id) values ($1,$2,$3,$4) returning *
+      insert into the_plan.strategic_records(kind,title,data,goal_id,status) values ($1,$2,$3,$4,$5) returning *
     ), logged as (
       insert into the_plan.strategic_revisions(record_id,version,snapshot)
-      select id,version,to_jsonb(written) from written
-    ) select ${columns} from written`, [kind, title, JSON.stringify(data), goalId]);
+      select id,version,to_jsonb(written) from written returning record_id,version
+    )${kind === "dossier" ? `, linked as (${pinDossierSources})` : ""} select ${columns} from written`,
+    [kind, title, JSON.stringify(data), goalId, "active", ...(kind === "dossier" ? [JSON.stringify(sources)] : [])]);
     return rows[0];
   }, 201));
   app.patch<{ Params: { id: string } }>("/strategic/records/:id", ({ body, params }, reply) => respond(reply, async () => {
     const raw = object(body);
     const recordId = id(params.id);
     const expected = version(raw.version);
-    const found = await pool.query<{ kind: StrategicKind }>("select kind from the_plan.strategic_records where id=$1", [recordId]);
+    const found = await pool.query<{ kind: StrategicKind; data: DecisionDossier }>("select kind,data from the_plan.strategic_records where id=$1", [recordId]);
     if (!found.rows[0]) throw new StrategicError(404, "Record non trovato.");
     const title = raw.title === undefined ? null : text(raw.title, 160, true);
     const status = raw.status === undefined ? null : choice(raw.status, statuses);
-    const data = raw.data === undefined ? null : JSON.stringify(await normalize(pool, found.rows[0].kind, raw.data, recordId));
+    const dossier = found.rows[0].kind === "dossier";
+    const data = raw.data === undefined ? null : await normalize(pool, found.rows[0].kind, raw.data, recordId);
+    const sources = dossier ? dossierReferences((data ?? found.rows[0].data) as DecisionDossier) : [];
     if (title === null && status === null && data === null) invalid("Nessuna modifica da salvare.");
     const { rows } = await pool.query(`with written as (
       update the_plan.strategic_records set title=coalesce($3,title),status=coalesce($4,status),data=coalesce($5,data),
         version=version+1,updated_at=clock_timestamp() where id=$1 and version=$2 returning *
     ), logged as (
       insert into the_plan.strategic_revisions(record_id,version,snapshot)
-      select id,version,to_jsonb(written) from written
-    ) select ${columns} from written`, [recordId, expected, title, status, data]);
+      select id,version,to_jsonb(written) from written returning record_id,version
+    )${dossier ? `, linked as (${pinDossierSources})` : ""} select ${columns} from written`,
+    [recordId, expected, title, status, data === null ? null : JSON.stringify(data), ...(dossier ? [JSON.stringify(sources)] : [])]);
     if (!rows[0]) throw new StrategicError(409, "Il record è cambiato. Ricarica la versione prima di salvare.");
     return rows[0];
   }));

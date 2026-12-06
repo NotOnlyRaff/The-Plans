@@ -82,7 +82,8 @@ export function simulateScenario(value: unknown, maxDays = 366) {
   };
   return {
     from, to, assumptions, temporal, economic, strategic, risks: riskEntries,
-    limitations: ["Le cifre inserite sono ipotesi o stime dichiarate.", "I risultati economici rappresentano il saldo a fine periodo, senza proiezione delle scadenze intermedie."],
+    limitations: ["Le cifre inserite sono ipotesi o stime dichiarate.",
+      ...(rawMoney ? ["I totali economici rappresentano il saldo a fine periodo, senza proiezione delle scadenze intermedie."] : [])],
     results: {
       timeMinutes: temporal && margin(temporal.available, [temporal.fixed, temporal.flexible, temporal.rest, temporal.travel, temporal.buffer]),
       endingCents: economic && margin(balance ?? null, [economic.expense]),

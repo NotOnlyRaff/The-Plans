@@ -1,5 +1,5 @@
 
-export type StrategicKind = "vision" | "scenario" | "season" | "review" | "decision" | "indicator";
+export type StrategicKind = "vision" | "scenario" | "season" | "review" | "decision" | "indicator" | "dossier";
 export type StrategicStatus = "active" | "paused" | "archived";
 export type VisionCategory = "vision" | "value" | "principle" | "aspiration" | "direction" | "priority" | "constraint";
 export type Horizon = "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "custom";

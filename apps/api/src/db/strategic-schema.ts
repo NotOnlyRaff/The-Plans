@@ -1,6 +1,6 @@
 
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, jsonb, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { thePlan } from "./namespace.js";
 import { goals } from "./world-schema.js";
 
@@ -14,7 +14,7 @@ export const strategicRecords = thePlan.table("strategic_records", {
   version: integer().notNull().default(1),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  check("strategic_record_kind", sql`${table.kind} in ('vision','scenario','season','review','decision','indicator')`),
+  check("strategic_record_kind", sql`${table.kind} in ('vision','scenario','season','review','decision','indicator','dossier')`),
   check("strategic_indicator_goal", sql`(${table.kind} = 'indicator') = (${table.goalId} is not null)`),
   index("strategic_record_goal").on(table.goalId),
   check("strategic_record_status", sql`${table.status} in ('active','paused','archived')`),
@@ -28,6 +28,18 @@ export const strategicRevisions = thePlan.table("strategic_revisions", {
   snapshot: jsonb().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [primaryKey({ columns: [table.recordId, table.version] })]);
+
+export const strategicDecisionSources = thePlan.table("strategic_decision_sources", {
+  dossierId: uuid("dossier_id").notNull(),
+  dossierVersion: integer("dossier_version").notNull(),
+  sourceId: uuid("source_id").notNull(),
+  sourceVersion: integer("source_version").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.dossierId, table.dossierVersion, table.sourceId, table.sourceVersion] }),
+  foreignKey({ columns: [table.dossierId, table.dossierVersion], foreignColumns: [strategicRevisions.recordId, strategicRevisions.version], name: "decision_dossier_revision_fk" }),
+  foreignKey({ columns: [table.sourceId, table.sourceVersion], foreignColumns: [strategicRevisions.recordId, strategicRevisions.version], name: "decision_source_revision_fk" }),
+  index("decision_source_revision_idx").on(table.sourceId, table.sourceVersion),
+]);
 
 export const strategicGoalRelations = thePlan.table("strategic_goal_relations", {
   from: uuid("from_goal").notNull().references(() => goals.id),

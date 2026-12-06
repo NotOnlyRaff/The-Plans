@@ -10,6 +10,7 @@
 | Sprint 05.2 | Non iniziato; richiede revisione e approvazione esplicita |
 | Sprint 06.1 | Temporal Intelligence. [Contratti, uso e collaudo](sprint-06.1.md) |
 | Sprint 06.2 | Economic Intelligence. [Contratti, uso e collaudo](sprint-06.2.md) |
+| Sprint 06.3 | Strategic Decision Lab. [Dossier, metodologie e passaggio al 06.4](sprint-06.3.md) |
 
 Gli sprint precedenti rimangono documentati in [STATUS](STATUS.md).
 Il calendario mantiene un solo Task Engine e un solo sistema temporale condiviso dalle sei aree.

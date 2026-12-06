@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 06.3 · Strategic Decision Lab
+
+Su `dev`: dossier e fonti versionati, conseguenze strategiche simulate, matrice decisionale, rischi e metodi locali. Migrazione `0018` verificata da zero e dalla `0017` su PostgreSQL isolato. Superati 32 test pertinenti e il percorso browser fino alla riapertura del dossier. [Uso, contratti, collaudo e passaggio al 06.4](sprint-06.3.md).
+
 ## Sprint 06.2 · Economic Intelligence
 
 Su `dev`: Economic Center, registro manuale riconciliato, simulazioni persistenti e confronto con le dimensioni Tempo e Strategia. Migrazione `0017` verificata su PostgreSQL isolato da zero e dalla `0016`. [Uso, contratti, test e limiti](sprint-06.2.md).

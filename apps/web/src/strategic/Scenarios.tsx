@@ -7,17 +7,20 @@ import type { EconomicAnalysis, EconomicSnapshot } from "../../../../packages/co
 import { EconomicOutcome, EconomicStudy, type EconomicDraft } from "../economic/EconomicStudy";
 import { formatMoney, parseEstimate, parseMoney } from "../economic/money";
 import { newStudy, TemporalOutcome, TemporalStudy, type StudyDraft } from "./TemporalStudy";
+import type { ImpactAnalysis, ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
+import { ImpactOutcome, ImpactStudy, type ImpactDraft } from "./ImpactStudy";
 
 type Range = { low: number; expected: number; high: number };
 type Variant = { adverse: number; central: number; favorable: number };
 type Risk = { cause: string; consequence: string; impact: number; probability: number | null; prevention: string; contingency: string; stopCondition: string };
-type Scenario = {
+export type Scenario = {
   from: string; to: string; assumptions: string;
   temporal: Record<string, Range | null> | null;
   temporalAnalysis?: TimeAnalysis;
   economic: (Record<string, Range | null> & { currency?: string }) | null;
   economicAnalysis?: EconomicAnalysis;
   strategic: { change: string; goalId?: string | null; opportunity: string; constraint: string } | null;
+  strategicAnalysis?: ImpactAnalysis;
   affectedGoals?: { id: string; title: string; direct: boolean }[];
   risks: Risk[];
   baseline?: string; limitations: string[];
@@ -70,7 +73,8 @@ export function Scenarios({ startWithEconomy = false }: { startWithEconomy?: boo
       <strong>{record.title}</strong><small>Versione {record.version}</small>
       {record.data.temporalAnalysis && <SnapshotFreshness id={record.id} dimension="time" />}
       {record.data.economicAnalysis && <SnapshotFreshness id={record.id} dimension="economic" />}
-      {!record.data.temporalAnalysis && !record.data.economicAnalysis && record.data.baseline !== list.data?.fingerprint && <p>Il piano di partenza è cambiato.</p>}
+      {record.data.strategicAnalysis && <SnapshotFreshness id={record.id} dimension="impact" />}
+      {!record.data.temporalAnalysis && !record.data.economicAnalysis && !record.data.strategicAnalysis && record.data.baseline !== list.data?.fingerprint && <p>Il piano di partenza è cambiato.</p>}
       <details><summary>Risultati</summary><Outcome data={record.data} /></details>
       <div className="strat-actions">
         <button type="button" onClick={() => { setEdit({ record, duplicate: false }); setFormKey((key) => key + 1); setNotice(""); }}>Modifica</button>
@@ -100,7 +104,12 @@ function ScenarioForm({ initial, startWithEconomy, duplicate, save, cancel }: {
     ? { ...initial.data.economicAnalysis.input, reuse: { id: initial.id, version: initial.version }, fingerprint: initial.data.economicAnalysis.snapshot.fingerprint }
     : { mode: "macro", grouping: "month", selection: { ledger: true, positions: true, accountIds: [] }, opening: null, reserveCents: null, changes: [], debts: [], links: [] });
   const [strategic, strategy] = useState(Boolean(initial?.data.strategic));
-  const horizon = useMissionData<HorizonData>(strategic ? "/strategic/horizon" : null);
+  const [legacyStrategy, setLegacyStrategy] = useState(Boolean(initial?.data.strategic && !initial.data.strategicAnalysis));
+  const horizon = useMissionData<HorizonData>(strategic && legacyStrategy ? "/strategic/horizon" : null);
+  const [impactSnapshot, setImpactSnapshot] = useState<ImpactSnapshot | undefined>(initial?.data.strategicAnalysis?.snapshot);
+  const [impact, setImpact] = useState<ImpactDraft>(() => initial?.data.strategicAnalysis
+    ? { ...initial.data.strategicAnalysis.input, reuse: { id: initial.id, version: initial.version }, fingerprint: initial.data.strategicAnalysis.snapshot.fingerprint }
+    : { changes: [], links: [] });
   const [advanced, setAdvanced] = useState(Boolean(initial?.data.risks.length || initial?.data.temporalAnalysis?.input.constraints.length));
   const [risks, setRisks] = useState(initial?.data.risks ?? []);
   const [preview, setPreview] = useState<Scenario>();
@@ -125,6 +134,8 @@ function ScenarioForm({ initial, startWithEconomy, duplicate, save, cancel }: {
           fingerprint: economicDraft.fingerprint ?? preview?.economicAnalysis?.snapshot.fingerprint,
         } : null,
         strategic: strategic ? { change: fields.get("change"), goalId: fields.get("goalId"), opportunity: fields.get("opportunity"), constraint: fields.get("constraint") } : null,
+        strategicStudy: strategic && !legacyStrategy
+          ? { ...impact, fingerprint: impact.fingerprint ?? preview?.strategicAnalysis?.snapshot.fingerprint } : null,
         risks,
       };
       if (saving) await save(String(fields.get("title")), data);
@@ -147,9 +158,15 @@ function ScenarioForm({ initial, startWithEconomy, duplicate, save, cancel }: {
     <fieldset className="strat-wide"><legend>Dimensioni da analizzare</legend>
       <label><input type="checkbox" checked={temporal} onChange={(event) => {
         time(event.target.checked);
-        if (!event.target.checked) setEconomicDraft((current) => ({ ...current, links: [] }));
+        if (!event.target.checked) {
+          setEconomicDraft((current) => ({ ...current, links: [] }));
+          setImpact((current) => ({ ...current, links: current.links.filter((link) => link.from !== "time") }));
+        }
       }} /> Tempo</label>
-      <label><input type="checkbox" checked={economic} onChange={(event) => money(event.target.checked)} /> Economia</label>
+      <label><input type="checkbox" checked={economic} onChange={(event) => {
+        money(event.target.checked);
+        if (!event.target.checked) setImpact((current) => ({ ...current, links: current.links.filter((link) => link.from !== "economy") }));
+      }} /> Economia</label>
       <label><input type="checkbox" checked={strategic} onChange={(event) => strategy(event.target.checked)} /> Strategia</label>
       <label><input type="checkbox" checked={advanced} onChange={(event) => setAdvanced(event.target.checked)} /> Analisi avanzata</label>
     </fieldset>
@@ -160,22 +177,30 @@ function ScenarioForm({ initial, startWithEconomy, duplicate, save, cancel }: {
     </fieldset>}
     {temporal && !legacy && <TemporalStudy draft={study} setDraft={(value) => {
       if (value.changes.length < study.changes.length) setEconomicDraft((current) => ({ ...current, links: [] }));
+      if (value.changes.length < study.changes.length) setImpact((current) => ({ ...current, links: current.links.filter((link) => link.from !== "time") }));
       setStudy(value); setPreview(undefined);
     }} snapshot={snapshot} setSnapshot={setSnapshot} from={from} to={to} advanced={advanced} />}
     {economic && legacyEconomy && <fieldset className="strat-wide"><legend>Economia · totali dello scenario precedente</legend>{Object.entries(moneyFields).map(([id, label]) => <label key={id}>{label}<input name={id} defaultValue={formatRange(initial?.data.economic?.[id], true)} /></label>)}
       <button type="button" onClick={() => setLegacyEconomy(false)}>Usa Economic Intelligence</button>
     </fieldset>}
-    {economic && !legacyEconomy && <EconomicStudy draft={economicDraft} setDraft={(value) => { setEconomicDraft(value); setPreview(undefined); }}
+    {economic && !legacyEconomy && <EconomicStudy draft={economicDraft} setDraft={(value) => {
+      if (value.changes.length < economicDraft.changes.length) setImpact((current) => ({ ...current, links: current.links.filter((link) => link.from !== "economy") }));
+      setEconomicDraft(value); setPreview(undefined);
+    }}
       snapshot={economicSnapshot} setSnapshot={setEconomicSnapshot} from={from} to={to} advanced={advanced} timeChanges={temporal && !legacy ? study.changes.length : 0} />}
     {strategic && <fieldset className="strat-wide"><legend>Strategia</legend>
-      <label>Obiettivo di partenza<select name="goalId" defaultValue={initial?.data.strategic?.goalId ?? ""}>
+      {legacyStrategy && <label>Obiettivo di partenza<select name="goalId" defaultValue={initial?.data.strategic?.goalId ?? ""}>
         <option value="">Nessuno</option>
         {horizon.data?.entities.filter((entry) => entry.kind === "goal").map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
-      </select></label>
-      <label>Cambiamento simulato<textarea name="change" required defaultValue={initial?.data.strategic?.change} /></label>
+      </select></label>}
+      <label>Cambiamento simulato<textarea name="change" required={legacyStrategy} defaultValue={initial?.data.strategic?.change} /></label>
       <label>Opportunità<textarea name="opportunity" defaultValue={initial?.data.strategic?.opportunity} /></label>
       <label>Vincolo<textarea name="constraint" defaultValue={initial?.data.strategic?.constraint} /></label>
+      {legacyStrategy && <button type="button" onClick={() => setLegacyStrategy(false)}>Usa Strategic Impact Engine</button>}
     </fieldset>}
+    {strategic && !legacyStrategy && <ImpactStudy draft={impact} set={(value) => { setImpact(value); setPreview(undefined); }}
+      snapshot={impactSnapshot} setSnapshot={setImpactSnapshot} timeCount={temporal && !legacy ? study.changes.length : 0}
+      economyCount={economic && !legacyEconomy ? economicDraft.changes.length : 0} />}
     <label className="strat-wide">Ipotesi<textarea name="assumptions" defaultValue={initial?.data.assumptions} /></label>
     {advanced && <section className="strat-wide"><h4>Rischi</h4>{risks.map((risk, index) => {
       const change = (patch: Partial<Risk>) => setRisks((old) => old.map((entry, pos) => pos === index ? { ...entry, ...patch } : entry));
@@ -196,7 +221,7 @@ function ScenarioForm({ initial, startWithEconomy, duplicate, save, cancel }: {
     {preview && <section className="strat-wide" aria-label="Anteprima scenario"><Outcome data={preview} /></section>}
   </form>;
 }
-function Outcome({ data }: { data: Scenario }) {
+export function Outcome({ data }: { data: Scenario }) {
   function row(label: string, active: boolean, value: Variant | null, format: (n: number) => string) {
     return <tr><th scope="row">{label}</th>{active && value
       ? [value.adverse, value.central, value.favorable].map((n, i) => <td key={i}>{format(n)}</td>)
@@ -211,6 +236,9 @@ function Outcome({ data }: { data: Scenario }) {
     {data.temporalAnalysis && <TemporalOutcome data={data.temporalAnalysis} />}
     {data.economicAnalysis && <EconomicOutcome data={data.economicAnalysis} />}
     <p>{data.strategic ? `Strategia · ${data.strategic.change}` : "Strategia · dimensione non analizzata"}</p>
+    {data.strategic?.opportunity && <p>Opportunità · {data.strategic.opportunity}</p>}
+    {data.strategic?.constraint && <p>Vincolo · {data.strategic.constraint}</p>}
+    {data.strategicAnalysis && <ImpactOutcome data={data.strategicAnalysis} />}
     {!!data.affectedGoals?.length && <ul aria-label="Dipendenze da rivalutare">{data.affectedGoals.map((goal) => <li key={goal.id}>{goal.title} · dipendenza {goal.direct ? "diretta" : "indiretta"}</li>)}</ul>}
     {data.assumptions && <p>Ipotesi · {data.assumptions}</p>}
     {data.risks.length > 0 && <table><caption>Matrice dei rischi</caption><thead><tr><th>Causa e conseguenza</th><th>Impatto</th><th>Probabilità</th></tr></thead><tbody>{data.risks.map((risk, i) => <tr key={i}><td>{risk.cause} → {risk.consequence}</td><td>{["", "Basso", "Medio", "Alto"][risk.impact]}</td><td>{risk.probability === null ? "Sconosciuta" : `${risk.probability}%`}</td></tr>)}</tbody></table>}
@@ -218,7 +246,7 @@ function Outcome({ data }: { data: Scenario }) {
   </div>;
 }
 
-function SnapshotFreshness({ id, dimension }: { id: string; dimension: "time" | "economic" }) {
+function SnapshotFreshness({ id, dimension }: { id: string; dimension: "time" | "economic" | "impact" }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function check() {
@@ -229,7 +257,7 @@ function SnapshotFreshness({ id, dimension }: { id: string; dimension: "time" | 
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
-  return <div className="strat-actions"><button type="button" disabled={busy} onClick={() => void check()}>Verifica fotografia {dimension === "time" ? "temporale" : "economica"}</button>{notice && <span role="status">{notice}</span>}</div>;
+  return <div className="strat-actions"><button type="button" disabled={busy} onClick={() => void check()}>Verifica fotografia {{ time: "temporale", economic: "economica", impact: "strategica" }[dimension]}</button>{notice && <span role="status">{notice}</span>}</div>;
 }
 
 function EconomicComparison({ records }: { records: StrategicRecord<Scenario>[] }) {
