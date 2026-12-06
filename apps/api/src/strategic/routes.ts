@@ -3,12 +3,15 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { createHash } from "node:crypto";
 import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
 import { readHorizon } from "./horizon.js";
 import { expandPreferences, freeSlots, plusDay, type TimePreference } from "../mission/planning.js";
 import { calendarRows } from "../mission/temporalStore.js";
 import { romeOccurrenceInstant } from "../mission/recurrence.js";
 import { registerStrategicGoals } from "./goals.js";
 import { simulateScenario, type ScenarioData } from "./scenario.js";
+import { captureTimeSnapshot } from "./timeSnapshot.js";
+import { evaluateTime, readSelection, readTimeHypotheses } from "./timeAnalysis.js";
 import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
@@ -38,11 +41,11 @@ async function baseline(pool: Pool) {
   return createHash("sha256").update(rows[0]!.fingerprint).digest("hex");
 }
 
-async function normalize(pool: Pool, kind: StrategicKind, input: unknown) {
+async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string) {
   if (kind === "vision") return vision(input);
   if (kind === "scenario") {
-    const simulated = await analyze(pool, input);
-    return { ...simulated, baseline: await baseline(pool), engineVersion: 1 };
+    const simulated = await analyze(pool, input, recordId);
+    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.temporalAnalysis ? 2 : 1 };
   }
   if (kind === "indicator") return indicator(input);
   const data = object(input);
@@ -66,9 +69,33 @@ async function normalize(pool: Pool, kind: StrategicKind, input: unknown) {
   };
 }
 
-async function analyze(pool: Pool, input: unknown) {
-  const result: ScenarioData = simulateScenario(input);
-  if (!result.strategic?.goalId) return { ...result, affectedGoals: [] };
+async function analyze(pool: Pool, input: unknown, recordId?: string) {
+  const raw = object(input);
+  const result: ScenarioData = simulateScenario(raw.temporalStudy == null ? raw : { ...raw, temporal: {} });
+  let temporalAnalysis;
+  if (raw.temporalStudy != null) {
+    const study = object(raw.temporalStudy);
+    const hypotheses = readTimeHypotheses(study, result.from, result.to);
+    let snapshot: TimeSnapshot | undefined;
+    if (study.reuse != null) {
+      const reuse = object(study.reuse);
+      const source = id(text(reuse.id, 36, true));
+      if (recordId && source !== recordId) invalid("La fotografia appartiene a un altro scenario.");
+      const { rows } = await pool.query<{ snapshot: TimeSnapshot }>(`select data->'temporalAnalysis'->'snapshot' as snapshot
+        from the_plan.strategic_records where kind='scenario' and id=$1 and version=$2`, [source, version(reuse.version)]);
+      snapshot = rows[0]?.snapshot;
+      if (!snapshot) throw new StrategicError(409, "La fotografia salvata è cambiata. Riapri lo scenario.");
+      const keys = ["calendar", "preferences", "recurrences", "seasonId"] as const;
+      if (snapshot.from !== result.from || snapshot.to !== result.to || keys.some((key) => snapshot!.selection[key] !== hypotheses.selection[key])) {
+        invalid("Date o fonti diverse richiedono una nuova fotografia.");
+      }
+    } else {
+      snapshot = await captureTimeSnapshot(pool, result.from, result.to, hypotheses.selection);
+    }
+    if (study.fingerprint && snapshot.fingerprint !== study.fingerprint) throw new StrategicError(409, "Il piano è cambiato dopo l’importazione. Aggiorna la fotografia e riprova.");
+    temporalAnalysis = evaluateTime(snapshot, hypotheses);
+  }
+  if (!result.strategic?.goalId) return { ...result, affectedGoals: [], temporalAnalysis };
   const goal = result.strategic.goalId;
   const { rows } = await pool.query<{ id: string; title: string; revision: string; direct: boolean }>(`
     with recursive affected(id) as (
@@ -82,12 +109,26 @@ async function analyze(pool: Pool, input: unknown) {
     from affected a join the_plan.goals g on g.id=a.id order by (g.id=$1) desc,direct desc,g.title,g.id limit 52`, [goal]);
   if (!rows.length) invalid("L’obiettivo di partenza non è disponibile.");
   if (rows.length === 52) result.limitations.push("Mostrati i primi 50 obiettivi dipendenti.");
-  return { ...result, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
+  return { ...result, temporalAnalysis, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
     source: { id: rows[0]!.id, revision: rows[0]!.revision, title: rows[0]!.title } };
 }
 
 export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
   registerStrategicGoals(app, pool, respond);
+  app.post("/strategic/time/snapshot", ({ body }, reply) => respond(reply, async () => {
+    const raw = object(body);
+    const from = date(raw.from), to = date(raw.to);
+    if (to < from || Date.parse(to) - Date.parse(from) > 365 * 86400000) invalid("Scegli un periodo da 1 a 366 giorni.");
+    return captureTimeSnapshot(pool, from, to, readSelection(raw.selection));
+  }));
+  app.get<{ Params: { id: string } }>("/strategic/time/:id/freshness", ({ params }, reply) => respond(reply, async () => {
+    const { rows } = await pool.query<{ snapshot: TimeSnapshot }>(`select data->'temporalAnalysis'->'snapshot' as snapshot
+      from the_plan.strategic_records where kind='scenario' and id=$1`, [id(params.id)]);
+    const saved = rows[0]?.snapshot;
+    if (!saved) throw new StrategicError(404, "Fotografia non disponibile.");
+    const current = await captureTimeSnapshot(pool, saved.from, saved.to, saved.selection);
+    return { changed: current.fingerprint !== saved.fingerprint, capturedAt: saved.capturedAt };
+  }));
   app.get<{ Querystring: { from?: string; to?: string } }>("/strategic/balance", ({ query }, reply) => respond(reply, async () => {
     const from = date(query.from), last = date(query.to);
     if (last < from || Date.parse(last) - Date.parse(from) > 365 * 86400000) invalid("Scegli un intervallo da 1 a 366 giorni.");
@@ -154,7 +195,7 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
     if (!found.rows[0]) throw new StrategicError(404, "Record non trovato.");
     const title = raw.title === undefined ? null : text(raw.title, 160, true);
     const status = raw.status === undefined ? null : choice(raw.status, statuses);
-    const data = raw.data === undefined ? null : JSON.stringify(await normalize(pool, found.rows[0].kind, raw.data));
+    const data = raw.data === undefined ? null : JSON.stringify(await normalize(pool, found.rows[0].kind, raw.data, recordId));
     if (title === null && status === null && data === null) invalid("Nessuna modifica da salvare.");
     const { rows } = await pool.query(`with written as (
       update the_plan.strategic_records set title=coalesce($3,title),status=coalesce($4,status),data=coalesce($5,data),

@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 06.1 · Temporal Intelligence
+
+Su `dev`: fotografia temporale versionata, analisi Macro, Micro e Dinamica, alternative persistenti e confronto. I dati sono importati dai servizi canonici. [Uso, contratti, prove e limiti](sprint-06.1.md).
+
 ## Sprint 06.0 · Strategic Alignment & Integration
 
 Strategic Life Planner integrato su `dev` il 6 dicembre 2026, commit locali, nessun push. [Allineamento, limiti e prossimi incarichi](sprint-06-alignment.md); [prima implementazione](sprint-06.md).

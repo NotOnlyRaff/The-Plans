@@ -48,3 +48,6 @@
   .strat-map button { padding: .2rem; font-size: .85rem; }
   .strat-outcome :is(td,th) { padding: .25rem; font-size: .85rem; }
 }
+.strat-time { display: grid; gap: .75rem; min-width: 0; border-inline-start: 1px solid #679ca967; padding-inline-start: .75rem; }
+.strat-time table { min-width: min(100%, 28rem); }
+.strat-time fieldset { gap: .65rem; }
