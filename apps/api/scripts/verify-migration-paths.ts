@@ -109,6 +109,34 @@ for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["
   if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query(`drop database if exists ${name}`); await root.end(); }
 }
 
+// Sprint 06.5 · upgrade from 0018 (before Strategic Life) and from 0019 (before JARVIS Strategic): synthetic strategic data,
+// an existing mission proposal and existing permissions must survive 0020 unchanged (same hash, same grants).
+for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19]] as const) {
+  const name = `audit_mig_${lastIdx}`;
+  await withDb(name, async (pool) => {
+    await migrateTo(pool, folderUpTo(lastIdx));
+    const goal = (await pool.query("insert into the_plan.goals(title,status) values ('Obiettivo sintetico','ACTIVE') returning id")).rows[0].id as string;
+    const record = (await pool.query(`insert into the_plan.strategic_records(kind,title,data) values ('scenario','Scenario sintetico','{"from":"2040-01-01","to":"2040-01-10"}'::jsonb) returning id`)).rows[0].id as string;
+    await pool.query("insert into the_plan.strategic_revisions(record_id,version,snapshot) values ($1,1,'{}'::jsonb)", [record]);
+    const proposal = (await pool.query(`insert into the_plan.ai_proposals(environment,owner,origin,kind,status,title,rationale,hash,operations,preview,sources,conflicts)
+      values ('test','local-owner','agent','missions','awaiting_confirmation','Proposta sintetica','',repeat('a',64),'[{"op":"create","ref":"$a","fields":{"title":"x"}}]'::jsonb,'[]','[]','[]') returning id`)).rows[0].id as string;
+    await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('test','read.missions','*',false)");
+    await migrateTo(pool, full);
+    const problems: string[] = [];
+    if (!(await pool.query("select 1 from the_plan.goals where id=$1 and title='Obiettivo sintetico'", [goal])).rowCount) problems.push("obiettivo perso");
+    if (!(await pool.query("select 1 from the_plan.strategic_records where id=$1 and version=1", [record])).rowCount) problems.push("scenario perso");
+    const kept = (await pool.query("select hash,strategy,kind from the_plan.ai_proposals where id=$1", [proposal])).rows[0];
+    if (!kept || kept.hash !== "a".repeat(64) || kept.strategy !== null || kept.kind !== "missions") problems.push("proposta modificata");
+    if (!(await pool.query("select 1 from the_plan.ai_agent_permissions where permission='read.missions' and granted=false")).rowCount) problems.push("permesso perso");
+    // the new kinds and categories are accepted after the upgrade
+    await pool.query(`insert into the_plan.strategic_records(kind,title,data) values ('analysis','Analisi sintetica','{}'::jsonb)`);
+    await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('test','propose.strategy','*',false),('test','share.economy','*',false)");
+    const same = (await signature(pool)) === reference;
+    results[label] = `${same ? "schema identico all'installazione completa" : "SCHEMA DIVERSO"}; dati: ${problems.length ? problems.join(", ") : "conservati (obiettivo, scenario, proposta e impronta, permessi); nuovi tipi accettati"}`;
+  });
+  if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query(`drop database if exists ${name}`); await root.end(); }
+}
+
 await withDb("audit_mig_0011", async (pool) => {
   await migrateTo(pool, folderUpTo(11));
   await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('personal','read.missions','*',true),('personal','read.calendar','*',false)");

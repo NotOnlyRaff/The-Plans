@@ -6,6 +6,9 @@ import type {
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
 import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
 import { AgentExperience } from "./AgentExperience";
+import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
+import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
+import { perspectiveLabels, strategicModeLabels } from "./strategicLabels";
 import type { MemoryKind } from "../../../../packages/contracts/memory.js";
 
 const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
@@ -14,6 +17,7 @@ const MemoryCenter = lazy(() => import("./MemoryCenter").then((module) => ({ def
 const Permissions = lazy(() => import("./Permissions").then((module) => ({ default: module.Permissions })));
 const Bridge = lazy(() => import("./Bridge").then((module) => ({ default: module.Bridge })));
 const Briefing = lazy(() => import("./Briefing").then((module) => ({ default: module.Briefing })));
+const StrategicAdvisor = lazy(() => import("./StrategicAdvisor").then((module) => ({ default: module.StrategicAdvisor })));
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -44,7 +48,9 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
   const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
-  const [section, setSection] = useState<"chat" | "briefing" | "imports" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
+  const [section, setSection] = useState<"chat" | "briefing" | "strategy" | "imports" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
+  // Sprint 06.5 · strategic mode of the same JARVIS for the next messages (null = ordinary conversation).
+  const [strategic, setStrategic] = useState<StrategicRunOptions | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -87,6 +93,22 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
     try { if (conversation?.id !== id) setAgentEvents([]); setTargetMessageId(messageId ?? null); setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
     catch (error) { setNotice(errorText(error)); }
   }
+
+  // Sprint 06.5 · a Guided Analysis (or another surface) opens the console on its conversation with a strategic mode and a draft.
+  useEffect(() => {
+    const take = () => {
+      const request = takeJarvisRequest();
+      if (!request) return;
+      setStrategic(request.strategic);
+      setDraft(request.draft);
+      setSection("chat");
+      if (request.conversationId) void aiRequest<AiConversation>(`/ai/conversations/${request.conversationId}`).then(setConversation, (error) => setNotice(errorText(error)));
+    };
+    take();
+    const listener = () => requestAnimationFrame(take);
+    window.addEventListener(jarvisRequestEvent, listener);
+    return () => window.removeEventListener(jarvisRequestEvent, listener);
+  }, []);
 
   useEffect(() => {
     if (!conversationQuery.trim()) return;
@@ -150,7 +172,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
     setAgentEvents([]);
     setDraft("");
     try {
-      await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode }, (streamEvent) => {
+      await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode, ...(strategic ? { strategic } : {}) }, (streamEvent) => {
         if (streamEvent.type === "accepted") {
           setConversation((current) => current && current.id === conversationId
             ? { ...current, messages: [...current.messages, streamEvent.userMessage, streamEvent.assistantMessage], generating: true } : current);
@@ -208,9 +230,9 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
-        {(["chat", "briefing", "imports", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
+        {(["chat", "briefing", "strategy", "imports", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
-            {{ chat: "Chat", briefing: "Briefing", imports: "Import", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+            {{ chat: "Chat", briefing: "Briefing", strategy: "Strategia", imports: "Import", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
         <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
@@ -238,6 +260,22 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
               </select>
             </label>
             {modelsError && <p className="jv-ai__detail">{modelsError}</p>}
+            <label>Strategia
+              <select value={strategic?.mode ?? ""} disabled={generating} aria-describedby="jarvis-strategic-hint"
+                onChange={(event) => setStrategic(event.target.value ? { mode: event.target.value as StrategicMode, perspectives: strategic?.perspectives ?? [], analysisId: strategic?.analysisId ?? null } : null)}>
+                <option value="">Conversazione normale</option>
+                {(Object.keys(strategicModeLabels) as StrategicMode[]).map((id) => <option key={id} value={id}>{strategicModeLabels[id].label}</option>)}
+              </select>
+            </label>
+            {strategic && <details className="jv-strategic__lenses">
+              <summary>Prospettive ({strategic.perspectives?.length || "automatiche"})</summary>
+              {(Object.keys(perspectiveLabels) as StrategicPerspective[]).map((id) => <label key={id} className="jv-ai__check">
+                <input type="checkbox" checked={strategic.perspectives?.includes(id) ?? false} disabled={generating}
+                  onChange={(event) => setStrategic({ ...strategic, perspectives: event.target.checked ? [...(strategic.perspectives ?? []), id] : (strategic.perspectives ?? []).filter((item) => item !== id) })} />
+                {perspectiveLabels[id]}
+              </label>)}
+            </details>}
+            {strategic && <p id="jarvis-strategic-hint" className="jv-ai__detail">{strategicModeLabels[strategic.mode].hint}. Un solo JARVIS, una sola risposta: le prospettive sono sezioni della stessa risposta.{strategic.analysisId ? " Collegata a un'analisi guidata." : ""}</p>}
           </div>
           {!active && <p className="jv-ai__empty">Collega un account in <button type="button" className="jv-ai__link" onClick={() => setSection("accounts")}>Account</button> per parlare con JARVIS. I comandi locali funzionano anche senza AI.</p>}
 
@@ -277,6 +315,7 @@ export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => v
         </div>
       )}
       <Suspense fallback={<p role="status">Caricamento…</p>}>
+      {section === "strategy" && <StrategicAdvisor onAsk={(nextMode, text) => { setStrategic({ mode: nextMode, perspectives: [], analysisId: null }); setConversation(null); setDraft(text); setSection("chat"); }} />}
       {section === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
       {section === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setSection("permissions")} />}
       {section === "permissions" && <Permissions connections={status?.connections ?? []} />}

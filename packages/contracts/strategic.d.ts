@@ -66,7 +66,7 @@ export interface StrategicScenarioProposalRef {
 export type GuidedStepKey = "problem" | "goals" | "information" | "alternatives" | "dimensions" | "hypotheses" | "simulation"
   | "results" | "risks" | "comparison" | "dossier" | "conclusions";
 export interface GuidedAnalysisData {
-  question: string; mode: StrategicJarvisMode; perspectives: string[];
+  question: string; mode: StrategicJarvisMode; perspectives: import("./agent.js").StrategicPerspective[];
   conversationId: string | null;
   steps: { key: GuidedStepKey; status: "todo" | "done" | "skipped"; note: string }[];
   goalIds: string[];

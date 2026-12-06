@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { JarvisActivityEvent, JarvisAgentEvent, JarvisProposal, JarvisSourcesEvent } from "../../../../packages/contracts/jarvis-experience.js";
 import { aiRequest } from "./aiClient";
 import { confirmReviewedProposal } from "./proposalClient";
+import { StrategyProposalReview } from "./StrategyProposal";
 
 const proposalState: Record<JarvisProposal["status"], string> = {
   draft: "Bozza", awaiting_confirmation: "Attende conferma", applied: "Applicata",
@@ -90,14 +91,16 @@ export function AgentExperience({ conversationId, events, refreshKey, onOpenMiss
       <ul className="jv-agent__proposals">{proposals.map((proposal) => <li key={proposal.id}>
         <div><strong>{proposal.title}</strong> <span>{proposalState[proposal.status]}</span></div>
         <p>{proposal.rationale}</p>
-        <ol>{proposal.preview.map((line, index) => <li key={`${proposal.id}-${index}`}>{line.text}</li>)}</ol>
+        {proposal.kind === "strategy"
+          ? <StrategyProposalReview proposal={proposal} busy={busyId !== null} onDone={refresh} onError={setError} />
+          : <ol>{proposal.preview.map((line, index) => <li key={`${proposal.id}-${index}`}>{line.text}</li>)}</ol>}
         {proposal.sources.some((source) => source.kind === "task") && <div className="jv-agent__actions">{proposal.sources.filter((source) => source.kind === "task").map((source) => <button key={source.id} type="button" onClick={() => onOpenMission(source.id)}>Apri {source.title ?? "missione"} ↗</button>)}</div>}
         {proposal.sources.filter((source) => source.kind === "import_item").map((source) => <p key={source.id} className="jv-ai__detail">Fonte: conversazione importata «{source.title ?? "senza titolo"}»</p>)}
         {proposal.conflicts.map((conflict, index) => <p key={index} className="jv-ai__warning">{conflict}</p>)}
         {proposal.error && <p className="jv-ai__alert">{proposal.error.message}</p>}
         {proposal.expiresAt && proposal.status === "awaiting_confirmation" && <p className="jv-ai__detail">Valida fino al {new Date(proposal.expiresAt).toLocaleString("it-IT")}</p>}
         {proposal.status === "awaiting_confirmation" && <div className="jv-agent__actions">
-          <button type="button" disabled={busyId !== null || proposal.conflicts.length > 0} onClick={() => void confirm(proposal)}>Conferma questa proposta</button>
+          {proposal.kind !== "strategy" && <button type="button" disabled={busyId !== null || proposal.conflicts.length > 0} onClick={() => void confirm(proposal)}>Conferma questa proposta</button>}
           <button type="button" disabled={busyId !== null} onClick={() => void reject(proposal)}>Rifiuta</button>
         </div>}
       </li>)}</ul>
