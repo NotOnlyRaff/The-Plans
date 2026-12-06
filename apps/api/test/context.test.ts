@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Pool } from "pg";
+import { composeContext } from "../src/context/compose.js";
+
+const base = {
+  environment: "test" as const, localOwnerId: "local", conversationId: "conversation",
+  conversationRevision: "1", currentMessage: "Cosa studio?", currentMessageId: "current",
+  connectionId: "account", allowConversation: true, allowPersonalMemories: true, maxInputTokens: 6000,
+};
+
+describe("bounded context", () => {
+  it("keeps the current message and reads no restricted sources", async () => {
+    const query = vi.fn();
+    const result = await composeContext({ query } as unknown as Pool,
+      { ...base, allowConversation: false, allowPersonalMemories: false }, new AbortController().signal);
+    expect(query).not.toHaveBeenCalled();
+    expect(result.turns).toEqual([{ role: "user", content: base.currentMessage }]);
+    expect(result.exclusions).toHaveLength(2);
+  });
+
+  it("retains recent history in order and includes only database-authorized memories", async () => {
+    const now = new Date("2026-12-06T09:00:00Z");
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [
+        { id: "second", role: "assistant", content: "Risposta", created_at: now, seq: "2" },
+        { id: "first", role: "user", content: "Domanda", created_at: now, seq: "1" },
+      ] })
+      .mockResolvedValueOnce({ rows: [{ id: "memory", content: "Preferisco musica", version: 3, updated_at: now }] });
+    const result = await composeContext({ query } as unknown as Pool, base, new AbortController().signal);
+    expect(result.turns.map((turn) => turn.role)).toEqual(["user", "assistant", "user"]);
+    expect(result.turns[2]?.content).toContain(base.currentMessage);
+    expect(result.sharedSources.map((source) => source.id)).toEqual(["second", "first", "memory"]);
+    expect(query.mock.calls[1]?.[0]).toContain("shared_connection_ids @>");
+  });
+
+  it("rejects insufficient budgets without shortening the user message", async () => {
+    await expect(composeContext({ query: vi.fn() } as unknown as Pool,
+      { ...base, maxInputTokens: 1 }, new AbortController().signal)).rejects.toThrow("Budget");
+  });
+});
