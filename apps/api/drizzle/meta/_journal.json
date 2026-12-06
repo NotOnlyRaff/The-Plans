@@ -29,6 +29,48 @@
       "when": 1796486501541,
       "tag": "0003_recurrence_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796507826298,
+      "tag": "0004_temporal_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796508192104,
+      "tag": "0005_routine_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796509312501,
+      "tag": "0006_temporal_history_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796510289287,
+      "tag": "0007_schedule_identity_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796530221418,
+      "tag": "0008_event_interval_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796534284838,
+      "tag": "0009_ai_foundation",
+      "breakpoints": true
     }
   ]
 }

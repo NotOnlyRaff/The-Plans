@@ -89,7 +89,9 @@ export function describeDeadline(task: Pick<TimeFields, "dueOn" | "dueAt">): str
   return "Nessuna";
 }
 
-export function describeSchedule(task: TimeFields): string {
+export function describeSchedule(task: TimeFields & Pick<TaskSummary,"nextScheduledDate"|"plannedSessionCount">): string {
+  if(task.plannedSessionCount && task.nextScheduledDate)return `${dateOnly.format(new Date(task.nextScheduledDate+"T12:00Z"))}${task.plannedSessionCount>1?` · ${task.plannedSessionCount} sessioni`:""}`;
+  if(task.plannedSessionCount && !task.startsAt && !task.scheduledOn)return `${task.plannedSessionCount} sessioni nel calendario`;
   if (task.startsAt) return task.endsAt ? `${dateTime.format(new Date(task.startsAt))} → ${dateTime.format(new Date(task.endsAt))}` : `Dalle ${dateTime.format(new Date(task.startsAt))}`;
   if (task.scheduledOn) return dateOnly.format(new Date(task.scheduledOn + "T00:00:00Z"));
   return "Non pianificata";

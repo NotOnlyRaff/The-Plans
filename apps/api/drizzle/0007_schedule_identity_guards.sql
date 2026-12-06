@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "schedule_block_occurrence_unique" ON "the_plan"."schedule_blocks" USING btree ("task_id","occurrence_key") WHERE "the_plan"."schedule_blocks"."occurrence_key" is not null and "the_plan"."schedule_blocks"."status"<>'CANCELLED';--> statement-breakpoint
+CREATE UNIQUE INDEX "schedule_block_legacy_unique" ON "the_plan"."schedule_blocks" USING btree ("task_id") WHERE "the_plan"."schedule_blocks"."origin"='legacy' and "the_plan"."schedule_blocks"."status"<>'CANCELLED';

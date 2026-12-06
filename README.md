@@ -91,3 +91,30 @@ La guida Expanding Energy Spheres descrive l'interazione corrente dei satelliti.
 Lo [stato del progetto](docs/STATUS.md) e la [guida al workspace dello Sprint 02B](docs/sprint-02b.md) descrivono le funzioni attuali. Lo [Sprint 02A](docs/sprint-02a.md) documenta la composizione visiva di partenza.
 
 La revisione dell'esperienza missioni è descritta in [Sprint 03.2](docs/sprint-03.2.md), [Prodotto](docs/PRODUCT.md), [Design](docs/DESIGN.md) e [Componenti condivisi](docs/COMPONENTS.md). Lo stato aggiornato al checkpoint dello Sprint 03.7 è in [STATUS](docs/STATUS.md).
+
+## Temporal Command · Sprint 04
+
+Il calendario usa gli stessi task dell'Architect e delle sei aree. Supporta giorno, settimana, mese, agenda,
+più sessioni per missione, eventi indipendenti, ricorrenze, routine e proposte locali da confermare.
+
+Per provarlo nell'ambiente dimostrativo isolato, con Node 24.22.3, pnpm 11.25.0 e Docker Desktop:
+
+```powershell
+pnpm demo:start
+```
+
+Apri [Temporal Command demo](http://127.0.0.1:5174/#/calendar), oppure usa `apri calendario` dalla console locale.
+Chiudi prima eventuali precedenti istanze demo dai relativi terminali se la porta è occupata.
+La preparazione applica le migrazioni demo e aggiunge gli esempi temporali mancanti senza ripristinare quelli esistenti.
+`demo:reset` non è necessario per usare il calendario.
+
+Dal modulo Tempo dell'Architect, **Sessioni pianificate → Aggiungi giorno** consente più date per lo stesso task.
+Dal calendario, **+ Crea** apre evento, nuova missione o pianificazione di una missione esistente.
+Routine e Smart Planning sono richiudibili: le proposte non salvano nulla prima della conferma.
+
+Il database personale richiede le migrazioni **0004–0008** prima di usare questa versione.
+Prima dell'aggiornamento occorrono backup e riavvio delle API precedenti; le operazioni sul personale richiedono approvazione esplicita.
+Questo sprint è stato verificato soltanto su audit e demo e non ha migrato il database personale.
+
+[Rapporto, verifiche e screenshot Sprint 04](docs/sprint-04-temporal-command.md) ·
+[Architettura](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md).

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import {temporalCommandEvent} from "../../temporal/Calendar";
 import { leaveEditor } from "../../missions/draftGuard";
 import { projectionRouteTask, returnFromProjection, takeProjectionRequest } from "../../missions/navigationContext";
 import { replaceRoute } from "../../missions/useGuardedRoute";
@@ -76,7 +77,7 @@ export function HolographicCenter({ open, onOpen, onClose, route }: { open: bool
   }
 
   function openProjection(id: ProjectionId, mode: "open" | "focus" = "open", moveFocus = true) {
-    dispatch({ type: mode, id });
+    dispatch({ type: compact && id==="timeline" ? "focus" : mode, id });
     if (moveFocus) focusAfterUpdate(`[data-projection="${id}"]`);
   }
 
@@ -125,6 +126,10 @@ export function HolographicCenter({ open, onOpen, onClose, route }: { open: bool
       case "open":
       case "focus":
         openProjection(action.projection, action.kind, false);
+        break;
+      case "temporal":
+        openProjection("timeline","focus",false);
+        requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent(temporalCommandEvent,{detail:action.view})));
         break;
       case "overview":
         dispatch({ type: "overview" });
@@ -220,7 +225,7 @@ export function HolographicCenter({ open, onOpen, onClose, route }: { open: bool
                 onClose={() => dismissProjection(id, "close")}
                 onToggleMaximize={() => maximized ? dispatch({ type: "overview" }) : openProjection(id, "focus", false)}
               >
-                <ProjectionContent id={id} period={period} onPeriod={setPeriod} onOpen={openProjection} onCommand={focusConsole}
+                <ProjectionContent id={id} focused={maximized} period={period} onPeriod={setPeriod} onOpen={openProjection} onCommand={focusConsole}
                   onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id })} onMissionTitle={titleMission} />
               </ProjectionFrame>
             </div>

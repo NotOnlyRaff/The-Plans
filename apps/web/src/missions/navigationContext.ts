@@ -38,6 +38,7 @@ export function subscribeOrigin(notify: () => void) {
 
 export function originLabel(route: string) {
   const path = route.split("?")[0];
+  if (path === "#/calendar") return "Temporal Command";
   if (path === "#/tasks") return "Task Matrix";
   if (path?.startsWith("#/task/")) return "Missione";
   const sector = sectors.find((entry) => path === `#/settori/${entry.id}`);

@@ -1,21 +1,27 @@
 import type { EnvironmentResponse, HealthResponse, ReadinessResponse } from "@the-plan/contracts";
-import Fastify from "fastify";
+import Fastify, { type FastifyServerOptions } from "fastify";
 import type { Pool } from "pg";
 import { registerAttachmentRoutes } from "./mission/attachmentRoutes.js";
 import { registerRecurrenceRoutes } from "./mission/recurrenceRoutes.js";
 import { registerTaskRoutes } from "./mission/taskRoutes.js";
+import { registerPlanningRoutes } from "./mission/planningRoutes.js";
 import { registerTemporalRoutes } from "./mission/temporalRoutes.js";
 import { registerWorldRoutes } from "./mission/worldRoutes.js";
+import { registerAiRoutes } from "./ai/routes.js";
+import type { AiRuntime, AiRuntimeOptions } from "./ai/runtime.js";
 
 interface AppOptions {
   checkDatabase: () => Promise<unknown>;
-  logger?: boolean;
+  /** Sprint 05.1 · anche opzioni del logger (i test AI catturano i log per verificare l'assenza di segreti). */
+  logger?: FastifyServerOptions["logger"];
   pool?: Pool;
   /** Sprint 03.5 · "demo" only when the connected database carries the demo marker (checked at startup). */
   environment?: EnvironmentResponse["mode"];
+  /** Sprint 05.1 · AI Gateway: runtime già pronto (test) oppure opzioni; di default provider reali in personale, solo simulatore in demo. */
+  ai?: AiRuntime | AiRuntimeOptions;
 }
 
-export function createApp({ checkDatabase, logger = false, pool, environment = "personal" }: AppOptions) {
+export function createApp({ checkDatabase, logger = false, pool, environment = "personal", ai }: AppOptions) {
   const app = Fastify({ logger });
 
   app.get<{ Reply: HealthResponse }>("/health", async () => ({ status: "ok" }));
@@ -34,9 +40,11 @@ export function createApp({ checkDatabase, logger = false, pool, environment = "
   if (pool) {
     registerTaskRoutes(app, pool);
     registerTemporalRoutes(app, pool);
+    registerPlanningRoutes(app, pool);
     registerRecurrenceRoutes(app, pool);
     registerWorldRoutes(app, pool);
     registerAttachmentRoutes(app, pool);
+    registerAiRoutes(app, pool, ai ?? { environment });
   }
 
   return app;

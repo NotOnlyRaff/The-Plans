@@ -25,13 +25,14 @@ async function until(check, description, timeout = 15_000) {
   throw new Error(description, { cause: lastError });
 }
 
-export async function withChrome(sprint, run) {
+export async function withChrome(sprint, run, {disableWebgl=false} = {}) {
   const chromePath = process.env.THE_PLAN_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
   const output = join(process.cwd(), ".local", sprint);
   const profile = mkdtempSync(join(tmpdir(), "the-plan-browser-"));
   mkdirSync(output, { recursive: true });
 
   const browser = spawn(chromePath, [
+    ...(disableWebgl ? ["--disable-webgl"] : []),
     "--headless=new", "--no-first-run", "--no-default-browser-check", "--enable-unsafe-swiftshader",
     "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank",
   ], { windowsHide: true, stdio: "ignore" });

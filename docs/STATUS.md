@@ -1,5 +1,53 @@
 # Stato di THE PLAN
 
+## Sprint 05.1 FASE B · JARVIS Intelligence Foundation
+
+Lavoro del 6 dicembre 2026 sul branch `dev`, sopra lo Sprint 04 non committato; nessun commit o push, Sprint 05.2 non iniziato.
+[Architettura, dati trasmessi, configurazione, autenticazione e punto di ripresa](AI_GATEWAY.md).
+
+**Verificata** (con simulatore e risposte OpenAI finte, database `audit` isolato su porta 55491)
+- AI Gateway locale con provider `openai-chatgpt-plan`, `openai-api` (disattivato di default) e `mock` solo test/demo; nessun fallback automatico.
+- Sign in with ChatGPT: PKCE S256, state/nonce, callback su 127.0.0.1, verifica ID token, scope `chatgpt.tokens.use.direct`, refresh serializzato, revoca, riautenticazione con `id_token_hint`, rifiuto account duplicato.
+- Conversation Engine su PostgreSQL: streaming SSE, idempotenza, un solo stream per conversazione, annulla, parziali e fallimenti, ripresa dopo ricaricamento.
+- Vault DPAPI fuori dal repository (prova reale di cifratura); nessun segreto in risposte, log o database.
+- Consumi misurato/stimato/confermato, listino configurabile, soglie locali; UI nella proiezione Console Jarvis con comandi locali invariati.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` superati; **77 test web e 68 API** superati con database (senza database: 39 API superati, 25 saltati).
+- Migrazione `0009_ai_foundation` su `audit`: aggiornamento da 0008 e seconda esecuzione senza effetti.
+- Scenari Chrome `mission-stability`, `context-navigation`, `mission-projections`, `temporal-command`, `holographic-workspace` superati.
+
+**Implementata ma non verificata**
+- Collegamento reale con ChatGPT o con l'OpenAI API: nessuna richiesta AI reale eseguita, collaudo riservato a Raffaele.
+- Lettura reale dei costi con Admin key.
+
+**Parziale/difettosa**
+- Bundle web circa 576 kB (avviso Vite). `holographic-workspace` instabile al primo avvio (noto).
+- Token di consumo non documentati in modalità ChatGPT: si contano solo le richieste.
+
+**Mancante**
+- Lettura di crediti, addebiti e limite di spesa del progetto OpenAI (nessuna API pubblica individuata): «Non disponibile» con link.
+- Troncamento della cronologia per conversazioni molto lunghe.
+
+**Bloccata**
+- Migrazione 0009 sul database personale e sulla demo: richiede approvazione esplicita (procedura in [AI_GATEWAY](AI_GATEWAY.md)). Senza 0009 le rotte AI rispondono 503 e l'app funziona senza AI.
+
+## Sprint 04 · Temporal Command
+
+**Completato e verificato; in attesa di revisione finale.** Lavoro sul branch `dev`, nessun commit/push e nessun avvio dello Sprint 05.
+[Rapporto completo, API, decisioni, prove e screenshot](sprint-04-temporal-command.md).
+Le sezioni degli sprint precedenti sotto sono checkpoint storici, non la descrizione attuale dello schema.
+
+- Un solo Task Engine: sessioni multiple dello stesso record, date senza orario, eventi indipendenti e intervalli versionati.
+- Calendario giorno/settimana/mese/agenda, drag/resize con anteprima, form accessibili, sovrapposizioni e protezione delle bozze.
+- Routine, disponibilità, riposo, eccezioni e frequenze; Smart Planning deterministico con conferma selettiva e transazionale.
+- Architect multidata, sei aree filtrate, Time Navigation nel Window Manager, contenuti odierni del Reattore e comandi locali.
+- Node **24.22.3**, pnpm **11.25.0**. Lint, typecheck e build passati; **72 test web e 34 API passati** su PostgreSQL audit.
+- Migrazioni **0004–0008**: verifica da zero, upgrade da 0003, riavvio e rilettura senza duplicati. Personale non migrato né modificato.
+- Demo aggiornata in modo additivo e rieseguibile (`added: 0` ai passaggi successivi), senza reset o sovrascrittura dei contenuti precedenti.
+- Verifiche Chrome e screenshot a 1440×900, 1280×720, 390×844; quattro proiezioni, Focus, resize, minimizzazione e ripristino.
+- Limiti: bundle circa 550 kB (avviso non bloccante); collaudo finale in Canvas fallback/Eco/reduced motion per timeout del WebGL software headless. GPU nativa e dispositivi fisici non verificati.
+- Per usare il personale servono backup, riavvio delle API precedenti e migrazioni con approvazione esplicita. Per la revisione usare la demo.
+- Anteprima di questa sessione: `http://127.0.0.1:5378/#/calendar`; il normale avvio demo usa la 5174, già occupata durante il collaudo.
+
 ## Sprint 03.7 · Consolidation & Stable Checkpoint
 
 **Verificata. Checkpoint Git locale su `dev`, nessun push. Sprint 04 non iniziato.** Lavoro del 5 dicembre 2026 con Node 24.22.3 e pnpm 11.25.0. Gli sprint 03.6.1A, 03.6.1B e 03.6.2 risultano conclusi (sezioni sotto); lo Sprint 03.6.3 è stato un'analisi UX di sola lettura senza modifiche al codice, i cui difetti testuali sono stati ricontrollati qui. Il lavoro di Claude e Codex è stato preservato integralmente: nessun file rimosso, nessun test disattivato o modificato.

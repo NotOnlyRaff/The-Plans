@@ -1,0 +1,546 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type {
+  AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModelList, AiPersona, AiSettings,
+  AiStatusResponse, AiUsageResponse,
+} from "@the-plan/contracts";
+import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
+import "./jarvis-ai.css";
+
+const modes: { id: AiMode; label: string }[] = [
+  { id: "rapida", label: "Rapida" },
+  { id: "bilanciata", label: "Bilanciata" },
+  { id: "approfondita", label: "Approfondita" },
+];
+
+const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+const errorText = (error: unknown) => error instanceof Error ? error.message : "Operazione non riuscita.";
+
+/**
+ * Sprint 05.1 · JARVIS nella proiezione «Console Jarvis»: collegamento account, scelta connessione e modello,
+ * chat in streaming, cronologia, consumi e impostazioni essenziali. La console circolare resta per i comandi locali.
+ */
+export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
+  const [status, setStatus] = useState<AiStatusResponse>();
+  const [statusError, setStatusError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [mode, setMode] = useState<AiMode>("bilanciata");
+  const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
+  const [conversation, setConversation] = useState<AiConversation | null>(null);
+  const [draft, setDraft] = useState("");
+  const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
+  const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
+  const [section, setSection] = useState<"chat" | "accounts" | "usage" | "settings">("chat");
+  const abortRef = useRef<AbortController | null>(null);
+  const threadRef = useRef<HTMLOListElement>(null);
+
+  const refreshStatus = useCallback(async () => {
+    try { setStatus(await aiRequest<AiStatusResponse>("/ai/status")); setStatusError(undefined); announceAiChange(); }
+    catch (error) { setStatusError(errorText(error)); }
+  }, []);
+  const refreshConversations = useCallback(async () => {
+    try { setConversations(await aiRequest<AiConversationSummary[]>("/ai/conversations")); } catch { /* lo stato mostra già l'errore */ }
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    aiRequest<AiStatusResponse>("/ai/status").then((next) => { if (live) setStatus(next); }, (error) => { if (live) setStatusError(errorText(error)); });
+    aiRequest<AiConversationSummary[]>("/ai/conversations").then((next) => { if (live) setConversations(next); }, () => undefined);
+    return () => { live = false; };
+  }, []);
+
+  const active = useMemo(() => status?.connections.find((connection) => connection.active) ?? null, [status]);
+  const generating = Boolean(streaming) || Boolean(conversation?.generating);
+  const state = panelStatus(active, generating);
+
+  // Elenco modelli della connessione attiva; si ricarica al cambio account.
+  const activeId = active?.id;
+  const activeStatus = active?.status;
+  useEffect(() => {
+    if (!activeId || activeStatus !== "connected") return;
+    let live = true;
+    aiRequest<AiModelList>(`/ai/connections/${activeId}/models`).then(
+      (list) => { if (live) setModelState({ list, connectionId: activeId }); },
+      (error) => { if (live) { setModelState({ list: null, error: errorText(error), connectionId: activeId }); void refreshStatus(); } },
+    );
+    return () => { live = false; };
+  }, [activeId, activeStatus, refreshStatus]);
+  const current = modelState && modelState.connectionId === activeId && activeStatus === "connected" ? modelState : null;
+  const models = current?.list ?? null;
+  const modelsError = current?.error;
+
+  async function openConversation(id: string) {
+    try { setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
+    catch (error) { setNotice(errorText(error)); }
+  }
+
+  // Dopo un ricaricamento: se una risposta è ancora in generazione, la cronologia si aggiorna finché non termina.
+  const pendingId = conversation?.generating && !streaming ? conversation.id : null;
+  useEffect(() => {
+    if (!pendingId) return;
+    const timer = setInterval(() => { void aiRequest<AiConversation>(`/ai/conversations/${pendingId}`).then(setConversation, () => undefined); }, 1500);
+    return () => clearInterval(timer);
+  }, [pendingId]);
+
+  useEffect(() => { threadRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" }); }, [conversation?.messages.length, streaming?.text]);
+
+  async function newConversation() {
+    const created = await aiRequest<AiConversation>("/ai/conversations", json({}));
+    setConversation(created);
+    void refreshConversations();
+    return created;
+  }
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || streaming) return;
+    setNotice(undefined);
+    let target = conversation;
+    try { if (!target) target = await newConversation(); } catch (error) { setNotice(errorText(error)); return; }
+    const conversationId = target.id;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreaming({ conversationId, text: "" });
+    setDraft("");
+    try {
+      await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode }, (streamEvent) => {
+        if (streamEvent.type === "accepted") {
+          setConversation((current) => current && current.id === conversationId
+            ? { ...current, messages: [...current.messages, streamEvent.userMessage, streamEvent.assistantMessage], generating: true } : current);
+        } else if (streamEvent.type === "delta") {
+          setStreaming((current) => current && { ...current, text: current.text + streamEvent.text });
+        } else if (streamEvent.type === "error") {
+          setNotice(streamEvent.text);
+        }
+      }, controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) { setNotice(errorText(error)); setDraft(content); }
+    } finally {
+      abortRef.current = null;
+      setStreaming(null);
+      await openConversation(conversationId);
+      void refreshConversations();
+      void refreshStatus();
+    }
+  }
+
+  async function cancel() {
+    const id = streaming?.conversationId ?? conversation?.id;
+    if (!id) return;
+    await aiRequest(`/ai/conversations/${id}/abort`, json({})).catch(() => undefined);
+  }
+
+  async function updateBinding(model: string) {
+    if (!active) return;
+    try {
+      await aiRequest(`/ai/connections/${active.id}`, { method: "PATCH", body: JSON.stringify({ modes: { [mode]: { model: model || null } } }) });
+      await refreshStatus();
+    } catch (error) { setNotice(errorText(error)); }
+  }
+
+  async function activate(id: string) {
+    try { await aiRequest(`/ai/connections/${id}/activate`, json({})); await refreshStatus(); } catch (error) { setNotice(errorText(error)); }
+  }
+
+  const binding = active?.modes[mode];
+  const thread = conversation?.messages ?? [];
+
+  return (
+    <div className="jv-ai">
+      <div className="jv-ai__header">
+        <p className="jv-ai__state" data-state={state.key} role="status"><i aria-hidden="true" /> {state.label}</p>
+        <p className="jv-ai__account">
+          {active ? <>{active.label} · {providerNames[active.provider]}{active.accountEmail ? ` · ${active.accountEmail}` : ""}</> : "Nessuna connessione attiva"}
+        </p>
+        {active?.statusDetail && <p className="jv-ai__detail">{active.statusDetail}</p>}
+        {status?.environment !== "personal" && status && <p className="jv-ai__badge">{status.environment === "demo" ? "Demo: solo simulatore, nessuna AI reale" : "Test: simulatore attivo"}</p>}
+      </div>
+      {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
+
+      <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
+        {(["chat", "accounts", "usage", "settings"] as const).map((id) => (
+          <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
+            {{ chat: "Chat", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+          </button>
+        ))}
+        <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
+      </nav>
+
+      {notice && <p role="alert" className="jv-ai__alert">{notice}</p>}
+
+      {section === "chat" && (
+        <div className="jv-ai__chat">
+          <div className="jv-ai__controls">
+            <label>Connessione
+              <select value={active?.id ?? ""} onChange={(event) => void activate(event.target.value)} disabled={generating || !status?.connections.length}>
+                {!active && <option value="">Nessuna</option>}
+                {status?.connections.map((connection) => <option key={connection.id} value={connection.id}>{connection.label} · {providerNames[connection.provider]}</option>)}
+              </select>
+            </label>
+            <div className="jv-ai__modes" role="group" aria-label="Modalità">
+              {modes.map((item) => <button key={item.id} type="button" aria-pressed={mode === item.id} onClick={() => setMode(item.id)}>{item.label}</button>)}
+            </div>
+            <label>Modello
+              <select value={binding?.model ?? ""} onChange={(event) => void updateBinding(event.target.value)} disabled={!models || generating}>
+                <option value="">Scegli un modello</option>
+                {binding?.model && models && !models.models.some((model) => model.id === binding.model) && <option value={binding.model}>{binding.model} (non disponibile)</option>}
+                {models?.models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+              </select>
+            </label>
+            {modelsError && <p className="jv-ai__detail">{modelsError}</p>}
+          </div>
+          {!active && <p className="jv-ai__empty">Collega un account in <button type="button" className="jv-ai__link" onClick={() => setSection("accounts")}>Account</button> per parlare con JARVIS. I comandi locali funzionano anche senza AI.</p>}
+
+          <div className="jv-ai__workspace">
+            <aside className="jv-ai__history" aria-label="Cronologia conversazioni">
+              <button type="button" className="jv-ai__new" onClick={() => void newConversation().catch((error) => setNotice(errorText(error)))} disabled={generating}>+ Nuova</button>
+              <ul>
+                {conversations.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" aria-current={conversation?.id === item.id} onClick={() => void openConversation(item.id)}>
+                      <span>{item.title}</span>
+                      <small>{new Date(item.updatedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}{item.generating ? " · in corso" : ""}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+            <section className="jv-ai__thread" aria-label="Conversazione">
+              {conversation && <ConversationTitle conversation={conversation} onChange={(next) => { setConversation(next); void refreshConversations(); }} onDeleted={() => { setConversation(null); void refreshConversations(); }} busy={generating} onError={setNotice} />}
+              <ol ref={threadRef} aria-live="polite">
+                {thread.map((message) => <MessageItem key={message.id} message={message} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
+              </ol>
+              <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
+                <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
+                <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}
+                  placeholder={active ? "Scrivi a JARVIS…" : "Collega un account per scrivere a JARVIS"} disabled={!active}
+                  onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+                {generating
+                  ? <button type="button" onClick={() => void cancel()}>Annulla</button>
+                  : <button type="submit" disabled={!draft.trim() || !active || !binding?.model}>Invia</button>}
+              </form>
+            </section>
+          </div>
+        </div>
+      )}
+      {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
+      {section === "usage" && <Usage />}
+      {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
+    </div>
+  );
+}
+
+function ConversationTitle({ conversation, onChange, onDeleted, busy, onError }: {
+  conversation: AiConversation; onChange: (next: AiConversation) => void; onDeleted: () => void; busy: boolean; onError: (text: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(conversation.title);
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    try { onChange(await aiRequest<AiConversation>(`/ai/conversations/${conversation.id}`, { method: "PATCH", body: JSON.stringify({ title }) })); setEditing(false); }
+    catch (error) { onError(errorText(error)); }
+  }
+  async function remove() {
+    if (!window.confirm(`Eliminare «${conversation.title}» dalla cronologia? I messaggi restano archiviati in PostgreSQL.`)) return;
+    try { await aiRequest(`/ai/conversations/${conversation.id}`, { method: "DELETE" }); onDeleted(); } catch (error) { onError(errorText(error)); }
+  }
+  if (editing) {
+    return (
+      <form className="jv-ai__title" onSubmit={(event) => void rename(event)}>
+        <label className="sr-only" htmlFor="jarvis-ai-title">Titolo</label>
+        <input id="jarvis-ai-title" value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} />
+        <button type="submit">Salva</button>
+        <button type="button" onClick={() => setEditing(false)}>Annulla</button>
+      </form>
+    );
+  }
+  return (
+    <div className="jv-ai__title">
+      <h3>{conversation.title}</h3>
+      <button type="button" onClick={() => { setTitle(conversation.title); setEditing(true); }}>Rinomina</button>
+      <button type="button" onClick={() => void remove()} disabled={busy}>Elimina</button>
+    </div>
+  );
+}
+
+const messageStatus: Partial<Record<AiMessage["status"], string>> = {
+  partial: "Risposta parziale",
+  failed: "Non completata",
+  cancelled: "Annullata",
+  pending: "In attesa",
+  streaming: "Generazione in corso",
+};
+
+function MessageItem({ message, streamingText }: { message: AiMessage; streamingText: string | null }) {
+  const content = streamingText ?? message.content;
+  return (
+    <li className="jv-ai__message" data-role={message.role} data-status={message.status}>
+      <p className="jv-ai__who">{message.role === "user" ? "Tu" : "JARVIS"}
+        {message.role === "assistant" && message.model && <small> · {message.model} · {message.connectionLabel}</small>}
+      </p>
+      <p className="jv-ai__text">{content || (message.status === "pending" || message.status === "streaming" ? "…" : "")}</p>
+      {messageStatus[message.status] && streamingText === null && <p className="jv-ai__flag">{messageStatus[message.status]}{message.errorMessage ? ` · ${message.errorMessage}` : ""}</p>}
+    </li>
+  );
+}
+
+function Accounts({ status, onChanged, onError }: { status?: AiStatusResponse; onChanged: () => Promise<void>; onError: (text: string) => void }) {
+  const [label, setLabel] = useState("");
+  const [attempt, setAttempt] = useState<AiAuthAttempt | null>(null);
+  const [apiKey, setApiKey] = useState("");
+  const [apiLabel, setApiLabel] = useState("");
+  const apiProvider = status?.providers.find((provider) => provider.id === "openai-api");
+  const hasChatGpt = status?.providers.some((provider) => provider.id === "openai-chatgpt-plan");
+  const hasMock = status?.providers.some((provider) => provider.id === "mock");
+
+  useEffect(() => {
+    if (!attempt || attempt.state !== "waiting") return;
+    const timer = setInterval(() => {
+      void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}`).then((next) => {
+        setAttempt(next);
+        if (next.state !== "waiting") void onChanged();
+      }, () => undefined);
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [attempt, onChanged]);
+
+  /** La finestra si apre subito (gesto dell'utente); poi passa dal redirect locale al consenso OpenAI. */
+  async function login(connectionId?: string) {
+    const popup = window.open("about:blank", "_blank");
+    if (popup) popup.opener = null;
+    try {
+      const next = connectionId
+        ? await aiRequest<AiAuthAttempt>(`/ai/connections/${connectionId}/reauth`, json({}))
+        : await aiRequest<AiAuthAttempt>("/ai/connections/chatgpt/login", json({ label: label.trim() || undefined }));
+      setAttempt(next);
+      if (popup) popup.location.href = `/api${next.startPath}`;
+      else window.open(`/api${next.startPath}`, "_blank", "noopener");
+      await onChanged();
+    } catch (error) { popup?.close(); onError(errorText(error)); }
+  }
+
+  async function act(path: string, init: RequestInit, confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    try {
+      const result = await aiRequest<{ revoked?: boolean } | undefined>(path, init);
+      if (result && result.revoked === false) onError("Revoca non confermata da OpenAI: puoi scollegare l'app anche dalle impostazioni di ChatGPT.");
+      await onChanged();
+    } catch (error) { onError(errorText(error)); }
+  }
+
+  return (
+    <div className="jv-ai__panel">
+      <ul className="jv-ai__accounts">
+        {status?.connections.map((connection) => <AccountRow key={connection.id} connection={connection} onLogin={login} onAct={act} />)}
+        {!status?.connections.length && <li className="jv-ai__empty">Nessun account collegato.</li>}
+      </ul>
+      {hasChatGpt && (
+        <fieldset className="jv-ai__box">
+          <legend>Collega ChatGPT (modalità preferenziale)</legend>
+          <p>Usa il tuo abbonamento ChatGPT tramite Sign in with ChatGPT. Si apre la pagina ufficiale OpenAI; THE PLAN non vede la tua password.</p>
+          <label>Etichetta <input value={label} maxLength={80} onChange={(event) => setLabel(event.target.value)} placeholder="Account ChatGPT" /></label>
+          <button type="button" onClick={() => void login()}>Collega ChatGPT</button>
+          {attempt && <p role="status">{attempt.state === "waiting" ? "Autenticazione in corso: completa l'accesso nella finestra OpenAI." : attempt.message}
+            {attempt.state === "waiting" && <button type="button" className="jv-ai__link" onClick={() => void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}/cancel`, json({})).then((next) => { setAttempt(next); void onChanged(); })}>Annulla</button>}</p>}
+        </fieldset>
+      )}
+      {apiProvider && (
+        <fieldset className="jv-ai__box" disabled={!apiProvider.enabled}>
+          <legend>OpenAI API (a consumo)</legend>
+          {!apiProvider.enabled && <p>{apiProvider.disabledReason}</p>}
+          <p>Chiave di progetto custodita solo nel backend, cifrata con l'account Windows. Verrà mostrata solo con le ultime 4 cifre.</p>
+          <label>Etichetta <input value={apiLabel} maxLength={80} onChange={(event) => setApiLabel(event.target.value)} placeholder="OpenAI API" /></label>
+          <label>Chiave di progetto <input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-…" /></label>
+          <button type="button" disabled={!apiKey} onClick={() => void act("/ai/connections", json({ provider: "openai-api", label: apiLabel.trim() || undefined, apiKey })).then(() => setApiKey(""))}>Aggiungi</button>
+        </fieldset>
+      )}
+      {hasMock && (
+        <fieldset className="jv-ai__box">
+          <legend>Simulatore (solo test/demo)</legend>
+          <p>Nessuna AI reale e nessuna richiesta di rete.</p>
+          <button type="button" onClick={() => void act("/ai/connections", json({ provider: "mock" }))}>Aggiungi simulatore</button>
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+function AccountRow({ connection, onLogin, onAct }: {
+  connection: AiConnection; onLogin: (id?: string) => Promise<void>; onAct: (path: string, init: RequestInit, confirmText?: string) => Promise<void>;
+}) {
+  const [adminKey, setAdminKey] = useState("");
+  const [newKey, setNewKey] = useState("");
+  const state = panelStatus(connection, false);
+  return (
+    <li className="jv-ai__account-row">
+      <div>
+        <strong>{connection.label}</strong> <span className="jv-ai__state" data-state={state.key}><i aria-hidden="true" /> {state.label}</span>
+        <p>{providerNames[connection.provider]}{connection.accountEmail ? ` · ${connection.accountEmail}` : ""}{connection.keyHint ? ` · chiave …${connection.keyHint}` : ""}{connection.active ? " · attiva" : ""}</p>
+        {connection.statusDetail && <p className="jv-ai__detail">{connection.statusDetail}</p>}
+      </div>
+      <div className="jv-ai__actions">
+        {!connection.active && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/activate`, json({}))}>Attiva</button>}
+        {connection.provider === "openai-chatgpt-plan" && <button type="button" onClick={() => void onLogin(connection.id)}>Riconnetti</button>}
+        {connection.status !== "not_connected" && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/disconnect`, json({}), `Scollegare «${connection.label}»? I token vengono revocati e cancellati.`)}>Scollega</button>}
+        <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}`, { method: "DELETE" }, `Rimuovere «${connection.label}»? Le conversazioni restano in THE PLAN.`)}>Rimuovi</button>
+      </div>
+      {connection.provider === "openai-api" && (
+        <div className="jv-ai__keys">
+          <label>Nuova chiave <input type="password" autoComplete="off" value={newKey} onChange={(event) => setNewKey(event.target.value)} placeholder="sk-…" /></label>
+          <button type="button" disabled={!newKey} onClick={() => void onAct(`/ai/connections/${connection.id}/api-key`, { method: "PUT", body: JSON.stringify({ apiKey: newKey }) }).then(() => setNewKey(""))}>Sostituisci</button>
+          <label>Admin key facoltativa (solo lettura costi) <input type="password" autoComplete="off" value={adminKey} onChange={(event) => setAdminKey(event.target.value)} placeholder={connection.hasAdminKey ? "configurata" : "sk-admin-…"} /></label>
+          <button type="button" disabled={!adminKey} onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey }) }).then(() => setAdminKey(""))}>Salva</button>
+          {connection.hasAdminKey && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey: null }) })}>Rimuovi Admin key</button>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Usage() {
+  const [report, setReport] = useState<AiUsageResponse>();
+  const [error, setError] = useState<string>();
+  const load = useCallback(() => aiRequest<AiUsageResponse>("/ai/usage").then((next) => { setReport(next); setError(undefined); }, (reason) => setError(errorText(reason))), []);
+  useEffect(() => { void load(); }, [load]);
+  async function refreshCosts(id: string) {
+    try { await aiRequest(`/ai/connections/${id}/costs/refresh`, json({})); await load(); } catch (reason) { setError(errorText(reason)); }
+  }
+  if (error) return <p role="alert" className="jv-ai__alert">{error}</p>;
+  if (!report) return <p role="status">Caricamento…</p>;
+  return (
+    <div className="jv-ai__panel">
+      <p className="jv-ai__detail">Misurato = contato da THE PLAN o restituito da OpenAI. Stimato = listino locale {report.priceListUpdatedOn ? `del ${report.priceListUpdatedOn}` : "senza data"}. Confermato = costo registrato da OpenAI (solo con Admin key). Nessun valore qui è un addebito.</p>
+      {report.connections.map((item) => (
+        <section key={item.connectionId} className="jv-ai__box">
+          <h3>{item.label} <small>· {providerNames[item.provider]}</small></h3>
+          <table className="jv-ai__table">
+            <thead><tr><th scope="col">Voce</th><th scope="col">Misurato</th><th scope="col">Stimato</th><th scope="col">Confermato</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Richieste oggi / mese</th><td>{item.requestsToday} / {item.requestsMonth}</td><td>—</td><td>—</td></tr>
+              <tr><th scope="row">Token mese (input / output)</th><td>{item.provider === "openai-chatgpt-plan" ? "Non forniti" : `${formatTokens(item.inputTokensMonth)} / ${formatTokens(item.outputTokensMonth)}`}</td><td>—</td><td>—</td></tr>
+              <tr><th scope="row">Costo mese</th><td>—</td><td>{item.billing === "openai-api-credit" ? `${formatUsd(item.estimatedCostMonthUsd)} (stima)` : "Incluso nell'abbonamento / nessuno"}</td>
+                <td>{item.billing === "openai-api-credit" ? <>{formatUsd(item.recordedCostMonthUsd)}{item.recordedCostCheckedAt ? ` · costo registrato da OpenAI al ${new Date(item.recordedCostCheckedAt).toLocaleString("it-IT")}` : ""}</> : "—"}</td></tr>
+              {item.billing === "chatgpt-subscription" && <tr><th scope="row">Quota abbonamento</th><td colSpan={3}>Non disponibile · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">chatgpt.com/settings/usage</a></td></tr>}
+            </tbody>
+          </table>
+          {item.rateLimit && <p className="jv-ai__detail">Limiti di frequenza: {Object.entries(item.rateLimit).map(([name, value]) => `${name.replace("x-ratelimit-", "")}: ${value}`).join(" · ")}</p>}
+          {item.blocked && <p role="alert" className="jv-ai__alert">Bloccata: {item.blocked}</p>}
+          {item.warnings.map((warning) => <p key={warning} className="jv-ai__warning">{warning}</p>)}
+          {item.billing === "openai-api-credit" && <button type="button" onClick={() => void refreshCosts(item.connectionId)}>Leggi costi registrati (Admin key)</button>}
+        </section>
+      ))}
+      <section className="jv-ai__box">
+        <h3>Non disponibili tramite API pubbliche</h3>
+        <ul>{report.unavailable.map((item) => <li key={item.label}>{item.label}: Non disponibile · <a href={item.link} target="_blank" rel="noreferrer">apri pagina OpenAI</a></li>)}</ul>
+      </section>
+      <section className="jv-ai__box">
+        <h3>Registro recente</h3>
+        <table className="jv-ai__table">
+          <thead><tr><th scope="col">Quando</th><th scope="col">Connessione</th><th scope="col">Modello</th><th scope="col">Esito</th><th scope="col">Token misurati</th><th scope="col">Costo stimato</th></tr></thead>
+          <tbody>{report.recent.map((row) => (
+            <tr key={row.id}><td>{new Date(row.createdAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}</td><td>{row.connectionLabel}</td><td>{row.model}</td><td>{row.outcome}</td>
+              <td>{row.inputTokens === null ? "—" : `${formatTokens(row.inputTokens)} / ${formatTokens(row.outputTokens)}`}</td><td>{row.estimatedCostUsd === null ? "—" : formatUsd(row.estimatedCostUsd)}</td></tr>
+          ))}</tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+const limitFields: { key: keyof AiLimits; label: string }[] = [
+  { key: "warnRequestsPerDay", label: "Avviso richieste/giorno" },
+  { key: "maxRequestsPerDay", label: "Blocco richieste/giorno" },
+  { key: "warnTokensPerMonth", label: "Avviso token/mese" },
+  { key: "maxTokensPerMonth", label: "Blocco token/mese" },
+  { key: "warnEstimatedCostPerMonth", label: "Avviso costo stimato/mese (USD)" },
+  { key: "maxEstimatedCostPerMonth", label: "Blocco costo stimato/mese (USD)" },
+];
+
+function Settings({ status, onChanged, onError }: { status?: AiStatusResponse; onChanged: () => Promise<void>; onError: (text: string) => void }) {
+  const [settings, setSettings] = useState<AiSettings>();
+  const [persona, setPersona] = useState<AiPersona>();
+  const [personaDraft, setPersonaDraft] = useState("");
+  const [prices, setPrices] = useState("");
+  const [saved, setSaved] = useState<string>();
+  useEffect(() => {
+    void aiRequest<AiSettings>("/ai/settings").then((next) => { setSettings(next); setPrices(pricesToText(next)); }, (error) => onError(errorText(error)));
+    void aiRequest<AiPersona>("/ai/persona").then((next) => { setPersona(next); setPersonaDraft(next.instructions); }, () => undefined);
+  }, [onError]);
+  if (!settings) return <p role="status">Caricamento…</p>;
+
+  async function save(body: Partial<AiSettings>, message: string) {
+    try { const next = await aiRequest<AiSettings>("/ai/settings", { method: "PUT", body: JSON.stringify(body) }); setSettings(next); setSaved(message); await onChanged(); }
+    catch (error) { onError(errorText(error)); }
+  }
+  async function toggleApi(enabled: boolean) {
+    if (enabled && !window.confirm("Abilitare la modalità OpenAI API? Ogni richiesta fatta con una chiave API consuma credito a pagamento. Non esiste alcun passaggio automatico dall'abbonamento ChatGPT all'API.")) return;
+    await save({ openaiApiEnabled: enabled }, enabled ? "Modalità API abilitata." : "Modalità API disattivata.");
+  }
+  async function savePersona(reset: boolean) {
+    try {
+      const next = await aiRequest<AiPersona>("/ai/persona", { method: "PUT", body: JSON.stringify({ instructions: reset ? null : personaDraft }) });
+      setPersona(next); setPersonaDraft(next.instructions); setSaved("Persona salvata.");
+    } catch (error) { onError(errorText(error)); }
+  }
+  async function savePrices() {
+    try { await save({ priceList: textToPrices(prices, settings!.priceList.updatedOn) }, "Listino salvato."); } catch (error) { onError(errorText(error)); }
+  }
+
+  return (
+    <div className="jv-ai__panel">
+      {saved && <p role="status" className="jv-ai__detail">{saved}</p>}
+      <fieldset className="jv-ai__box">
+        <legend>Modalità OpenAI API</legend>
+        <label className="jv-ai__check"><input type="checkbox" checked={settings.openaiApiEnabled} onChange={(event) => void toggleApi(event.target.checked)} /> Abilita la modalità a consumo (disattivata di default)</label>
+      </fieldset>
+      <fieldset className="jv-ai__box">
+        <legend>Persona JARVIS {persona?.isDefault ? "(predefinita)" : "(personalizzata)"}</legend>
+        <label className="sr-only" htmlFor="jarvis-persona">Istruzioni della persona</label>
+        <textarea id="jarvis-persona" rows={7} value={personaDraft} maxLength={20000} onChange={(event) => setPersonaDraft(event.target.value)} />
+        <p className="jv-ai__detail">Inviata a OpenAI come istruzioni con ogni richiesta. Non aggiungere dati personali che non vuoi trasmettere.</p>
+        <button type="button" onClick={() => void savePersona(false)}>Salva persona</button>
+        <button type="button" onClick={() => void savePersona(true)}>Ripristina predefinita</button>
+      </fieldset>
+      <fieldset className="jv-ai__box">
+        <legend>Listino per le stime (USD per 1M token)</legend>
+        <label>Data del listino <input type="date" value={settings.priceList.updatedOn ?? ""} onChange={(event) => setSettings({ ...settings, priceList: { ...settings.priceList, updatedOn: event.target.value || null } })} /></label>
+        <label>Una riga per modello: <code>modello input output [input in cache]</code>
+          <textarea rows={4} value={prices} onChange={(event) => setPrices(event.target.value)} placeholder="nome-modello 1.25 10 0.125" /></label>
+        <button type="button" onClick={() => void savePrices()}>Salva listino</button>
+      </fieldset>
+      {status?.connections.map((connection) => <LimitsBox key={connection.id} connection={connection} limits={settings.limits[connection.id]} onSave={(limits) => save({ limits: { ...settings.limits, [connection.id]: limits } }, "Soglie salvate.")} />)}
+    </div>
+  );
+}
+
+function LimitsBox({ connection, limits, onSave }: { connection: AiConnection; limits?: AiLimits; onSave: (limits: AiLimits) => Promise<void> }) {
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(limitFields.map(({ key }) => [key, limits?.[key]?.toString() ?? ""])));
+  return (
+    <fieldset className="jv-ai__box">
+      <legend>Soglie · {connection.label}</legend>
+      <div className="jv-ai__limits">
+        {limitFields.map(({ key, label }) => (
+          <label key={key}>{label}<input inputMode="decimal" value={values[key]} onChange={(event) => setValues({ ...values, [key]: event.target.value })} /></label>
+        ))}
+      </div>
+      <button type="button" onClick={() => void onSave(Object.fromEntries(limitFields.map(({ key }) => [key, values[key]?.trim() ? Number(values[key]!.replace(",", ".")) : null])) as unknown as AiLimits)}>Salva soglie</button>
+    </fieldset>
+  );
+}
+
+function pricesToText(settings: AiSettings) {
+  return Object.entries(settings.priceList.models).map(([model, price]) => `${model} ${price.input} ${price.output}${price.cachedInput !== undefined ? ` ${price.cachedInput}` : ""}`).join("\n");
+}
+
+function textToPrices(text: string, updatedOn: string | null): AiSettings["priceList"] {
+  const models: AiSettings["priceList"]["models"] = {};
+  for (const line of text.split("\n").map((row) => row.trim()).filter(Boolean)) {
+    const [model, input, output, cached] = line.split(/\s+/u);
+    const numbers = [input, output, cached].map((value) => value === undefined ? undefined : Number(value.replace(",", ".")));
+    if (!model || numbers[0] === undefined || numbers[1] === undefined || numbers.some((value) => value !== undefined && !Number.isFinite(value))) {
+      throw new Error(`Riga del listino non valida: «${line}».`);
+    }
+    models[model] = numbers[2] === undefined ? { input: numbers[0]!, output: numbers[1]! } : { input: numbers[0]!, output: numbers[1]!, cachedInput: numbers[2] };
+  }
+  return { updatedOn, currency: "USD", models };
+}

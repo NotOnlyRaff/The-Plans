@@ -205,7 +205,7 @@ export function WorldPage({ sector, hash }: { sector: Sector; hash: string }) {
           </div>
         </div>
         <p className="world-hero__description">{profile.description}</p>
-        <a className="world-link world-hero__schedule" href={`#/tasks?area=${sector.id}&view=planned`}>Pianificazione temporale ↗</a>
+        <a className="world-link world-hero__schedule" href={`#/calendar?area=${sector.id}`}>Pianificazione temporale ↗</a>
       </header>
       {world && (
         <nav className="world-nav" aria-label="Sezioni dell’area">

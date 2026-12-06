@@ -1,27 +1,43 @@
-export interface ScheduleBlock {
+export interface TemporalInput {
+  taskId: string | null;
+  projectId?: string | null;
+  title?: string;
+  notes?: string;
+  areaId?: string | null;
+  occurrenceKey?: string | null;
+  occurrenceVersion?: number;
+  date: string | null;
+  endDate?: string | null;
+  allDay?: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  flexibility: "FIXED" | "FLEXIBLE";
+  status?: "PLANNED" | "COMPLETED" | "CANCELLED";
+  version?: number;
+}
+export interface ScheduleBlock extends TemporalInput {
   id: string;
   taskId: string;
   occurrenceKey: string | null;
-  startsAt: string;
-  endsAt: string;
-  flexibility: "FIXED" | "FLEXIBLE";
   taskTitle: string;
+  taskStatus?: string;
   areaId: string | null;
+  version: number;
 }
-
-export interface CalendarEvent {
+export interface CalendarEvent extends TemporalInput {
   id: string;
   title: string;
   notes: string;
-  taskId: string | null;
   projectId: string | null;
-  startsAt: string;
-  endsAt: string;
-  flexibility: "FIXED" | "FLEXIBLE";
+  version: number;
 }
-
 export interface CalendarRange {
   blocks: ScheduleBlock[];
   events: CalendarEvent[];
   conflicts: { first: string; second: string }[];
+  occupiedMinutes: number;
+  busyIntervals: {id:string;startsAt:string;endsAt:string}[];
+  frequencies: {taskId:string;title:string;windowStart:string;windowEnd:string;required:number;completed:number;planned:number;unplanned:number}[];
+  occurrences: (import("./recurrence.js").RecurrenceOccurrence & {taskId:string;taskTitle:string;areaId:string|null;estimatedMinutes:number|null})[];
+  deadlines: {id:string;title:string;areaId:string|null;dueOn:string|null;dueAt:string|null;status:string}[];
 }

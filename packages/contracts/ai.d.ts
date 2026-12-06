@@ -1,0 +1,224 @@
+/**
+ * Sprint 05.1 · JARVIS Intelligence Foundation.
+ * Contratti tra console Jarvis (browser) e AI Gateway (API locale). Nessun segreto attraversa questi tipi:
+ * token, chiavi e ID token restano nel vault del backend.
+ */
+
+/** `mock` esiste solo nei test e nel Demo Universe, ed è sempre etichettato come tale. */
+export type AiProviderId = "openai-chatgpt-plan" | "openai-api" | "mock";
+
+export type AiConnectionStatus =
+  | "not_connected"
+  | "authenticating"
+  | "connected"
+  | "plan_not_authorized"
+  | "credentials_expired"
+  | "limit_reached"
+  | "unavailable"
+  | "error";
+
+export type AiMode = "rapida" | "bilanciata" | "approfondita";
+
+export type AiReasoningEffort = "low" | "medium" | "high";
+
+export interface AiProviderCapabilities {
+  /** Livelli di reasoning effort documentati e quindi inviabili; vuoto = parametro mai inviato. */
+  reasoningEfforts: AiReasoningEffort[];
+  /** Il provider restituisce `usage` con i token nel completamento. */
+  reportsTokenUsage: boolean;
+  /** Intestazioni x-ratelimit-* presenti nelle risposte. */
+  reportsRateLimitHeaders: boolean;
+  /** Etichetta per l'interfaccia: chi paga il consumo. */
+  billing: "chatgpt-subscription" | "openai-api-credit" | "none";
+}
+
+export interface AiProviderInfo {
+  id: AiProviderId;
+  label: string;
+  enabled: boolean;
+  /** Spiega perché il provider non è disponibile (per esempio disattivato di default). */
+  disabledReason?: string;
+  capabilities: AiProviderCapabilities;
+}
+
+export interface AiModeBinding {
+  model: string | null;
+  reasoningEffort?: AiReasoningEffort | null;
+}
+
+export interface AiConnection {
+  id: string;
+  provider: AiProviderId;
+  label: string;
+  /** Email mostrata (dall'ID token verificato); null per API e mock. */
+  accountEmail: string | null;
+  status: AiConnectionStatus;
+  statusDetail: string | null;
+  scopes: string[];
+  planUsageAuthorized: boolean;
+  active: boolean;
+  /** Per la modalità API: ultime 4 cifre della chiave, mai la chiave intera. */
+  keyHint: string | null;
+  hasAdminKey: boolean;
+  modes: Record<AiMode, AiModeBinding>;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface AiModel {
+  id: string;
+  label: string;
+}
+
+export interface AiModelList {
+  connectionId: string;
+  models: AiModel[];
+  fetchedAt: string;
+}
+
+export interface AiStatusResponse {
+  environment: "personal" | "demo" | "test";
+  providers: AiProviderInfo[];
+  activeConnectionId: string | null;
+  connections: AiConnection[];
+  /** Conversazioni con una generazione in corso. */
+  generating: string[];
+}
+
+export interface AiAuthAttempt {
+  id: string;
+  connectionId: string;
+  state: "waiting" | "completed" | "failed" | "expired";
+  /** Pagina locale che reindirizza al consenso OpenAI (l'URL completo resta nel backend). */
+  startPath: string;
+  message: string | null;
+  redirectUri: string;
+}
+
+export type AiMessageStatus = "pending" | "streaming" | "completed" | "partial" | "failed" | "cancelled";
+
+export interface AiMessage {
+  id: string;
+  conversationId: string;
+  role: "user" | "assistant";
+  content: string;
+  status: AiMessageStatus;
+  connectionId: string | null;
+  connectionLabel: string | null;
+  provider: AiProviderId | null;
+  model: string | null;
+  mode: AiMode | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  generating: boolean;
+}
+
+export interface AiConversation extends AiConversationSummary {
+  messages: AiMessage[];
+}
+
+export interface AiSendRequest {
+  content: string;
+  /** Generata dal client per ogni messaggio: un secondo invio con la stessa chiave non duplica nulla. */
+  idempotencyKey: string;
+  connectionId?: string;
+  mode?: AiMode;
+}
+
+/** Eventi SSE di `POST /ai/conversations/:id/messages`. */
+export type AiStreamEvent =
+  | { type: "accepted"; userMessage: AiMessage; assistantMessage: AiMessage }
+  | { type: "delta"; text: string }
+  | { type: "done"; message: AiMessage }
+  | { type: "error"; message: AiMessage | null; code: string; text: string };
+
+export interface AiPersona {
+  name: string;
+  instructions: string;
+  updatedAt: string | null;
+  isDefault: boolean;
+}
+
+export interface AiPriceEntry {
+  /** USD per 1M token. */
+  input: number;
+  output: number;
+  cachedInput?: number;
+}
+
+export interface AiPriceList {
+  /** Data del listino inserita dall'utente: le stime valgono solo rispetto a questa data. */
+  updatedOn: string | null;
+  currency: "USD";
+  models: Record<string, AiPriceEntry>;
+}
+
+export interface AiLimits {
+  warnRequestsPerDay: number | null;
+  maxRequestsPerDay: number | null;
+  warnTokensPerMonth: number | null;
+  maxTokensPerMonth: number | null;
+  warnEstimatedCostPerMonth: number | null;
+  maxEstimatedCostPerMonth: number | null;
+}
+
+export interface AiSettings {
+  openaiApiEnabled: boolean;
+  priceList: AiPriceList;
+  limits: Record<string, AiLimits>;
+}
+
+export interface AiUsageRow {
+  id: string;
+  createdAt: string;
+  connectionId: string | null;
+  connectionLabel: string | null;
+  provider: AiProviderId;
+  model: string | null;
+  outcome: string;
+  /** Misurato: token restituiti da OpenAI in `usage` (null se non forniti). */
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** Stima locale da listino configurato. */
+  estimatedCostUsd: number | null;
+}
+
+export interface AiUsageConnectionSummary {
+  connectionId: string;
+  label: string;
+  provider: AiProviderId;
+  billing: AiProviderCapabilities["billing"];
+  requestsToday: number;
+  requestsMonth: number;
+  /** Misurati. */
+  inputTokensMonth: number;
+  outputTokensMonth: number;
+  /** Stimato (listino locale); null se il listino non copre i modelli usati. */
+  estimatedCostMonthUsd: number | null;
+  /** Costo registrato da OpenAI (solo via Admin key facoltativa); null = non disponibile. */
+  recordedCostMonthUsd: number | null;
+  recordedCostCheckedAt: string | null;
+  limits: AiLimits;
+  warnings: string[];
+  blocked: string | null;
+  rateLimit: Record<string, string> | null;
+}
+
+export interface AiUsageResponse {
+  connections: AiUsageConnectionSummary[];
+  recent: AiUsageRow[];
+  priceListUpdatedOn: string | null;
+  /** Voci non disponibili tramite API pubbliche: sempre con link alla pagina OpenAI. */
+  unavailable: { label: string; link: string }[];
+}

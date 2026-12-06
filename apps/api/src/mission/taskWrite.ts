@@ -1,6 +1,7 @@
 import type { TaskInput, TaskSummary } from "@the-plan/contracts";
 import type { Pool } from "pg";
 import { MissionError, missionTransaction, writeAudit, type Queryable } from "./db.js";
+import { writeLegacySchedule } from "./temporalStore.js";
 import { findTask } from "./taskRead.js";
 import { areaIds, arrayValue, boolValue, choice, dateValue, instantValue, intValue, invalid, objectValue, priorities, statuses, stringValue, uuidValue, webUrl } from "./validation.js";
 
@@ -9,7 +10,7 @@ const columns = {
   projectId: "project_id", goalId: "goal_id", topicId: "topic_id", parentId: "parent_id",
   status: "status", priority: "priority", importance: "importance", priorityMode: "priority_mode",
   essential: "essential", sortOrder: "sort_order", dueOn: "due_on", dueAt: "due_at",
-  scheduledOn: "scheduled_on", startsAt: "starts_at", endsAt: "ends_at", estimatedMinutes: "estimated_minutes",
+  estimatedMinutes: "estimated_minutes",
   actualMinutes: "actual_minutes", autoCompleteChildren: "auto_complete_children",
 } as const;
 
@@ -188,6 +189,7 @@ export async function createTaskRecord(db: Queryable, input: TaskInput) {
   const id = rows[0]?.id;
   if (!id) throw new Error("PostgreSQL non ha restituito la nuova attività.");
   await saveLinks(db, id, input);
+  await writeLegacySchedule(db, id, input);
   await writeAudit(db, id, "CREATED", {}, input.origin);
   if (input.status === "COMPLETED") {
     await writeAudit(db, id, "COMPLETED", {}, input.origin);
@@ -218,12 +220,13 @@ export function updateTask(pool: Pool, id: string, body: unknown): Promise<TaskS
     }
     const values = taskChanges(input);
     const relations = ["otherAreaIds", "tags", "links", "resourceIds"].filter((key) => Object.hasOwn(input, key));
-    if (!values.length && !relations.length) return task;
+    if (!values.length && !relations.length && !["scheduledOn","startsAt","endsAt"].some((key)=>Object.hasOwn(input,key))) return task;
     const assignments = values.map(({ column }, index) => `${column}=$${index + 2}`);
     if (statusChanged) assignments.push("completed_at=" + (input.status === "COMPLETED" ? "now()" : "null"));
     await db.query(`update the_plan.tasks set ${[...assignments, "updated_at=now()", "version=version+1"].join(",")} where id=$1`,
       [id, ...values.map(({ value }) => value)]);
     await saveLinks(db, id, input);
+    await writeLegacySchedule(db, id, input);
     await writeAudit(db, id, "UPDATED", { fields: [...values.map(({ field }) => field), ...relations] }, input.origin);
     if (statusChanged) {
       const action = input.status === "COMPLETED" ? "COMPLETED" : input.status === "CANCELLED" ? "CANCELLED" : "STATUS";

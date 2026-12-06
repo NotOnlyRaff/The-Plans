@@ -1,9 +1,11 @@
+import { Calendar } from "../../temporal/Calendar";
 import type { KeyboardEventHandler, PointerEventHandler, ReactNode } from "react";
 import { missionTaskId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { GlobalTaskStats, TaskSummary } from "@the-plan/contracts";
 import { useMissionData } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
 import { MissionProjection } from "./MissionProjection";
+import { JarvisAiPanel } from "../../jarvis/JarvisAiPanel";
 import "./projection-content.css";
 
 export type TimePeriod = "day" | "week" | "month";
@@ -17,9 +19,9 @@ export const projectionTitles = {
 
 const projectionLabels = {
   priorities: { index: "01 / PRIORITIES", section: "Panoramica operativa", status: "Task Matrix collegata" },
-  timeline: { index: "02 / TEMPORAL ARRAY", section: "Orizzonte temporale", status: "Calendario non disponibile" },
+  timeline: { index: "02 / TEMPORAL ARRAY", section: "Orizzonte temporale", status: "Pianificazione locale · Europe/Rome" },
   modules: { index: "03 / SYSTEM MODULES", section: "Directory di sistema" },
-  jarvis: { index: "04 / JARVIS", section: "Interfaccia di comando", status: "Console locale · AI non collegata" },
+  jarvis: { index: "04 / JARVIS", section: "Interfaccia di comando", status: "Comandi locali sempre attivi · AI facoltativa" },
 } satisfies Record<SystemProjectionId, { index: string; section: string; status?: string }>;
 
 export type ProjectionMeta = { title: string; index: string; section: string; status?: string; closeLabel?: string };
@@ -169,6 +171,7 @@ function WindowGlyph({ name }: { name: keyof typeof glyphPaths }) {
 }
 
 type ProjectionContentProps = {
+  focused?: boolean;
   id: ProjectionId;
   period: TimePeriod;
   onPeriod: (period: TimePeriod) => void;
@@ -179,12 +182,12 @@ type ProjectionContentProps = {
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, period, onPeriod, onOpen, onCommand, onOpenMission, onMissionTitle }: ProjectionContentProps) {
+export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMission, onMissionTitle }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
   if (taskId !== null) return <MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} />;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
-    case "timeline": return <TimelineContent period={period} onPeriod={onPeriod} />;
+    case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
     case "modules": return <SystemModules onOpen={onOpen} />;
     case "jarvis": return <JarvisSurface onCommand={onCommand} />;
   }
@@ -218,24 +221,6 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
   );
 }
 
-function TimelineContent({ period, onPeriod }: { period: TimePeriod; onPeriod: (period: TimePeriod) => void }) {
-  return (
-    <div className="cc-timeline">
-      <div className="cc-timeline__period" role="group" aria-label="Intervallo temporale">
-        {(["day", "week", "month"] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={period === value} onClick={() => onPeriod(value)}>
-            {value.toUpperCase()}
-          </button>
-        ))}
-      </div>
-      <div className="cc-timeline__grid" aria-hidden="true">
-        {Array.from({ length: 7 }, (_, index) => <span key={index}><i /></span>)}
-      </div>
-      <p className="cc-timeline__note" role="status">Eventi del calendario non ancora collegati · Vista {period.toUpperCase()}</p>
-    </div>
-  );
-}
-
 const availableModules = ["priorities", "timeline", "jarvis"] as const;
 
 function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] }) {
@@ -253,11 +238,7 @@ function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] })
   );
 }
 
+/** Sprint 05.1 · la proiezione ospita JARVIS AI; la console circolare resta il campo dei comandi locali. */
 function JarvisSurface({ onCommand }: { onCommand: ProjectionContentProps["onCommand"] }) {
-  return (
-    <div className="cc-jarvis-surface">
-      <p>Apri la console circolare per eseguire un comando locale. Digita <kbd>help</kbd> per vedere i comandi disponibili.</p>
-      <button type="button" className="cc-jarvis-surface__action" onClick={onCommand}>Vai al campo comandi <span aria-hidden="true">↗</span></button>
-    </div>
-  );
+  return <JarvisAiPanel onCommand={onCommand} />;
 }

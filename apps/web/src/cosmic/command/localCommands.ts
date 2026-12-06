@@ -5,6 +5,7 @@ export type { ProjectionId } from "./workspaceLayout";
 type WorkspaceCommand =
   | { kind: "open"; projection: ProjectionId }
   | { kind: "focus"; projection: ProjectionId }
+  | { kind: "temporal"; view: "day" | "week" | "month" | "backlog" | "conflicts" | "plan" }
   | { kind: "overview" }
   | { kind: "home" }
   | { kind: "reset" };
@@ -18,6 +19,12 @@ type CommandEntry =
   | { name: string; aliases: readonly string[]; action: { kind: "help" } };
 
 export const localCommandRegistry = [
+  {name:"mostra oggi",aliases:["oggi"],action:{kind:"temporal",view:"day"},message:"Temporal Command: giornata di oggi."},
+  {name:"mostra settimana",aliases:["settimana"],action:{kind:"temporal",view:"week"},message:"Temporal Command: settimana corrente."},
+  {name:"mostra mese",aliases:["mese"],action:{kind:"temporal",view:"month"},message:"Temporal Command: mese corrente."},
+  {name:"mostra attività non pianificate",aliases:["mostra attivita non pianificate"],action:{kind:"temporal",view:"backlog"},message:"Pannello delle missioni senza pianificazione aperto."},
+  {name:"mostra conflitti",aliases:["conflitti"],action:{kind:"temporal",view:"conflicts"},message:"Filtro sovrapposizioni attivo nel periodo visualizzato."},
+  {name:"pianifica task",aliases:["pianifica missione"],action:{kind:"temporal",view:"plan"},message:"Scegli missione e orario. Il salvataggio richiede conferma."},
   { name: "help", aliases: ["aiuto", "?"], action: { kind: "help" } },
   {
     name: "apri priorità",

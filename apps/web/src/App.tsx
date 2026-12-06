@@ -7,6 +7,7 @@ import { SectorPage } from "./cosmic/SectorPage";
 import { StarField } from "./cosmic/StarField";
 import { sectorHref, sectors } from "./cosmic/sectors";
 import { SystemStatusPage } from "./SystemStatusPage";
+import { Calendar } from "./temporal/Calendar";
 import { TaskMatrix } from "./missions/TaskMatrix";
 import { MissionArchitectNew, TaskDetail } from "./missions/TaskDetail";
 import { useMissionData } from "./missions/missionClient";
@@ -19,10 +20,11 @@ export function App() {
   const previousRoute = useRef(route);
   const sector = sectors.find((entry) => sectorHref(entry) === route.split("?")[0]);
   const isStatus = route === "#/stato";
+  const isCalendar = route.startsWith("#/calendar");
   const isMatrix = route.startsWith("#/tasks");
   const isNewMission = route.startsWith("#/mission/new");
   const taskId = /^#\/task\/([0-9a-f-]{36})$/i.exec(route)?.[1];
-  const isHome = !sector && !isStatus && !isMatrix && !isNewMission && !taskId;
+  const isHome = !sector && !isStatus && !isMatrix && !isCalendar && !isNewMission && !taskId;
   const areaStats = useMissionData<Record<string, AreaTaskStats>>(isHome ? "/areas/stats" : null);
   const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
   const [selectedId, setSelectedId] = useState<string>();
@@ -60,7 +62,7 @@ export function App() {
       <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
         areaStats={areaStats.data} globalStats={globalStats.data}
         dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
-      {sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
+      {isCalendar ? <main className="mission-page temporal-page"><h1 id="page-title" tabIndex={-1}>Temporal Command</h1><Calendar key={new URLSearchParams(route.split("?")[1]).get("task")??"all"} taskId={new URLSearchParams(route.split("?")[1]).get("task")??undefined} /></main> : sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
         areaId={new URLSearchParams(route.split("?")[1] ?? "").get("area")}
         projectId={new URLSearchParams(route.split("?")[1] ?? "").get("project")}
         goalId={new URLSearchParams(route.split("?")[1] ?? "").get("goal")}

@@ -44,6 +44,7 @@ async function transaction<T>(pool: Pool, action: (client: PoolClient) => Promis
   const client = await pool.connect();
   try {
     await client.query(read ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
+    if (!read) await client.query("select pg_advisory_xact_lock(84782703)");
     const result = await action(client);
     await client.query("COMMIT");
     return result;
@@ -73,7 +74,7 @@ function onlyRule(row: RecurrenceRule): RecurrenceRule {
 }
 
 /** Active rule of the series with its version (null when the task has no active rule). */
-async function getRuleState(db: Queryable, taskId: string): Promise<RecurrenceRuleState> {
+export async function getRuleState(db: Queryable, taskId: string): Promise<RecurrenceRuleState> {
   const result = await db.query<RecurrenceRule & { version: number; effectiveFrom: string | null }>(
     `SELECT ${ruleColumns}, version, effective_from::text AS "effectiveFrom" FROM the_plan.recurrence_rules WHERE task_id = $1 AND active`,
     [taskId],
@@ -83,7 +84,7 @@ async function getRuleState(db: Queryable, taskId: string): Promise<RecurrenceRu
 }
 
 /** Earlier rules (closed by whole-series edits) followed by the current one. */
-async function getSegments(db: Queryable, taskId: string, state: RecurrenceRuleState): Promise<RuleSegment[]> {
+export async function getSegments(db: Queryable, taskId: string, state: RecurrenceRuleState): Promise<RuleSegment[]> {
   const { rows } = await db.query<RecurrenceRule & { from: string | null; until: string }>(
     `SELECT ${ruleColumns}, valid_from::text AS "from", valid_until::text AS "until" FROM the_plan.recurrence_rule_segments
       WHERE task_id = $1 AND active ORDER BY valid_until, created_at`,
@@ -137,7 +138,7 @@ function resolutionsInput(value: unknown) {
   })) as Record<string, OccurrenceResolution>;
 }
 
-async function listExceptions(db: Queryable, taskId: string, from: string, to: string) {
+export async function listExceptions(db: Queryable, taskId: string, from: string, to: string) {
   const result = await db.query<ExceptionRow>(
     `SELECT ${exceptionColumns} FROM the_plan.recurrence_exceptions
       WHERE task_id = $1 AND (original_date BETWEEN $2 AND $3 OR scheduled_date BETWEEN $2 AND $3
@@ -191,7 +192,7 @@ async function handle<T>(reply: FastifyReply, action: () => Promise<T>) {
   }
 }
 
-function listOccurrences(segments: readonly RuleSegment[], exceptions: OccurrenceException[], start: string, end: string) {
+export function listOccurrences(segments: readonly RuleSegment[], exceptions: OccurrenceException[], start: string, end: string) {
   const seeds = new Map<string, OccurrenceSeed>(expandSeries(segments, start, end).map((seed) => [seed.key, seed]));
   const changes = new Map(exceptions.map((exception) => [exception.key, exception]));
   // An exception the rules no longer generate stays visible on its own (completed history, or kept by choice).
@@ -202,6 +203,40 @@ function listOccurrences(segments: readonly RuleSegment[], exceptions: Occurrenc
     .sort((a, b) => (a.scheduledDate ?? a.windowStart ?? "").localeCompare(b.scheduledDate ?? b.windowStart ?? "")
       || (a.scheduledTime ?? "").localeCompare(b.scheduledTime ?? "")
       || (a.slot ?? 0) - (b.slot ?? 0) || a.key.localeCompare(b.key));
+}
+
+export async function patchOccurrence(db: Queryable, id: string, key: string, patch: ReturnType<typeof parseOccurrencePatch>, expected?: number, syncBlocks = true) {
+      await taskExists(db, id, true);
+      const prior = await getException(db, id, key);
+      const segments = await getSegments(db, id, await getRuleState(db, id));
+      const seed = (segments.length ? findSeriesOccurrence(segments, key) : undefined) ?? prior;
+      if (!seed) throw new MissingRecord("Occorrenza non trovata.");
+      if (expected !== undefined && expected !== (prior?.version ?? 0)) {
+        throw new MissionError(409, "L'occorrenza è stata modificata altrove. La tua modifica non è stata salvata.", {
+          code: "VERSION", occurrence: occurrenceView(seed, prior),
+        });
+      }
+      const next = applyOccurrencePatch(seed, patch, prior);
+      if (!prior || JSON.stringify({ ...prior, version: 0 }) !== JSON.stringify({ ...next, version: 0 })) {
+        next.version = await writeException(db, id, next);
+        const action = next.status !== (prior?.status ?? "pending") ? `occurrence.${next.status}` : "occurrence.updated";
+        await audit(db, id, action, { occurrence: key, fields: Object.keys(patch) });
+      }
+      if(syncBlocks) {
+        const view=occurrenceView(seed,next);
+        const linked=await db.query("select * from the_plan.schedule_blocks where task_id=$1 and occurrence_key=$2 and status<>'CANCELLED' for update",[id,key]);
+        for(const b of linked.rows) {
+          const start=view.scheduledAt;
+          const end=start&&b.starts_at&&b.ends_at?new Date(Date.parse(start)+(+new Date(b.ends_at)-+new Date(b.starts_at))).toISOString():null;
+          const status=view.status==="skipped"?"CANCELLED":view.status==="completed"?"COMPLETED":"PLANNED";
+          // A weekly target can be unscheduled; fixed occurrences keep their rule date.
+          if(view.scheduledDate) await db.query("update the_plan.schedule_blocks set scheduled_date=$2,starts_at=$3,ends_at=$4,status=$5,version=version+1,updated_at=now() where id=$1",[b.id,start?null:view.scheduledDate,start,end,status]);
+          else await db.query("update the_plan.schedule_blocks set status='CANCELLED',version=version+1,updated_at=now() where id=$1",[b.id]);
+          await db.query("insert into the_plan.temporal_history(target_id,kind,action,before,after) values($1,'schedule_blocks','OCCURRENCE_UPDATED',$2,$3)",[b.id,b,{scheduledDate:view.scheduledDate,startsAt:start,endsAt:end,status}]);
+        }
+        if(linked.rowCount)await db.query("update the_plan.tasks set version=version+1 where id=$1",[id]);
+      }
+      return { occurrence: occurrenceView(seed, next) };
 }
 
 export function registerRecurrenceRoutes(app: FastifyInstance, pool: Pool) {
@@ -259,6 +294,7 @@ export function registerRecurrenceRoutes(app: FastifyInstance, pool: Pool) {
           const choice = exceptionHasUserChanges(item) ? resolutions[item.key] : "retire";
           if (choice === "retire") {
             await db.query("DELETE FROM the_plan.recurrence_exceptions WHERE task_id = $1 AND occurrence_key = $2", [id, item.key]);
+            await db.query("update the_plan.schedule_blocks set status='CANCELLED',version=version+1,updated_at=now() where task_id=$1 and occurrence_key=$2 and status<>'CANCELLED'",[id,item.key]);
             // The retired change stays readable in the history of the task.
             await writeAudit(db, id, "occurrence.retired", { occurrence: item.key, reason: "series-edit", snapshot: item });
           } else {
@@ -309,23 +345,7 @@ export function registerRecurrenceRoutes(app: FastifyInstance, pool: Pool) {
     const { id } = request.params;
     const key = occurrenceKey(request.params.key);
     return transaction(pool, async (db) => {
-      await taskExists(db, id, true);
-      const prior = await getException(db, id, key);
-      const segments = await getSegments(db, id, await getRuleState(db, id));
-      const seed = (segments.length ? findSeriesOccurrence(segments, key) : undefined) ?? prior;
-      if (!seed) throw new MissingRecord("Occorrenza non trovata.");
-      if (expected !== undefined && expected !== (prior?.version ?? 0)) {
-        throw new MissionError(409, "L'occorrenza è stata modificata altrove. La tua modifica non è stata salvata.", {
-          code: "VERSION", occurrence: occurrenceView(seed, prior),
-        });
-      }
-      const next = applyOccurrencePatch(seed, patch, prior);
-      if (!prior || JSON.stringify({ ...prior, version: 0 }) !== JSON.stringify({ ...next, version: 0 })) {
-        next.version = await writeException(db, id, next);
-        const action = next.status !== (prior?.status ?? "pending") ? `occurrence.${next.status}` : "occurrence.updated";
-        await audit(db, id, action, { occurrence: key, fields: Object.keys(patch) });
-      }
-      return { occurrence: occurrenceView(seed, next) };
+      return patchOccurrence(db,id,key,patch,expected);
     });
   }));
 }

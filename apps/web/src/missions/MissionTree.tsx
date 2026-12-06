@@ -16,6 +16,8 @@ export interface MissionBranch {
   priority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   sortOrder: number;
   depth: number;
+  nextScheduledDate?: string | null;
+  plannedSessionCount?: number;
   dueOn?: string | null;
   dueAt?: string | null;
   overdue?: boolean;
@@ -184,6 +186,7 @@ export function MissionTree({ rootId, tasks, areaId, compact = false, viewKey }:
             {(row.dueOn || row.dueAt) && <time dateTime={row.dueOn ?? row.dueAt ?? undefined} data-overdue={row.overdue}>
               {row.overdue ? "Scaduta" : "Scade"} · {describeDeadline({ dueOn: row.dueOn ?? null, dueAt: row.dueAt ?? null })}
             </time>}
+            {row.nextScheduledDate && <a href={`#/calendar?task=${row.id}&date=${row.nextScheduledDate}`}>Prossima · {new Date(row.nextScheduledDate+"T12:00Z").toLocaleDateString("it-IT")} {(row.plannedSessionCount??0)>1 ? `(+${row.plannedSessionCount!-1})` : ""}</a>}
             {total > 0 && <span className="mission-tree__progress">{done}/{total} figli</span>}
           </div>
         </div> : <>
@@ -200,6 +203,7 @@ export function MissionTree({ rootId, tasks, areaId, compact = false, viewKey }:
             {row.id !== rootId && add}
             <a href={`#/task/${row.id}`}>Modifica missione</a>
             {projectionLink}
+            <a href={`#/calendar?task=${row.id}`}>Pianifica nel calendario</a>
           </div>}
           <label>Priorità<select value={row.priority} disabled={busy} onChange={(event) => { const priority = event.target.value; void guarded(row, (version) => mutateMission(`/tasks/${row.id}`, "PATCH", { priority, version })); }}>
             <option value="CRITICAL">Critica</option><option value="HIGH">Alta</option><option value="MEDIUM">Media</option><option value="LOW">Bassa</option>

@@ -40,6 +40,8 @@ export interface TaskSummary {
   scheduledOn: string | null;
   startsAt: string | null;
   endsAt: string | null;
+  nextScheduledDate?: string | null;
+  plannedSessionCount?: number;
   estimatedMinutes: number | null;
   actualMinutes: number | null;
   autoCompleteChildren: boolean;

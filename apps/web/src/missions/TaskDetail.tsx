@@ -5,6 +5,7 @@ import { changedFields, type FieldReaders } from "./conflict";
 import { ConflictPanel } from "./ConflictPanel";
 import { sectors } from "../cosmic/sectors";
 import { announceMissionChange, missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions, versionConflict } from "./missionClient";
+import { MissionSchedules } from "../temporal/MissionSchedules";
 import { TaskRecurrence } from "./TaskRecurrence";
 import { changedRelations, changedResourceIds, needsCurrentOption, type RelationValues } from "./taskRelations";
 import { MissionTree } from "./MissionTree";
@@ -192,7 +193,7 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
       links: text("links").split("\n").map((link) => link.trim()).filter(Boolean),
       ...(completionReasonRequired && text("status") === "COMPLETED" && text("overrideReason") ? { overrideReason: text("overrideReason") } : {}),
       ...((replaceDeadline || (!task.dueAt && dueOn !== task.dueOn)) ? { dueOn, dueAt: null } : {}),
-      ...((replaceInterval || (!hasInterval && scheduledOn !== task.scheduledOn)) ? { scheduledOn, startsAt: null, endsAt: null } : {}),
+      ...((task.id==="new" && (replaceInterval || (!hasInterval && scheduledOn !== task.scheduledOn))) ? { scheduledOn, startsAt: null, endsAt: null } : {}),
       autoCompleteChildren: data.get("autoCompleteChildren") === "true",
       estimatedMinutes: number("estimatedMinutes"),
     };
@@ -346,7 +347,7 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
         </div> : <label>Scadenza facoltativa<input type="date" name="dueOn" defaultValue={task.dueOn ?? ""} />
           {replaceDeadline && <small>L’orario salvato sarà rimosso. Lascia vuoto per togliere la scadenza.</small>}
         </label>}
-        {hasInterval && !replaceInterval ? <div className="architect-time-saved">
+        {task.id!=="new"?<div className="architect-time-saved"><span>Pianificazione · {describeSchedule(task)}</span></div>:hasInterval && !replaceInterval ? <div className="architect-time-saved">
           <span>Intervallo salvato · {describeSchedule(task)}</span>
           <button type="button" onClick={() => { setReplaceInterval(true); draft.onChange(); setDirty(true); }}>Sostituisci intervallo</button>
         </div> : <label>Giorno pianificato<input type="date" name="scheduledOn" defaultValue={task.scheduledOn ?? ""} />
@@ -382,6 +383,7 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
       {module !== "time" && dirty && <span role="status"> Modifiche non salvate</span>}
     </form>
     <div ref={panels}>
+    {module === "time" && task.id !== "new" && <MissionSchedules taskId={task.id} taskTitle={task.title} disabled={!!task.deletedAt} />}
     {module === "time" && (task.id !== "new" && !task.deletedAt
       ? <TaskRecurrence taskId={task.id} configRef={recurrenceConfig} actions={timeAction} />
       : timeAction)}

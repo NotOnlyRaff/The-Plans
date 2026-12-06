@@ -6,7 +6,9 @@ import { areaIds, choice, intValue, priorities, statuses, stringValue, uuidValue
 const romeToday = "(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date";
 const activeStatus = "t.status not in ('COMPLETED', 'CANCELLED')";
 const isOverdue = `${activeStatus} and (coalesce(t.due_on < ${romeToday},false) or coalesce(t.due_at < CURRENT_TIMESTAMP,false))`;
-const isToday = `(t.scheduled_on = ${romeToday} or t.due_on = ${romeToday}
+const isToday = `(exists(select 1 from the_plan.schedule_blocks b where b.task_id=t.id and b.status<>'CANCELLED'
+ and (b.scheduled_date=${romeToday} or ((b.starts_at at time zone 'Europe/Rome')::date<=${romeToday}
+ and (coalesce(b.ends_at,b.starts_at) at time zone 'Europe/Rome')::date>=${romeToday}))) or t.due_on = ${romeToday}
   or (t.due_at at time zone 'Europe/Rome')::date = ${romeToday}
   or ((t.starts_at at time zone 'Europe/Rome')::date <= ${romeToday}
     and (coalesce(t.ends_at,t.starts_at) at time zone 'Europe/Rome')::date >= ${romeToday}))`;
@@ -21,8 +23,10 @@ const taskColumns = `
   t.id, t.title, t.description, t.notes, t.label, t.area_id as "areaId",
   t.project_id as "projectId", t.goal_id as "goalId", t.topic_id as "topicId", t.parent_id as "parentId",
   t.status, t.priority, t.importance, t.priority_mode as "priorityMode", t.essential, t.sort_order as "sortOrder",
-  t.due_on::text as "dueOn", t.due_at as "dueAt", t.scheduled_on::text as "scheduledOn",
-  t.starts_at as "startsAt", t.ends_at as "endsAt", t.estimated_minutes as "estimatedMinutes",
+  t.due_on::text as "dueOn", t.due_at as "dueAt", (select scheduled_date::text from the_plan.schedule_blocks b where b.task_id=t.id and b.origin='legacy' and b.status<>'CANCELLED' order by b.created_at desc limit 1) as "scheduledOn",
+  (select starts_at from the_plan.schedule_blocks b where b.task_id=t.id and b.origin='legacy' and b.status<>'CANCELLED' order by b.created_at desc limit 1) as "startsAt", (select ends_at from the_plan.schedule_blocks b where b.task_id=t.id and b.origin='legacy' and b.status<>'CANCELLED' order by b.created_at desc limit 1) as "endsAt", t.estimated_minutes as "estimatedMinutes",
+  (select min(coalesce(b.scheduled_date,(b.starts_at at time zone 'Europe/Rome')::date))::text from the_plan.schedule_blocks b where b.task_id=t.id and b.status='PLANNED' and coalesce(b.scheduled_date,(b.starts_at at time zone 'Europe/Rome')::date)>=${romeToday}) as "nextScheduledDate",
+  (select count(*)::int from the_plan.schedule_blocks b where b.task_id=t.id and b.status='PLANNED') as "plannedSessionCount",
   t.actual_minutes as "actualMinutes", t.auto_complete_children as "autoCompleteChildren", t.version,
   t.created_at as "createdAt", t.updated_at as "updatedAt", t.completed_at as "completedAt", t.deleted_at as "deletedAt",
   (${isOverdue}) as overdue,
@@ -49,12 +53,12 @@ export async function listTasks(db: Queryable, filter: Record<string, unknown> =
     const term = bind(stringValue(filter.q, "ricerca", 200).toLocaleLowerCase("it-IT"));
     conditions.push(`strpos(lower(concat_ws(' ',t.title,t.description,t.notes)),${term}) > 0`);
   }
-  const hasDate = "(t.due_on is not null or t.due_at is not null or t.scheduled_on is not null or t.starts_at is not null)";
+  const hasDate = "(t.due_on is not null or t.due_at is not null or exists(select 1 from the_plan.schedule_blocks b where b.task_id=t.id and b.status<>'CANCELLED'))";
   const view = filter.view ? choice(filter.view, ["today", "overdue", "inbox", "priorities", "planned", "dated", "undated", "recurring"] as const, "vista") : undefined;
   if (view === "today") conditions.push(isToday);
   if (view === "overdue") conditions.push(`(${isOverdue})`);
   if (view === "priorities") conditions.push(`${activeStatus} and t.priority in ('CRITICAL','HIGH')`);
-  if (view === "planned") conditions.push("(t.scheduled_on is not null or t.starts_at is not null)");
+  if (view === "planned") conditions.push("exists(select 1 from the_plan.schedule_blocks b where b.task_id=t.id and b.status<>'CANCELLED')");
   if (view === "dated") conditions.push(hasDate);
   if (view === "undated") conditions.push("not " + hasDate);
   if (view === "recurring") conditions.push("exists (select 1 from the_plan.recurrence_rules r where r.task_id=t.id and r.active)");
@@ -62,10 +66,11 @@ export async function listTasks(db: Queryable, filter: Record<string, unknown> =
     conditions.push(`${activeStatus} and t.parent_id is null and t.project_id is null and t.goal_id is null
       and t.topic_id is null and not exists (select 1 from membership m where m.id=t.id) and not ${hasDate}`);
   }
+  if (filter.planning === "unscheduled") conditions.push(`${activeStatus} and not exists(select 1 from the_plan.schedule_blocks b where b.task_id=t.id and b.status<>'CANCELLED') and not exists(select 1 from the_plan.recurrence_rules r where r.task_id=t.id and r.active)`);
   const order = choice(filter.order || "manual", ["manual", "data", "priorita", "importanza", "recente"] as const, "ordinamento");
   const ordering = {
     manual: "t.sort_order,t.created_at",
-    data: "coalesce(t.due_on,(t.due_at at time zone 'Europe/Rome')::date,t.scheduled_on,(t.starts_at at time zone 'Europe/Rome')::date) nulls last,t.created_at",
+    data: "coalesce(t.due_on,(t.due_at at time zone 'Europe/Rome')::date,(select min(coalesce(b.scheduled_date,(b.starts_at at time zone 'Europe/Rome')::date)) from the_plan.schedule_blocks b where b.task_id=t.id and b.status<>'CANCELLED')) nulls last,t.created_at",
     priorita: "case t.priority when 'CRITICAL' then 1 when 'HIGH' then 2 when 'MEDIUM' then 3 else 4 end,t.sort_order,t.created_at",
     importanza: "t.importance desc nulls last,case t.priority when 'CRITICAL' then 1 when 'HIGH' then 2 when 'MEDIUM' then 3 else 4 end,coalesce(t.due_on,(t.due_at at time zone 'Europe/Rome')::date) nulls last,t.sort_order,t.created_at",
     recente: "t.updated_at desc",

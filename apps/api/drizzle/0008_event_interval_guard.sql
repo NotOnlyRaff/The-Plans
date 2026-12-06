@@ -1,0 +1,4 @@
+ALTER TABLE "the_plan"."calendar_events" DROP CONSTRAINT "calendar_event_order";--> statement-breakpoint
+ALTER TABLE "the_plan"."calendar_events" ADD CONSTRAINT "calendar_event_order" CHECK ((
+    "the_plan"."calendar_events"."scheduled_date" is not null and "the_plan"."calendar_events"."starts_at" is null and "the_plan"."calendar_events"."ends_at" is null and ("the_plan"."calendar_events"."end_date" is null or "the_plan"."calendar_events"."end_date" >= "the_plan"."calendar_events"."scheduled_date")
+  ) or ("the_plan"."calendar_events"."scheduled_date" is null and "the_plan"."calendar_events"."end_date" is null and not "the_plan"."calendar_events"."all_day" and "the_plan"."calendar_events"."starts_at" is not null and "the_plan"."calendar_events"."ends_at" is not null and "the_plan"."calendar_events"."ends_at" > "the_plan"."calendar_events"."starts_at"));

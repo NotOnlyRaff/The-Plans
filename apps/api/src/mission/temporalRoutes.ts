@@ -1,132 +1,79 @@
-import type { CalendarEvent, CalendarRange, ScheduleBlock } from "@the-plan/contracts";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { MissionError, missionFailure, missionTransaction, writeAudit } from "./db.js";
-import { choice, instantValue, objectValue, stringValue, uuidValue } from "./validation.js";
-
-type Query = { from?: string; to?: string; areaId?: string };
-type Request = FastifyRequest<{ Params: { id: string }; Querystring: Query }>;
-const flexibility = ["FIXED", "FLEXIBLE"] as const;
-
-function interval(body: Record<string, unknown>) {
-  const startsAt = instantValue(body.startsAt);
-  const endsAt = instantValue(body.endsAt);
-  if (endsAt <= startsAt) throw new MissionError(400, "La fine deve seguire l'inizio.");
-  if (Date.parse(endsAt) - Date.parse(startsAt) > 31 * 86400000) throw new MissionError(400, "L'intervallo supera 31 giorni.");
-  return { startsAt, endsAt };
-}
-
-function input(body: unknown, kind: "block" | "event") {
-  const value = objectValue(body);
-  const allowed = kind === "block"
-    ? ["taskId", "startsAt", "endsAt", "flexibility"]
-    : ["title", "notes", "taskId", "projectId", "startsAt", "endsAt", "flexibility"];
-  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new MissionError(400, "Campo temporale non riconosciuto.");
-  return {
-    ...interval(value),
-    taskId: value.taskId == null && kind === "event" ? null : uuidValue(value.taskId),
-    projectId: kind === "event" && value.projectId != null ? uuidValue(value.projectId) : null,
-    title: kind === "event" ? stringValue(value.title, "titolo", 200, true) : null,
-    notes: kind === "event" && value.notes != null ? stringValue(value.notes, "note", 8000) : "",
-    flexibility: value.flexibility == null ? kind === "event" ? "FIXED" : "FLEXIBLE" : choice(value.flexibility, flexibility, "flessibilità"),
-  };
-}
-
-function handle(reply: FastifyReply, error: unknown) { return missionFailure(reply, error); }
+import { areaIds, choice, intValue, objectValue, uuidValue } from "./validation.js";
+import { calendarBounds, calendarRows, temporalColumns, writeTemporal } from "./temporalStore.js";
+import { patchOccurrence } from "./recurrenceRoutes.js";
+import { findTask } from "./taskRead.js";
+import { createTaskRecord, taskInput } from "./taskWrite.js";
+import { temporalInput } from "./temporalValues.js";
 
 export function registerTemporalRoutes(app: FastifyInstance, pool: Pool) {
-  app.get<{ Querystring: Query }>("/calendar", async (request, reply) => {
-    try {
-      const { from, to, areaId } = request.query;
-      const start = instantValue(from);
-      const end = instantValue(to);
-      if (end <= start || Date.parse(end) - Date.parse(start) > 366 * 86400000) {
-        throw new MissionError(400, "Indica un intervallo da uno a 366 giorni.");
-      }
-      const area = areaId == null ? null : stringValue(areaId, "area", 80, true);
-      const [blocks, events] = await Promise.all([
-        pool.query<ScheduleBlock>(`select b.id,b.task_id as "taskId",b.occurrence_key as "occurrenceKey",
-          b.starts_at as "startsAt",b.ends_at as "endsAt",b.flexibility,t.title as "taskTitle",t.area_id as "areaId"
-          from the_plan.schedule_blocks b join the_plan.tasks t on t.id=b.task_id
-          where b.starts_at < $2 and b.ends_at > $1 and t.deleted_at is null
-          and ($3::text is null or t.area_id=$3 or exists
-            (select 1 from the_plan.task_areas a where a.task_id=t.id and a.area_id=$3))
-          order by b.starts_at,b.id limit 2000`, [start, end, area]),
-        pool.query<CalendarEvent>(`select e.id,e.title,e.notes,e.task_id as "taskId",e.project_id as "projectId",
-          e.starts_at as "startsAt",e.ends_at as "endsAt",e.flexibility
-          from the_plan.calendar_events e left join the_plan.tasks t on t.id=e.task_id
-          where e.starts_at < $2 and e.ends_at > $1 and ($3::text is null or t.area_id=$3)
-          order by e.starts_at,e.id limit 2000`, [start, end, area]),
-      ]);
-      const occupied = [...blocks.rows, ...events.rows].sort((a, b) =>
-        new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
-      const conflicts: CalendarRange["conflicts"] = [];
-      for (let a = 0; a < occupied.length; a++) for (let b = a + 1; b < occupied.length; b++) {
-        const first = occupied[a]; const second = occupied[b];
-        if (first && second && new Date(second.startsAt).getTime() >= new Date(first.endsAt).getTime()) break;
-        if (first && second && first.startsAt < second.endsAt) {
-          conflicts.push({ first: first.id, second: second.id });
-        }
-      }
-      return { blocks: blocks.rows, events: events.rows, conflicts } satisfies CalendarRange;
-    } catch (error) { return handle(reply, error); }
+  app.get<{Params:{id:string};Querystring:{limit?:string;offset?:string}}>("/tasks/:id/schedules",async(req,reply)=>{
+    try{
+      const id=uuidValue(req.params.id),limit=intValue(Number(req.query.limit??25),"limite",1,100),offset=intValue(Number(req.query.offset??0),"offset",0,Number.MAX_SAFE_INTEGER);
+      const rows=await pool.query(`select ${temporalColumns},b.occurrence_key as "occurrenceKey",t.title as "taskTitle",t.area_id as "areaId" from the_plan.schedule_blocks b join the_plan.tasks t on t.id=b.task_id
+        where b.task_id=$1 and b.status<>'CANCELLED' order by coalesce(b.scheduled_date,(b.starts_at at time zone 'Europe/Rome')::date),b.starts_at,b.id limit $2 offset $3`,[id,limit+1,offset]);
+      return {records:rows.rows.slice(0,limit),hasMore:rows.rows.length>limit};
+    }catch(e){return missionFailure(reply,e);}
   });
-
-  app.post("/schedule-blocks", async (request, reply) => {
+  app.post("/calendar/quick-task",async(req,reply)=>{
     try {
-      const value = input(request.body, "block");
-      return reply.code(201).send(await missionTransaction(pool, async (db) => {
-        const task = await db.query("select id from the_plan.tasks where id=$1 and deleted_at is null", [value.taskId]);
-        if (!task.rowCount) throw new MissionError(404, "Task non trovato.");
-        const result = await db.query(`insert into the_plan.schedule_blocks(task_id,starts_at,ends_at,flexibility)
-          values($1,$2,$3,$4) returning id`, [value.taskId, value.startsAt, value.endsAt, value.flexibility]);
-        const id = result.rows[0].id as string;
-        await writeAudit(db, value.taskId!, "SCHEDULE_BLOCK_CREATED", { blockId: id });
-        return { id };
-      }));
-    } catch (error) { return handle(reply, error); }
+      const body=objectValue(req.body);
+      const input=taskInput(body.task);
+      const result=await missionTransaction(pool,async db=>{
+        const task=await createTaskRecord(db,input);
+        const block=await writeTemporal(db,false,temporalInput({...objectValue(body.schedule),taskId:task.id},false));
+        return {task:await findTask(db,task.id),block};
+      });
+      return reply.code(201).send(result);
+    } catch(e) {return missionFailure(reply,e);}
   });
-
-  app.post("/calendar-events", async (request, reply) => {
+  app.get<{ Querystring: {from?: string;to?: string;areaId?: string;taskId?: string} }>("/calendar",async(req,reply)=>{
     try {
-      const value = input(request.body, "event");
-      const result = await pool.query(`insert into the_plan.calendar_events
-        (title,notes,task_id,project_id,starts_at,ends_at,flexibility)
-        values($1,$2,$3,$4,$5,$6,$7) returning id`,
-        [value.title, value.notes, value.taskId, value.projectId, value.startsAt, value.endsAt, value.flexibility]);
-      return reply.code(201).send({ id: result.rows[0].id });
-    } catch (error) { return handle(reply, error); }
+      const {start,end}=calendarBounds(req.query.from,req.query.to);
+      return await missionTransaction(pool,db=>calendarRows(db,start,end,req.query.areaId?choice(req.query.areaId,areaIds,"area"):null,req.query.taskId ? uuidValue(req.query.taskId):null));
+    } catch(e) { return missionFailure(reply,e); }
   });
-
-  for (const [path, table] of [["/schedule-blocks/:id", "schedule_blocks"], ["/calendar-events/:id", "calendar_events"]] as const) {
-    app.patch(path, async (request: Request, reply) => {
-      try {
-        const id = uuidValue(request.params.id);
-        const body = objectValue(request.body);
-        if (!Object.keys(body).length || Object.keys(body).some((key) => !["startsAt", "endsAt", "flexibility"].includes(key))) {
-          throw new MissionError(400, "Specifica orario o flessibilità.");
-        }
-        const before = await pool.query<{ startsAt: string; endsAt: string }>(
-          `select starts_at as "startsAt",ends_at as "endsAt" from the_plan.${table} where id=$1`, [id]);
-        if (!before.rows[0]) throw new MissionError(404, "Elemento temporale non trovato.");
-        const current = before.rows[0];
-        const { startsAt, endsAt } = interval({
-          startsAt: body.startsAt ?? new Date(current.startsAt).toISOString(),
-          endsAt: body.endsAt ?? new Date(current.endsAt).toISOString(),
-        });
-        const mode = body.flexibility == null ? null : choice(body.flexibility, flexibility, "flessibilità");
-        await pool.query(`update the_plan.${table} set starts_at=$2,ends_at=$3,
-          flexibility=coalesce($4,flexibility),updated_at=now() where id=$1`, [id, startsAt, endsAt, mode]);
-        return reply.code(204).send();
-      } catch (error) { return handle(reply, error); }
+  for (const [path,event] of [["/schedule-blocks",false],["/calendar-events",true]] as const) {
+    app.post(path,async(req,reply)=>{
+      try { const value=temporalInput(req.body,event); return reply.code(201).send(await missionTransaction(pool,db=>writeTemporal(db,event,value))); }
+      catch(e) { return missionFailure(reply,e); }
     });
-    app.delete(path, async (request: Request, reply) => {
+    app.patch<{Params:{id:string}}>(path+"/:id",async(req,reply)=>{
       try {
-        const id = uuidValue(request.params.id);
-        const result = await pool.query(`delete from the_plan.${table} where id=$1`, [id]);
-        if (!result.rowCount) throw new MissionError(404, "Elemento temporale non trovato.");
-        return reply.code(204).send();
-      } catch (error) { return handle(reply, error); }
+        const id=uuidValue(req.params.id);
+        return await missionTransaction(pool,async db=>{
+          const table=event?"calendar_events":"schedule_blocks";
+          const old=(await db.query(`select *,scheduled_date::text as scheduled_date,end_date::text as end_date from the_plan.${table} where id=$1`,[id])).rows[0];
+          const body=objectValue(req.body);
+          const base=old ? {occurrenceKey:event?undefined:old.occurrence_key,taskId:old.task_id,projectId:event?old.project_id:undefined,title:event?old.title:undefined,notes:event?old.notes:undefined,
+            areaId:event?old.area_id:undefined,date:old.scheduled_date ? String(old.scheduled_date).slice(0,10):null,endDate:old.end_date ? String(old.end_date).slice(0,10):null,
+            startsAt:old.starts_at?.toISOString()??null,endsAt:old.ends_at?.toISOString()??null,allDay:old.all_day,status:old.status,flexibility:old.flexibility} : {};
+          // pg date values are strings with the default date parser.
+          return writeTemporal(db,event,temporalInput({...base,...body},event),id);
+        });
+      } catch(e) { return missionFailure(reply,e); }
+    });
+    app.delete<{Params:{id:string};Querystring:{version?:string}}>(path+"/:id",async(req,reply)=>{
+      try {
+        const table=event?"calendar_events":"schedule_blocks";
+        const id=uuidValue(req.params.id);
+        const row=await missionTransaction(pool,async db=>{
+          const result=await db.query(`select *,scheduled_date::text as scheduled_date,end_date::text as end_date from the_plan.${table} where id=$1 for update`,[id]);
+          const old=result.rows[0];
+          if (!old) return null;
+
+          if (Number(req.query.version)!==old.version) throw new MissionError(409,"La pianificazione è cambiata.",{code:"VERSION",current:old});
+          await db.query(`update the_plan.${table} set status='CANCELLED',version=version+1,updated_at=now() where id=$1`,[id]);
+          if(!event&&old.occurrence_key&&old.status!=="COMPLETED")await patchOccurrence(db,old.task_id,old.occurrence_key,{scheduledDate:null,scheduledTime:null},undefined,false);
+          await db.query("insert into the_plan.temporal_history(target_id,kind,action,before) values($1,$2,'CANCELLED',$3)",[id,table,old]);
+          if (old.task_id) {await db.query("update the_plan.tasks set version=version+1,updated_at=now() where id=$1",[old.task_id]); await writeAudit(db,old.task_id,"SCHEDULE_CANCELLED",{before:old});}
+          return {id};
+        });
+        return row??reply.code(404).send({message:"Elemento non trovato."});
+      } catch(e) { return missionFailure(reply,e); }
     });
   }
+  app.get("/temporal/timezone",async()=>({timezone:"Europe/Rome",weekStartsOn:1,locale:"it-IT",mode:choice("local",["local"],"modalità")}));
 }

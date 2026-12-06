@@ -14,6 +14,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createApp } from "../../src/app.js";
 import { connectDemo, demoConfig, DemoGuardError, demoRoot, verifyDemoDatabase, writeDemoMarker } from "./guard.js";
+import { seedTemporalDemo } from "./temporal.js";
 import { seedDemo } from "./seed.js";
 
 const DATASET = "sprint-03.5-v1";
@@ -61,7 +62,9 @@ async function main() {
 
     const { rows } = await pool.query<{ total: number }>("select count(*)::int as total from the_plan.tasks");
     if ((rows[0]?.total ?? 0) > 0) {
-      console.log("[demo] La demo contiene già dati: nessun nuovo popolamento (usa «pnpm demo:reset» per ripartire da zero).");
+      console.log("[demo] Contenuti esistenti preservati; verifico soltanto gli esempi temporali aggiuntivi.");
+      const temporalApp=createApp({checkDatabase:()=>pool.query("select 1"),pool});
+      try { console.log("[demo] Temporal Command:",await seedTemporalDemo(temporalApp,pool)); } finally { await temporalApp.close(); }
       console.log("[demo] Contenuti:", await counts(pool));
       return;
     }
@@ -71,6 +74,7 @@ async function main() {
     const app = createApp({ checkDatabase: () => pool.query("select 1"), pool });
     try {
       const summary = await seedDemo(app);
+      await seedTemporalDemo(app,pool);
       await pool.query(`insert into demo_meta.environment (key, value) values ('dataset', $1), ('seeded_at', now()::text)
         on conflict (key) do update set value = excluded.value, updated_at = now()`, [DATASET]);
       console.log("[demo] Popolamento completato tramite le API:", summary);

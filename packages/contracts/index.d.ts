@@ -12,3 +12,6 @@ export type * from "./missions.js";
 export type * from "./recurrence.js";
 export type * from "./worlds.js";
 export type * from "./temporal.js";
+export type * from "./ai.js";
+
+export * from "./planning.js";
