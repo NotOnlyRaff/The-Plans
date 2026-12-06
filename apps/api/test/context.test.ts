@@ -28,8 +28,10 @@ describe("bounded context", () => {
       ] })
       .mockResolvedValueOnce({ rows: [{ id: "memory", content: "Preferisco musica", version: 3, updated_at: now }] });
     const result = await composeContext({ query } as unknown as Pool, base, new AbortController().signal);
-    expect(result.turns.map((turn) => turn.role)).toEqual(["user", "assistant", "user"]);
-    expect(result.turns[2]?.content).toContain(base.currentMessage);
+    expect(result.turns.map((turn) => turn.role)).toEqual(["user", "assistant", "user", "user"]);
+    expect(result.turns[2]?.content).toContain("Preferisco musica");
+    expect(result.turns.at(-1)?.content).toBe(base.currentMessage);
+    expect(result.turns.filter((turn) => turn.content === base.currentMessage)).toHaveLength(1);
     expect(result.sharedSources.map((source) => source.id)).toEqual(["second", "first", "memory"]);
     expect(query.mock.calls[1]?.[0]).toContain("shared_connection_ids @>");
   });

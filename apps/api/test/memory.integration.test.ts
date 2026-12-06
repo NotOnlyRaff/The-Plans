@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { registerMemoryRoutes } from "../src/memory/routes.js";
 import { composeContext } from "../src/context/compose.js";
 import { authorizeContextForEgress } from "../src/context/authorize.js";
+import { createContextComposer } from "../src/context/index.js";
 
 const url = process.env.THE_PLAN_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -100,7 +101,7 @@ suite("memory persistence in isolated PostgreSQL", () => {
         payload: { version: memory.version, sharedConnectionIds: [firstConnection] } });
       expect(grant.statusCode).toBe(200);
       const signal = new AbortController().signal;
-      const selected = await composeContext(pool, input, signal);
+      const selected = await createContextComposer(pool)(input, signal);
       expect(selected.sharedSources.map((source) => source.id)).toContain(memory.id);
       expect((await composeContext(pool, { ...input, connectionId: secondConnection }, signal)).sharedSources).toEqual([]);
       const revocation = await app.inject({ method: "PATCH", url: `/memory/${memory.id}`,
