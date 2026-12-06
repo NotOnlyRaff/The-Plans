@@ -258,7 +258,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
         </div>
       )}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
-      {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} />}
+      {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => void openConversation(id, messageId)} />}
       {section === "usage" && <Usage />}
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>

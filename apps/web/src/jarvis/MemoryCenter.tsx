@@ -13,7 +13,10 @@ const statusLabels: Record<PersonalMemory["status"], string> = {
   superseded: "Superato", deleted: "Eliminato",
 };
 
-export function MemoryCenter({ connectionId }: { connectionId: string | null }) {
+export function MemoryCenter({ connectionId, onOpenConversation }: {
+  connectionId: string | null;
+  onOpenConversation: (conversationId: string, messageId: string) => void;
+}) {
   const [items, setItems] = useState<PersonalMemory[]>([]);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
@@ -94,6 +97,14 @@ export function MemoryCenter({ connectionId }: { connectionId: string | null }) 
     finally { setBusy(false); }
   }
 
+  async function openSource(item: PersonalMemory) {
+    if (item.source?.kind !== "conversation_message") return;
+    try {
+      const source = await aiRequest<{ conversationId: string; messageId: string }>(`/memory/sources/conversation_message/${item.source.id}`);
+      onOpenConversation(source.conversationId, source.messageId);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "La fonte non è più disponibile."); }
+  }
+
   return <section className="jv-memory" aria-label="Memory Center">
     <header className="jv-memory__head"><h3>Memoria</h3><span>Ricordi locali verificabili</span></header>
     <form className="jv-memory__create" onSubmit={(event) => void create(event)}>
@@ -124,6 +135,7 @@ export function MemoryCenter({ connectionId }: { connectionId: string | null }) 
       </form>}
       <details><summary>Fonte e controlli</summary>
         <p>Fonte: {item.source?.title ?? (item.provenance === "explicit" ? "Inserita da te" : "Fonte non disponibile")}</p>
+        {item.source?.kind === "conversation_message" && <button type="button" onClick={() => void openSource(item)}>Apri il passaggio originale</button>}
         <p>Aggiornata il {new Date(item.updatedAt).toLocaleDateString("it-IT")}. Versione {item.version}.</p>
         <p>Condivisa con {item.sharedConnectionIds.length} connessioni.</p>
         {item.supersedesId && <p>Sostituisce un ricordo precedente. La nuova condivisione richiede consenso esplicito.</p>}

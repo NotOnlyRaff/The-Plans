@@ -50,6 +50,11 @@ suite("memory persistence in isolated PostgreSQL", () => {
       expect(search.json<{ items: { conversationId: string }[] }>().items.some((item) => item.conversationId === id)).toBe(true);
       const page = await app.inject({ method: "GET", url: `/memory/conversations/${id}/messages?limit=1` });
       expect(page.json<{ items: unknown[] }>().items).toHaveLength(1);
+      const messageId = (page.json<{ items: { id: string }[] }>().items[0])!.id;
+      const source = await app.inject({ method: "GET", url: `/memory/sources/conversation_message/${messageId}` });
+      expect(source.json<{ conversationId: string; messageId: string }>()).toMatchObject({ conversationId: id, messageId });
+      await pool.query("update the_plan.ai_conversations set deleted_at=now() where id=$1", [id]);
+      expect((await app.inject({ method: "GET", url: `/memory/sources/conversation_message/${messageId}` })).statusCode).toBe(404);
     } finally {
       await pool.query("delete from the_plan.ai_conversations where id=$1", [id]);
       await app.close();

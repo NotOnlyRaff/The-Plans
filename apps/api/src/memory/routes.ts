@@ -15,6 +15,16 @@ function validContent(value: unknown): value is string {
 
 /** Local memory API. The Agency composition root mounts this module during integration. */
 export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environment: Environment) {
+  app.get<{ Params: { kind: string; id: string } }>("/memory/sources/:kind/:id", async ({ params }, reply) => {
+    if (!uuid.test(params.id) || params.kind !== "conversation_message") return reply.code(400).send({ code: "unsupported_source" });
+    const { rows } = await pool.query<{ messageId: string; conversationId: string; title: string; status: string; createdAt: Date }>(
+      `select m.id as "messageId",m.conversation_id as "conversationId",c.title,m.status,m.created_at as "createdAt"
+       from the_plan.ai_messages m join the_plan.ai_conversations c on c.id=m.conversation_id
+       where m.id=$1 and c.deleted_at is null`, [params.id]);
+    if (!rows[0]) return reply.code(404).send({ code: "source_unavailable", message: "La conversazione sorgente non è più disponibile." });
+    return rows[0];
+  });
+
   app.get<{ Querystring: { q?: string; role?: string; from?: string; to?: string; limit?: string; offset?: string } }>("/memory/conversations/search", async ({ query }, reply) => {
     const limit = Number(query.limit ?? 30), offset = Number(query.offset ?? 0);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return reply.code(400).send({ code: "invalid_page" });
