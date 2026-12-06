@@ -38,6 +38,32 @@ async function assertDependenciesToken(db: Queryable, query: Record<string, unkn
   if (current !== token) throw new MissionError(409, "Le dipendenze di questa missione sono cambiate altrove. La tua modifica non è stata salvata.", { code: "VERSION", current });
 }
 
+/** Sprint 05.3 · aggiunta di un prerequisito in una transazione già aperta (stesse regole della rotta, riusata dal Proposal Engine). */
+export async function addDependencyRecord(db: Queryable, id: string, dependency: string, query: Record<string, unknown> = {}, origin?: string) {
+  await assertLiveTask(db, id);
+  await assertLiveTask(db, dependency);
+  if (id === dependency) invalid("Un'attività non può dipendere da sé stessa.");
+  await assertDependenciesToken(db, query, [id, dependency]);
+  await assertDependencyOutsideHierarchy(db, id, dependency);
+  const cycle = await db.query(`with recursive chain as (
+    select dependency_id from the_plan.task_dependencies where task_id=$2
+    union select d.dependency_id from chain c join the_plan.task_dependencies d on d.task_id=c.dependency_id
+  ) select 1 from chain where dependency_id=$1 limit 1`, [id, dependency]);
+  if (cycle.rowCount) invalid("Il collegamento creerebbe un ciclo di dipendenze.");
+  const result = await db.query("insert into the_plan.task_dependencies(task_id,dependency_id) values($1,$2) on conflict do nothing", [id, dependency]);
+  if (result.rowCount) await writeAudit(db, id, "DEPENDENCY_ADDED", { dependency }, origin);
+  return Boolean(result.rowCount);
+}
+
+/** Sprint 05.3 · nuova voce di checklist in una transazione già aperta. */
+export async function addChecklistRecord(db: Queryable, id: string, text: string, origin?: string) {
+  await assertLiveTask(db, id);
+  const { rows } = await db.query<{ id: string }>(`insert into the_plan.task_checklist_items (task_id,text,sort_order)
+    select $1,$2,coalesce(max(sort_order),0)+1 from the_plan.task_checklist_items where task_id=$1 returning id`, [id, text]);
+  await writeAudit(db, id, "CHECKLIST_ADDED", {}, origin);
+  return rows[0]!;
+}
+
 export function registerTaskRoutes(app: FastifyInstance, pool: Pool) {
   function route(method: "GET" | "POST" | "PATCH" | "DELETE" | "PUT", url: string, handler: (request: Request, reply: FastifyReply) => Promise<unknown>) {
     app.route({ method, url, async handler(request: Request, reply) {
@@ -90,13 +116,7 @@ export function registerTaskRoutes(app: FastifyInstance, pool: Pool) {
     const id = uuidValue(params.id);
     const input = objectValue(body);
     const text = stringValue(input.text, "voce checklist", 500, true);
-    const result = await missionTransaction(pool, async (db) => {
-      await assertLiveTask(db, id);
-      const { rows } = await db.query<{ id: string }>(`insert into the_plan.task_checklist_items (task_id,text,sort_order)
-        select $1,$2,coalesce(max(sort_order),0)+1 from the_plan.task_checklist_items where task_id=$1 returning id`, [id, text]);
-      await writeAudit(db, id, "CHECKLIST_ADDED");
-      return rows[0];
-    });
+    const result = await missionTransaction(pool, (db) => addChecklistRecord(db, id, text));
     return reply.code(201).send(result);
   });
 
@@ -157,20 +177,7 @@ export function registerTaskRoutes(app: FastifyInstance, pool: Pool) {
   route("PUT", "/tasks/:id/dependencies/:item", async ({ params, query }, reply) => {
     const id = uuidValue(params.id);
     const dependency = uuidValue(params.item);
-    await missionTransaction(pool, async (db) => {
-      await assertLiveTask(db, id);
-      await assertLiveTask(db, dependency);
-      if (id === dependency) invalid("Un'attività non può dipendere da sé stessa.");
-      await assertDependenciesToken(db, query, [id, dependency]);
-      await assertDependencyOutsideHierarchy(db, id, dependency);
-      const cycle = await db.query(`with recursive chain as (
-        select dependency_id from the_plan.task_dependencies where task_id=$2
-        union select d.dependency_id from chain c join the_plan.task_dependencies d on d.task_id=c.dependency_id
-      ) select 1 from chain where dependency_id=$1 limit 1`, [id, dependency]);
-      if (cycle.rowCount) invalid("Il collegamento creerebbe un ciclo di dipendenze.");
-      const result = await db.query("insert into the_plan.task_dependencies(task_id,dependency_id) values($1,$2) on conflict do nothing", [id, dependency]);
-      if (result.rowCount) await writeAudit(db, id, "DEPENDENCY_ADDED", { dependency });
-    });
+    await missionTransaction(pool, (db) => addDependencyRecord(db, id, dependency, query));
     return reply.code(204).send();
   });
 

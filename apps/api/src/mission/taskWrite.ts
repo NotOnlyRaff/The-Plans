@@ -203,8 +203,12 @@ export function createTask(pool: Pool, body: unknown) {
 }
 
 export function updateTask(pool: Pool, id: string, body: unknown): Promise<TaskSummary & { autoCompletionReady?: boolean }> {
-  return missionTransaction(pool, async (db) => {
-    const input = taskInput(body);
+  return missionTransaction(pool, (db) => updateTaskRecord(db, id, taskInput(body)));
+}
+
+/** Sprint 05.3 · stessa modifica di updateTask dentro una transazione già aperta (Proposal Engine di JARVIS). */
+export async function updateTaskRecord(db: Queryable, id: string, input: TaskInput): Promise<TaskSummary & { autoCompletionReady?: boolean }> {
+  {
     const task = await assertLiveTask(db, id);
     if (input.version !== undefined && task.version !== input.version) throw new MissionError(409, "L'attività è cambiata. Riaprila prima di salvare.", { code: "VERSION", current: task });
     if (input.parentId && input.parentId !== task.parentId) {
@@ -245,7 +249,7 @@ export function updateTask(pool: Pool, id: string, body: unknown): Promise<TaskS
       if (ready.rowCount) return { ...await findTask(db, id), autoCompletionReady: true };
     }
     return findTask(db, id);
-  });
+  }
 }
 
 export function completeTaskBranch(pool: Pool, id: string, body: unknown) {

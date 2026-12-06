@@ -5,7 +5,12 @@
   "type": "module",
   "types": "./index.d.ts",
   "exports": {
-    ".": { "types": "./index.d.ts" }
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./*": {
+      "types": "./*.d.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
