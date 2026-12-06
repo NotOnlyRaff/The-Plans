@@ -4,6 +4,7 @@ import type {
   AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
+import { MemoryCenter } from "./MemoryCenter";
 import "./jarvis-ai.css";
 
 const modes: { id: AiMode; label: string }[] = [
@@ -29,7 +30,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
-  const [section, setSection] = useState<"chat" | "accounts" | "usage" | "settings">("chat");
+  const [section, setSection] = useState<"chat" | "memory" | "accounts" | "usage" | "settings">("chat");
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -158,9 +159,9 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
       {statusError && <p role="alert" className="jv-ai__alert">{statusError} JARVIS resta disponibile per i comandi locali.</p>}
 
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
-        {(["chat", "accounts", "usage", "settings"] as const).map((id) => (
+        {(["chat", "memory", "accounts", "usage", "settings"] as const).map((id) => (
           <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
-            {{ chat: "Chat", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
+            {{ chat: "Chat", memory: "Memoria", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
         <button type="button" className="jv-ai__local" onClick={onCommand}>Comandi locali ↗</button>
@@ -224,6 +225,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
         </div>
       )}
       {section === "accounts" && <Accounts status={status} onChanged={refreshStatus} onError={setNotice} />}
+      {section === "memory" && <MemoryCenter connectionId={active?.id ?? null} />}
       {section === "usage" && <Usage />}
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>
