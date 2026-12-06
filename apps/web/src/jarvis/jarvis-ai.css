@@ -90,3 +90,15 @@
 .jv-memory__actions { margin-top: .6rem; }
 .jv-ai__history-search { display: block; padding: .5rem; }
 .jv-ai__history-search input { width: 100%; padding: .5rem; color: #efffff; background: #0a2335; border: 1px solid #377187; border-radius: .45rem; font: inherit; }
+.jv-agent { border: 1px solid #478a9866; border-radius: .5rem; padding: .5rem .7rem; background: #081e2bd9; max-height: 28vh; overflow: auto; }
+.jv-agent > summary { cursor: pointer; color: #d6f7fa; font-weight: 600; }
+.jv-agent section { margin-top: .6rem; padding-top: .4rem; border-top: 1px solid #7dbcc42c; }
+.jv-agent h4 { margin: 0 0 .35rem; font-size: 13px; color: #b7e9ef; }
+.jv-agent :is(ol, ul) { display: grid; gap: .3rem; padding-left: 1.25rem; }
+.jv-agent li { overflow-wrap: anywhere; }
+.jv-agent small { color: #a4cbd3; }
+.jv-agent__proposals { list-style: none; padding: 0 !important; }
+.jv-agent__proposals > li { padding: .6rem; border-left: 2px solid #86d6de; background: #0e2b3b99; }
+.jv-agent__proposals > li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.jv-agent__proposals p { margin: .35rem 0; }
+.jv-agent__actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }

@@ -4,6 +4,8 @@ import type {
   AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
+import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
+import { AgentExperience } from "./AgentExperience";
 import { MemoryCenter } from "./MemoryCenter";
 import "./jarvis-ai.css";
 
@@ -32,6 +34,8 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const [conversation, setConversation] = useState<AiConversation | null>(null);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
+  const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
+  const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
   const [section, setSection] = useState<"chat" | "memory" | "accounts" | "usage" | "settings">("chat");
   const abortRef = useRef<AbortController | null>(null);
@@ -73,7 +77,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const modelsError = current?.error;
 
   async function openConversation(id: string, messageId?: string) {
-    try { setTargetMessageId(messageId ?? null); setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
+    try { if (conversation?.id !== id) setAgentEvents([]); setTargetMessageId(messageId ?? null); setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
     catch (error) { setNotice(errorText(error)); }
   }
 
@@ -124,6 +128,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
     const controller = new AbortController();
     abortRef.current = controller;
     setStreaming({ conversationId, text: "" });
+    setAgentEvents([]);
     setDraft("");
     try {
       await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode }, (streamEvent) => {
@@ -134,6 +139,8 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
           setStreaming((current) => current && { ...current, text: current.text + streamEvent.text });
         } else if (streamEvent.type === "error") {
           setNotice(streamEvent.text);
+        } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
+          setAgentEvents((current) => [...current.slice(-39), streamEvent as JarvisAgentEvent]);
         }
       }, controller.signal);
     } catch (error) {
@@ -142,6 +149,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
       abortRef.current = null;
       setStreaming(null);
       await openConversation(conversationId);
+      setProposalRefreshKey((current) => current + 1);
       void refreshConversations();
       void refreshStatus();
     }
@@ -235,6 +243,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
               <ol ref={threadRef} aria-live="polite">
                 {thread.map((message) => <MessageItem key={message.id} message={message} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
               </ol>
+              <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} />
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
                 <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
                 <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}
