@@ -9,3 +9,4 @@ export * from "./ai-schema.js";
 export * from "./memory-schema.js";
 export * from "./agency-schema.js";
 export * from "./strategic-schema.js";
+export * from "./economic-schema.js";

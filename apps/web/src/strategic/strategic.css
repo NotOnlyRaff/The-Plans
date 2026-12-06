@@ -51,3 +51,7 @@
 .strat-time { display: grid; gap: .75rem; min-width: 0; border-inline-start: 1px solid #679ca967; padding-inline-start: .75rem; }
 .strat-time table { min-width: min(100%, 28rem); }
 .strat-time fieldset { gap: .65rem; }
+.econ-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 200px),1fr)); gap: .75rem; }
+.econ-stats > div { padding: .65rem; border-inline-start: 1px solid #679ca967; background: #102331a6; }
+.econ-stats dt, .econ-notes { color: #b7cfda; }
+.econ-stats dd { font-variant-numeric: tabular-nums; color: #effbff; font-size: 1.15rem; }

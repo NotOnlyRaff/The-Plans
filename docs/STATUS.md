@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 06.2 · Economic Intelligence
+
+Su `dev`: Economic Center, registro manuale riconciliato, simulazioni persistenti e confronto con le dimensioni Tempo e Strategia. Migrazione `0017` verificata su PostgreSQL isolato da zero e dalla `0016`. [Uso, contratti, test e limiti](sprint-06.2.md).
+
 ## Sprint 06.1 · Temporal Intelligence
 
 Su `dev`: fotografia temporale versionata, analisi Macro, Micro e Dinamica, alternative persistenti e confronto. I dati sono importati dai servizi canonici. [Uso, contratti, prove e limiti](sprint-06.1.md).

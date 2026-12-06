@@ -12,6 +12,7 @@ import { registerStrategicGoals } from "./goals.js";
 import { simulateScenario, type ScenarioData } from "./scenario.js";
 import { captureTimeSnapshot } from "./timeSnapshot.js";
 import { evaluateTime, readSelection, readTimeHypotheses } from "./timeAnalysis.js";
+import { analyzeEconomicStudy, economicFreshness } from "../economic/scenario.js";
 import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
@@ -45,7 +46,7 @@ async function normalize(pool: Pool, kind: StrategicKind, input: unknown, record
   if (kind === "vision") return vision(input);
   if (kind === "scenario") {
     const simulated = await analyze(pool, input, recordId);
-    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.temporalAnalysis ? 2 : 1 };
+    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 };
   }
   if (kind === "indicator") return indicator(input);
   const data = object(input);
@@ -71,7 +72,11 @@ async function normalize(pool: Pool, kind: StrategicKind, input: unknown, record
 
 async function analyze(pool: Pool, input: unknown, recordId?: string) {
   const raw = object(input);
-  const result: ScenarioData = simulateScenario(raw.temporalStudy == null ? raw : { ...raw, temporal: {} });
+  const result: ScenarioData = simulateScenario({
+    ...raw,
+    temporal: raw.temporalStudy == null ? raw.temporal : {},
+    economic: raw.economicStudy == null ? raw.economic : { currency: "EUR" },
+  }, raw.economicStudy != null && raw.temporalStudy == null && raw.temporal == null ? 1830 : 366);
   let temporalAnalysis;
   if (raw.temporalStudy != null) {
     const study = object(raw.temporalStudy);
@@ -95,7 +100,9 @@ async function analyze(pool: Pool, input: unknown, recordId?: string) {
     if (study.fingerprint && snapshot.fingerprint !== study.fingerprint) throw new StrategicError(409, "Il piano è cambiato dopo l’importazione. Aggiorna la fotografia e riprova.");
     temporalAnalysis = evaluateTime(snapshot, hypotheses);
   }
-  if (!result.strategic?.goalId) return { ...result, affectedGoals: [], temporalAnalysis };
+  const economicAnalysis = raw.economicStudy == null ? undefined
+    : await analyzeEconomicStudy(pool, raw.economicStudy, result.from, result.to, temporalAnalysis?.input.changes.length ?? 0, recordId);
+  if (!result.strategic?.goalId) return { ...result, affectedGoals: [], temporalAnalysis, economicAnalysis };
   const goal = result.strategic.goalId;
   const { rows } = await pool.query<{ id: string; title: string; revision: string; direct: boolean }>(`
     with recursive affected(id) as (
@@ -109,12 +116,14 @@ async function analyze(pool: Pool, input: unknown, recordId?: string) {
     from affected a join the_plan.goals g on g.id=a.id order by (g.id=$1) desc,direct desc,g.title,g.id limit 52`, [goal]);
   if (!rows.length) invalid("L’obiettivo di partenza non è disponibile.");
   if (rows.length === 52) result.limitations.push("Mostrati i primi 50 obiettivi dipendenti.");
-  return { ...result, temporalAnalysis, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
+  return { ...result, temporalAnalysis, economicAnalysis, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
     source: { id: rows[0]!.id, revision: rows[0]!.revision, title: rows[0]!.title } };
 }
 
 export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
   registerStrategicGoals(app, pool, respond);
+  app.get<{ Params: { id: string } }>("/strategic/economic/:id/freshness", ({ params }, reply) =>
+    respond(reply, () => economicFreshness(pool, id(params.id))));
   app.post("/strategic/time/snapshot", ({ body }, reply) => respond(reply, async () => {
     const raw = object(body);
     const from = date(raw.from), to = date(raw.to);

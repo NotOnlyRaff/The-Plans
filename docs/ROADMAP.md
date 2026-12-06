@@ -8,6 +8,8 @@
 | Sprint 04 | Completato e verificato; in revisione finale. Temporal Command: vedi [stato e collaudo](sprint-04-temporal-command.md) |
 | Sprint 05.1 | FASE B JARVIS Intelligence Foundation implementata e verificata con simulatore; collaudo reale e migrazione 0009 del personale in attesa. Vedi [AI Gateway](AI_GATEWAY.md) |
 | Sprint 05.2 | Non iniziato; richiede revisione e approvazione esplicita |
+| Sprint 06.1 | Temporal Intelligence. [Contratti, uso e collaudo](sprint-06.1.md) |
+| Sprint 06.2 | Economic Intelligence. [Contratti, uso e collaudo](sprint-06.2.md) |
 
 Gli sprint precedenti rimangono documentati in [STATUS](STATUS.md).
 Il calendario mantiene un solo Task Engine e un solo sistema temporale condiviso dalle sei aree.

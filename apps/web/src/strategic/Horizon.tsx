@@ -1,5 +1,7 @@
 
 import { useState, type FormEvent } from "react";
+import type { EconomicPosition } from "../../../../packages/contracts/economic.js";
+import { formatMoney } from "../economic/money";
 import type { HorizonData, HorizonEntity, StrategicRecord } from "../../../../packages/contracts/strategic.js";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 
@@ -172,6 +174,7 @@ function Indicators({ goalId }: { goalId: string }) {
   const [open, setOpen] = useState(false);
   const list = useMissionData<{ items: StrategicRecord[]; hasMore: boolean }>(open ? `/strategic/records?kind=indicator&goalId=${goalId}` : null);
   const progress = useMissionData<{ milestones: { total: number; completed: number }; frequencies: { taskId: string; title: string; completed: number; required: number }[]; partial: boolean }>(open ? `/strategic/goals/${goalId}/progress` : null);
+  const savings = useMissionData<EconomicPosition | null>(open ? `/economic/goal/${goalId}/savings` : null);
   const [mode, setMode] = useState("quantitative");
   const [editing, setEditing] = useState<StrategicRecord>();
   const [historyId, setHistoryId] = useState<string>();
@@ -197,6 +200,8 @@ function Indicators({ goalId }: { goalId: string }) {
   return <details onToggle={(event) => setOpen(event.currentTarget.open)}><summary>Indicatori</summary>
     {open && <>
       {(list.error || progress.error || error) && <p role="alert">{list.error || progress.error || error}</p>}
+      {savings.error && <p role="alert">{savings.error}</p>}
+      {savings.data && <p><strong>{savings.data.title}</strong> · {formatMoney(savings.data.cents)} / {formatMoney(savings.data.targetCents)} · Dati dall’Economic Center</p>}
       <ul className="strat-list">{list.data?.items.map((entry) => <li key={entry.id}>
         <strong>{entry.title}</strong>
         {entry.data.mode === "qualitative" && <p>{String(entry.data.observation)}</p>}

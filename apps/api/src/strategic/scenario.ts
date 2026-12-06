@@ -20,11 +20,11 @@ function estimate(value: unknown, min: number, max: number): Estimate | null {
   return { low, expected, high };
 }
 
-export function simulateScenario(value: unknown) {
+export function simulateScenario(value: unknown, maxDays = 366) {
   const input = object(value);
   const from = date(input.from), to = date(input.to);
   const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
-  if (days < 1 || days > 366) invalid("Scegli un periodo da 1 a 366 giorni.");
+  if (days < 1 || days > maxDays) invalid(`Scegli un periodo da 1 a ${maxDays} giorni per le dimensioni selezionate.`);
   const capacity = (Date.parse(romeOccurrenceInstant(plusDay(to, 1), "00:00"))
     - Date.parse(romeOccurrenceInstant(from, "00:00"))) / 60000;
   const assumptions = text(input.assumptions ?? "", 8000);
