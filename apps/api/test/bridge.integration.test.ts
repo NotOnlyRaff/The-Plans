@@ -217,6 +217,6 @@ describe.skipIf(!url)("ChatGPT Bridge · import, anteprima, scelta, deduplica e 
     const denied = await invokeTool({ ...context, permissions: new Set() }, "imports.search", { q: `promemoria ${tag}` });
     expect(denied.status).toBe("denied");
     // il contenuto ostile resta dato: nessuna proposta confermata dal solo fatto di averlo letto
-    expect((await pool.query("select count(*)::int as n from the_plan.ai_operations where created_at > now() - interval '1 minute'")).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from the_plan.ai_proposals where sources::text like '%'||$1||'%'", [preview.items[0].id])).rows[0].n).toBe(0);
   });
 });

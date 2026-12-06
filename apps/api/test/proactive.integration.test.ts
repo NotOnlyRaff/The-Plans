@@ -56,6 +56,8 @@ describe.skipIf(!url)("JARVIS Proactive · calcoli locali deterministici (nessun
 
   afterAll(async () => {
     if (app) {
+      // le sessioni pianificate dai test non devono occupare le fasce delle esecuzioni successive
+      await pool.query("update the_plan.schedule_blocks set status='CANCELLED' where task_id=any($1::uuid[]) and status='PLANNED'", [created]).catch(() => undefined);
       for (const id of created) await app.inject({ method: "PATCH", url: `/tasks/${id}`, payload: { status: "CANCELLED" } }).catch(() => undefined);
       for (const pref of preferences) await app.inject({ method: "DELETE", url: `/time-preferences/${pref.id}?version=${pref.version}` }).catch(() => undefined);
       await pool.query("delete from the_plan.ai_suggestion_states where environment='test' and key like '%'||$1||'%'", [tag]).catch(() => undefined);
