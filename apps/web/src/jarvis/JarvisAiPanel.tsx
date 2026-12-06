@@ -22,7 +22,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
  * Sprint 05.1 · JARVIS nella proiezione «Console Jarvis»: collegamento account, scelta connessione e modello,
  * chat in streaming, cronologia, consumi e impostazioni essenziali. La console circolare resta per i comandi locali.
  */
-export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
+export function JarvisAiPanel({ onCommand, onOpenMission }: { onCommand: () => void; onOpenMission: (taskId: string) => void }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -243,7 +243,7 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
               <ol ref={threadRef} aria-live="polite">
                 {thread.map((message) => <MessageItem key={message.id} message={message} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
               </ol>
-              <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} />
+              <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
                 <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
                 <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}

@@ -189,7 +189,7 @@ export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMissio
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
     case "modules": return <SystemModules onOpen={onOpen} />;
-    case "jarvis": return <JarvisSurface onCommand={onCommand} />;
+    case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
   }
 }
 
@@ -239,6 +239,6 @@ function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] })
 }
 
 /** Sprint 05.1 · la proiezione ospita JARVIS AI; la console circolare resta il campo dei comandi locali. */
-function JarvisSurface({ onCommand }: { onCommand: ProjectionContentProps["onCommand"] }) {
-  return <JarvisAiPanel onCommand={onCommand} />;
+function JarvisSurface({ onCommand, onOpenMission }: { onCommand: ProjectionContentProps["onCommand"]; onOpenMission: ProjectionContentProps["onOpenMission"] }) {
+  return <JarvisAiPanel onCommand={onCommand} onOpenMission={onOpenMission} />;
 }
