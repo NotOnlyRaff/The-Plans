@@ -1,6 +1,11 @@
 import type { AiLimits, AiMode, AiModeBinding, AiPriceList, AiSendRequest, AiStatusResponse, AiStreamEvent } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
+import type { AgentStreamEvent } from "@the-plan/contracts/agent";
+import { localRequestGuard } from "./agency/guard.js";
+import { registerAgencyRoutes } from "./agency/routes.js";
+import { registerBridgeRoutes } from "./bridge/store.js";
+import { registerProactiveRoutes } from "./proactive/routes.js";
 import { AiError, redact } from "./errors.js";
 import { abortConversation, modelsFor, prepareSend } from "./gateway.js";
 import type { ApiSecret } from "./providers/openaiApi.js";
@@ -83,6 +88,8 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, stat
 export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOptions?: AiRuntime | AiRuntimeOptions) {
   const runtime = runtimeOrOptions && "providers" in runtimeOrOptions ? runtimeOrOptions : createAiRuntime(pool, runtimeOrOptions);
   app.addHook("onClose", async () => runtime.close());
+  // Sprint 05.3 · solo richieste locali (Host e Origin di loopback, corpo JSON) per tutte le rotte /ai/*.
+  app.addHook("onRequest", localRequestGuard);
   let swept = false;
   const sweep = async () => {
     if (swept) return;
@@ -122,6 +129,7 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
 
   app.post<IdParams>("/ai/connections/:id/reauth", (request, reply) => respond(reply, async () => {
     const connection = await visibleConnection(request.params.id);
+    runtime.modelCache.delete(connection.id);
     return requireAuth().startLogin({ connectionId: connection.id });
   }, 201));
 
@@ -307,12 +315,15 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
     raw.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     let open = true;
     raw.on("close", () => { open = false; });
-    const send = (event: AiStreamEvent) => { if (open) raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); };
+    const send = (event: AiStreamEvent | AgentStreamEvent) => { if (open) raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); };
     send({ type: "accepted", userMessage: prepared.userMessage, assistantMessage: prepared.assistantMessage });
     for await (const event of prepared.run()) send(event);
     if (open) raw.end();
   });
 
+  registerAgencyRoutes(app, pool, runtime, respond);
+  registerBridgeRoutes(app, pool, runtime, respond);
+  registerProactiveRoutes(app, pool, runtime, respond);
   return runtime;
 }
 

@@ -88,9 +88,14 @@ export const aiUsageEvents = thePlan.table("ai_usage_events", {
   estimatedCostUsd: numeric("estimated_cost_usd", { precision: 14, scale: 6 }),
   priceListDate: text("price_list_date"),
   rateLimit: jsonb("rate_limit"),
+  /** Sprint 05.3 · `inference` (generazione) oppure `metadata` (elenco modelli): solo le generazioni contano nelle soglie. */
+  callKind: text("call_kind").notNull().default("inference"),
+  /** Sprint 05.3 · esecuzione dell'agente a cui appartiene la chiamata generativa. */
+  runId: uuid("run_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("ai_usage_connection_idx").on(t.connectionId, t.createdAt),
+  check("ai_usage_call_kind", sql`${t.callKind} in ('inference','metadata')`),
 ]);
 
 export const aiSettings = thePlan.table("ai_settings", {

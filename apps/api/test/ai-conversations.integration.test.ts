@@ -39,7 +39,7 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: url });
-    expect((await pool.query("select current_database() as db")).rows[0].db).toBe("audit");
+    expect((await pool.query("select current_database() as db")).rows[0].db).toMatch(/^audit(?:_[a-z]+)?$/u);
     mock = new MockProvider();
     vault = new MemoryVault();
     resetDiscoveryCache();
@@ -100,9 +100,10 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
     expect(done.type).toBe("done");
     expect(done.message).toMatchObject({ status: "completed", connectionId: connection.id, connectionLabel: "Mock A", model: "mock-bilanciato", mode: "bilanciata" });
     await send(conversation.id, "Seconda domanda", { mode: "rapida" });
-    // Cronologia completa da PostgreSQL in `input`, persona in `instructions`, nessun messaggio di sistema.
+    // Sprint 05.3 · contesto dal Context Engine; senza il modulo Mind vale il fallback del contratto: solo il messaggio corrente
+    // (nessuna cronologia completa riaggiunta). Persona in `instructions`, nessun messaggio di sistema.
     const body = mock.bodies.at(-1)!;
-    expect((body.input as { role: string; content: string }[]).map((turn) => turn.role)).toEqual(["user", "assistant", "user"]);
+    expect(body.input).toEqual([{ role: "user", content: "Seconda domanda" }]);
     expect(body.instructions).toMatch(/Sei JARVIS/u);
     expect(body.model).toBe("mock-rapido");
     expect(body).toMatchObject({ store: false, stream: true });

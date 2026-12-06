@@ -4,5 +4,7 @@
     "module": "NodeNext",
     "skipLibCheck": false
   },
-  "include": ["index.d.ts"]
+  "include": [
+    "*.d.ts"
+  ]
 }

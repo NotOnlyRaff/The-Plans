@@ -1,0 +1,195 @@
+/**
+ * Sprint 05.3 · Agent Runtime, Tool Registry e Permission Engine di JARVIS (branch Agency).
+ * Il modello non ha autorità sul database: legge solo tramite strumenti autorizzati e propone modifiche che il proprietario conferma.
+ */
+import type { AiMessage, AiProviderId } from "./ai.js";
+import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
+
+/**
+ * Autorizzazioni operative del proprietario locale. Le letture `read.*` comportano l'invio dei risultati alla connessione AI scelta.
+ * Personale: tutte disattivate di default. Demo e test: attive (dati fittizi, solo simulatore).
+ */
+export type AgentPermissionKey =
+  | "read.missions"
+  | "read.areas"
+  | "read.calendar"
+  | "read.history"
+  | "read.imports"
+  | "propose.missions"
+  | "propose.planning";
+
+export interface AgentPermission {
+  permission: AgentPermissionKey;
+  /** `null` = tutte le connessioni; altrimenti solo quella connessione (una concessione specifica prevale). */
+  connectionId: string | null;
+  granted: boolean;
+  updatedAt: string | null;
+}
+
+export interface AgentPermissionsResponse {
+  environment: "personal" | "demo" | "test";
+  defaults: Record<AgentPermissionKey, boolean>;
+  grants: AgentPermission[];
+  descriptions: Record<AgentPermissionKey, string>;
+}
+
+/** Limiti applicativi di un'esecuzione. Raggiungerli produce uno stato esplicito, mai una prosecuzione automatica. */
+export interface AgentLimits {
+  maxGenerativeCalls: number;
+  maxToolCalls: number;
+  maxSteps: number;
+  maxDurationMs: number;
+  maxResultChars: number;
+  /** Solo modalità API: costo stimato massimo per esecuzione (listino locale). `null` = nessun limite per esecuzione. */
+  maxRunEstimatedCostUsd: number | null;
+}
+
+export type AgentRunStatus = "running" | "completed" | "limit_reached" | "failed" | "cancelled" | "timeout";
+
+export interface AgentRun {
+  id: string;
+  conversationId: string | null;
+  messageId: string | null;
+  connectionId: string | null;
+  provider: AiProviderId | null;
+  model: string | null;
+  status: AgentRunStatus;
+  stopReason: string | null;
+  generativeCalls: number;
+  toolCalls: number;
+  steps: number;
+  limits: AgentLimits;
+  contextMode: "context-engine" | "fallback-current-message";
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export type AgentToolCategory = "read" | "propose" | "write" | "deterministic";
+
+export interface AgentToolInfo {
+  name: string;
+  description: string;
+  category: AgentToolCategory;
+  permissions: AgentPermissionKey[];
+  persistentEffects: "none" | "proposal-only" | "canonical-after-confirmation";
+  requiresConfirmation: boolean;
+  /** Il modello può richiederlo (le scritture canoniche non sono mai esposte al modello). */
+  modelCallable: boolean;
+  maxResults: number | null;
+  parameters: Record<string, string>;
+}
+
+export interface AgentToolInvocation {
+  id: string;
+  runId: string;
+  seq: number;
+  tool: string;
+  category: AgentToolCategory | "unknown";
+  status: "completed" | "denied" | "invalid" | "failed" | "limit_reached";
+  errorCode: string | null;
+  resultChars: number;
+  durationMs: number;
+  createdAt: string;
+}
+
+/** Come il runtime parla con un provider: dichiarato, mai simulato. */
+export interface AgentCapabilityProfile {
+  provider: AiProviderId;
+  /** Protocollo testuale di azioni JSON validate dal backend; nessun parametro `tools` inviato al provider. */
+  toolCalling: "text-protocol" | "none";
+  nativeFunctionCalling: false;
+  structuredOutputs: false;
+  /** Dimensione massima del contesto dichiarata dal provider, se nota. */
+  contextWindowTokens: number | null;
+  notes: string[];
+}
+
+/** Eventi SSE aggiuntivi e versionati (v1). Il client ignora i tipi sconosciuti; `activity` non è mai un'operazione conclusa. */
+export type AgentStreamEvent =
+  | { type: "activity"; v: 1; runId: string; kind: "context" | "tool" | "generation" | "limit"; status: "started" | "completed" | "denied" | "failed" | "limit_reached"; label: string; tool?: string }
+  | { type: "sources"; v: 1; runId: string; sources: ProposalSourceRef[]; contextSources: { kind: string; id: string; revision: string | null }[] }
+  | { type: "proposal"; v: 1; runId: string; proposal: Pick<AgentProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] } }
+  | { type: "usage"; v: 1; runId: string; connectionId: string; callKind: "inference"; inputTokens: number | null; outputTokens: number | null; estimatedCostUsd: number | null; measured: boolean }
+  | { type: "run"; v: 1; run: AgentRun; message: AiMessage | null };
+
+export interface AgentSettings {
+  limits: AgentLimits;
+  /** Proattività deterministica durante l'uso (briefing e situazioni calcolati localmente all'apertura). Disattivata di default. */
+  proactiveOnOpen: boolean;
+}
+
+/* ---------- Proactive Intelligence (05.6): solo calcoli locali deterministici ---------- */
+
+export type SituationKind =
+  | "deadline_soon"
+  | "overdue"
+  | "calendar_conflict"
+  | "frequency_incomplete"
+  | "blocked"
+  | "stalled_goal"
+  | "sessions_today"
+  | "availability"
+  | "overload";
+
+export interface Situation {
+  /** Chiave stabile: lo stesso fatto produce la stessa chiave (usata per ignorare o sospendere). */
+  key: string;
+  kind: SituationKind;
+  severity: "info" | "attention" | "warning";
+  title: string;
+  facts: string[];
+  refs: ProposalSourceRef[];
+  suggestion: { label: string; action: "planning-proposal" | "open-mission" | "open-calendar" | "none" } | null;
+}
+
+export interface DailyBriefing {
+  date: string;
+  timezone: "Europe/Rome";
+  generatedAt: string;
+  /** Impronta dei fatti: una sintesi in linguaggio naturale viene riusata finché i fatti non cambiano. */
+  factsHash: string;
+  sessions: { id: string; taskId: string | null; title: string; startsAt: string | null; endsAt: string | null; date: string | null; flexibility: string }[];
+  events: { id: string; title: string; startsAt: string | null; endsAt: string | null; allDay: boolean }[];
+  deadlines: { taskId: string; title: string; dueOn: string | null; dueAt: string | null; status: string }[];
+  overdue: { taskId: string; title: string; dueOn: string | null; dueAt: string | null }[];
+  conflicts: { first: string; second: string }[];
+  frequencies: { taskId: string; title: string; required: number; completed: number; planned: number; unplanned: number }[];
+  /** Minuti liberi solo dentro le fasce di disponibilità dichiarate: un giorno vuoto non è considerato libero. */
+  availableMinutes: number | null;
+  occupiedMinutes: number;
+  situations: Situation[];
+  limitations: string[];
+}
+
+export interface WeeklySummary {
+  weekStart: string;
+  weekEnd: string;
+  completed: { taskId: string; title: string; completedAt: string }[];
+  activeCount: number;
+  createdCount: number;
+  sessions: { planned: number; completed: number; cancelled: number };
+  /** Tempo pianificato (sessioni con orario), mai presentato come tempo effettivo. */
+  plannedMinutesByArea: Record<string, number>;
+  /** Tempo effettivo solo se registrato nelle missioni (`actualMinutes`), altrimenti null. */
+  recordedActualMinutes: number | null;
+  frequencies: { taskId: string; title: string; required: number; completed: number }[];
+  conflicts: number;
+  goals: { goalId: string; title: string; completedInWeek: number; active: number }[];
+  limitations: string[];
+}
+
+export interface SuggestionState {
+  key: string;
+  status: "dismissed" | "snoozed";
+  until: string | null;
+}
+
+export interface BriefingSynthesis {
+  date: string;
+  factsHash: string;
+  text: string;
+  connectionId: string;
+  model: string;
+  cached: boolean;
+  createdAt: string;
+}
