@@ -98,6 +98,14 @@ export const s = {
       return out as { [K in keyof Shape]: ReturnType<Shape[K]["parse"]> };
     });
   },
+  /** Sprint 06.5 · oggetto libero (max `maxChars` in JSON): il contenuto è validato dopo dal servizio canonico dell'entità. */
+  record(maxChars: number): Schema<Record<string, unknown>> {
+    return make(`oggetto (validato dal servizio canonico)`, (value, path) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new SchemaError(path, "atteso oggetto");
+      if (JSON.stringify(value).length > maxChars) throw new SchemaError(path, `oggetto troppo grande (max ${maxChars} caratteri)`);
+      return value as Record<string, unknown>;
+    });
+  },
   /** Oggetto con discriminante `op`: ogni variante ha il proprio schema chiuso. */
   tagged<T>(field: string, variants: Record<string, Schema<unknown>>): Schema<T> {
     return make(Object.entries(variants).map(([tag, schema]) => `${field}=${tag} ${schema.describe}`).join(" | "), (value, path) => {

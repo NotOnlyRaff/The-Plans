@@ -31,7 +31,7 @@ export function version(value: unknown) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value >= 2147483647) invalid("Versione non valida.");
   return value;
 }
-export const kinds = ["vision", "scenario", "season", "review", "decision", "indicator", "dossier", "review-plan"] as const satisfies readonly StrategicKind[];
+export const kinds = ["vision", "scenario", "season", "review", "decision", "indicator", "dossier", "review-plan", "analysis"] as const satisfies readonly StrategicKind[];
 export const statuses = ["active", "paused", "archived"] as const satisfies readonly StrategicStatus[];
 
 export function indicator(value: unknown) {

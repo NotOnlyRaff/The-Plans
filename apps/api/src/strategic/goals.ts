@@ -116,10 +116,7 @@ export async function relationIssues(pool: Pool): Promise<RelationIssue[]> {
   return issues;
 }
 
-export function registerStrategicGoals(app: FastifyInstance, pool: Pool, respond: Respond) {
-  app.get<{ Params: { id: string } }>("/strategic/goals/:id/progress", ({ params }, reply) => respond(reply, () => goalProgress(pool, id(params.id))));
-
-  async function save(goalId: string | null, input: unknown) {
+export async function writeGoal(db: Pick<PoolClient, "query">, goalId: string | null, input: unknown) {
     const body = object(input);
     const title = text(body.title, 160, true);
     const targetDate = body.targetDate === null ? null : date(body.targetDate);
@@ -131,7 +128,7 @@ export function registerStrategicGoals(app: FastifyInstance, pool: Pool, respond
     const revision = goalId ? text(body.revision, 80, true) : null;
     const reason = body.reason === undefined ? "" : text(body.reason, 1000);
     const direction = body.direction === true;
-    return missionTransaction(pool, async (db) => {
+    {
       const known = await db.query("select id from the_plan.areas where id=any($1::text[])", [areaIds]);
       if (known.rowCount !== areaIds.length) invalid("Area non disponibile.");
       const before = goalId ? await goalState(db, goalId) : null;
@@ -148,8 +145,26 @@ export function registerStrategicGoals(app: FastifyInstance, pool: Pool, respond
       const changed = !before || JSON.stringify(before) !== JSON.stringify(after);
       if (changed || reason) await recordEvent(db, "goal", row.id, goalAction(before, after, direction), { before, after, reason, direction });
       return row;
-    });
-  }
+    }
+}
+
+/** Creates a relation between two live goals (no cycle for dependencies). Shared by the route and the strategic proposals. */
+export async function createRelation(db: Pick<PoolClient, "query">, body: unknown) {
+  const raw = object(body);
+  const { kind, from, to } = relationInput(raw);
+  const note = raw.note === undefined ? "" : text(raw.note, 1000);
+  const goals = await db.query("select id from the_plan.goals where id=any($1::uuid[]) and archived_at is null for update", [[from, to]]);
+  if (goals.rowCount !== 2) throw new StrategicError(409, "Un obiettivo non è disponibile.");
+  if (kind === "dependency" && await wouldCycle(db, from, to)) throw new StrategicError(409, "Questa dipendenza creerebbe un ciclo.");
+  const inserted = await db.query("insert into the_plan.strategic_goal_relations(from_goal,to_goal,kind,note) values($1,$2,$3,$4) on conflict do nothing returning 1", [from, to, kind, note]);
+  if (inserted.rowCount) await recordEvent(db, "relation", pairKey(from, to, kind), "created", { from, to, kind, note });
+  return { from, to, kind, note, created: Boolean(inserted.rowCount) };
+}
+
+export function registerStrategicGoals(app: FastifyInstance, pool: Pool, respond: Respond) {
+  app.get<{ Params: { id: string } }>("/strategic/goals/:id/progress", ({ params }, reply) => respond(reply, () => goalProgress(pool, id(params.id))));
+
+  const save = (goalId: string | null, input: unknown) => missionTransaction(pool, (db) => writeGoal(db, goalId, input));
   app.post("/strategic/goals", ({ body }, reply) => respond(reply, () => save(null, body), 201));
   app.patch<{ Params: { id: string } }>("/strategic/goals/:id", ({ body, params }, reply) => respond(reply, () => save(id(params.id), body)));
 
@@ -200,19 +215,7 @@ export function registerStrategicGoals(app: FastifyInstance, pool: Pool, respond
   }));
   app.get("/strategic/relations/check", (_, reply) => respond(reply, async () => ({ issues: await relationIssues(pool) })));
 
-  app.post("/strategic/relations", ({ body }, reply) => respond(reply, async () => {
-    const raw = object(body);
-    const { kind, from, to } = relationInput(raw);
-    const note = raw.note === undefined ? "" : text(raw.note, 1000);
-    return missionTransaction(pool, async (db) => {
-      const goals = await db.query("select id from the_plan.goals where id=any($1::uuid[]) and archived_at is null for update", [[from, to]]);
-      if (goals.rowCount !== 2) throw new StrategicError(409, "Un obiettivo non è disponibile.");
-      if (kind === "dependency" && await wouldCycle(db, from, to)) throw new StrategicError(409, "Questa dipendenza creerebbe un ciclo.");
-      const inserted = await db.query("insert into the_plan.strategic_goal_relations(from_goal,to_goal,kind,note) values($1,$2,$3,$4) on conflict do nothing returning 1", [from, to, kind, note]);
-      if (inserted.rowCount) await recordEvent(db, "relation", pairKey(from, to, kind), "created", { from, to, kind, note });
-      return { from, to, kind, note };
-    });
-  }, 201));
+  app.post("/strategic/relations", ({ body }, reply) => respond(reply, () => missionTransaction(pool, (db) => createRelation(db, body)), 201));
 
   app.patch("/strategic/relations", ({ body }, reply) => respond(reply, async () => {
     const raw = object(body);

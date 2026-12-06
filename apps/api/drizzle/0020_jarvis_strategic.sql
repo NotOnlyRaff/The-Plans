@@ -1,0 +1,9 @@
+ALTER TABLE "the_plan"."ai_agent_permissions" DROP CONSTRAINT "ai_agent_permission_key";--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_proposals" DROP CONSTRAINT "ai_proposal_kind";--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_proposals" DROP CONSTRAINT "ai_proposal_payload";--> statement-breakpoint
+ALTER TABLE "the_plan"."strategic_records" DROP CONSTRAINT "strategic_record_kind";--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_proposals" ADD COLUMN "strategy" jsonb;--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_agent_permissions" ADD CONSTRAINT "ai_agent_permission_key" CHECK ("the_plan"."ai_agent_permissions"."permission" in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy'));--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_proposals" ADD CONSTRAINT "ai_proposal_kind" CHECK ("the_plan"."ai_proposals"."kind" in ('missions','planning','strategy'));--> statement-breakpoint
+ALTER TABLE "the_plan"."ai_proposals" ADD CONSTRAINT "ai_proposal_payload" CHECK (("the_plan"."ai_proposals"."kind" = 'missions' and "the_plan"."ai_proposals"."operations" is not null) or ("the_plan"."ai_proposals"."kind" = 'planning' and "the_plan"."ai_proposals"."planning" is not null) or ("the_plan"."ai_proposals"."kind" = 'strategy' and "the_plan"."ai_proposals"."strategy" is not null));--> statement-breakpoint
+ALTER TABLE "the_plan"."strategic_records" ADD CONSTRAINT "strategic_record_kind" CHECK ("the_plan"."strategic_records"."kind" in ('vision','scenario','season','review','decision','indicator','dossier','review-plan','analysis'));

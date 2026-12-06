@@ -11,7 +11,8 @@ import { assertWithinLimits, estimateCost, recordUsage } from "../usage.js";
 import { readSettings } from "../store.js";
 import { fallbackContext } from "./context.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
-import type { AgentDataCategory, AgentPermissionKey } from "@the-plan/contracts/agent";
+import type { AgentDataCategory, AgentPermissionKey, StrategicRunOptions } from "@the-plan/contracts/agent";
+import { strategicInstructions, toolsForMode } from "./strategic.js";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
 import { availableTools, invokeTool, type ToolResult } from "./tools.js";
 
@@ -95,6 +96,8 @@ export interface AgentRunInput {
   userMessage: AiMessage;
   assistantMessage: AiMessage;
   controller: AbortController;
+  /** Sprint 06.5 · strategic mode/perspectives: filters propose tools and adds reasoning lenses. Never raises limits or permissions. */
+  strategic?: StrategicRunOptions | null;
 }
 
 const today = () => new Intl.DateTimeFormat("it-IT", { weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Rome" }).format(new Date());
@@ -200,8 +203,8 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       connection = await getConnection(pool, connection.id);
       await assertWithinLimits(pool, connection);
       if (limits.maxRunEstimatedCostUsd !== null && connection.provider === "openai-api" && runCost >= limits.maxRunEstimatedCostUsd) { status = "limit_reached"; stopReason = "run_budget"; break; }
-      const tools = availableTools(permissions);
-      const instructions = agentInstructions(persona.instructions, tools, today());
+      const tools = toolsForMode(availableTools(permissions), input.strategic ?? null);
+      const instructions = agentInstructions(persona.instructions, tools, today()) + strategicInstructions(input.strategic ?? null);
 
       yield { type: "activity", v: 1, runId, kind: "generation", status: "started", label: generativeCalls ? "Nuovo passaggio del modello" : "Generazione" };
       const filter = new ActionStreamFilter();
@@ -256,7 +259,11 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         yield { type: "activity", v: 1, runId, kind: "tool", status: "started", label: `Strumento ${label}`, tool: label };
         // Autorizzazioni rilette subito prima dell'esecuzione: una revoca durante la generazione ha effetto immediato.
         const current = await effectivePermissions(pool, environment, connection.id);
-        const result = await invokeTool({ pool, environment, permissions: current, conversationId, runId, connectionId: connection.id, signal }, action.tool, action.args);
+        // A mode without proposals cannot reach propose tools even if the model asks for them.
+        const allowed = toolsForMode(availableTools(current), input.strategic ?? null).some((tool) => tool.name === action.tool) || !availableTools(current).some((tool) => tool.name === action.tool);
+        const result = allowed
+          ? await invokeTool({ pool, environment, permissions: current, conversationId, runId, connectionId: connection.id, signal }, action.tool, action.args)
+          : { tool: String(action.tool), categories: [], category: "propose" as const, status: "denied" as const, errorCode: "mode_denied", message: "Questa modalità strategica non prepara proposte: passa ad Architect.", output: null, args: null };
         await recordInvocation(result, started);
         yield { type: "activity", v: 1, runId, kind: "tool", status: result.status === "completed" ? "completed" : result.status === "denied" ? "denied" : "failed", label: result.status === "completed" ? `Strumento ${result.tool} completato` : `Strumento ${result.tool}: ${result.message ?? result.status}`, tool: result.tool };
         if (result.output?.sources.length) sharedSources.push(...result.output.sources);

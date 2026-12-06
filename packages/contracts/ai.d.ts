@@ -134,6 +134,8 @@ export interface AiSendRequest {
   idempotencyKey: string;
   connectionId?: string;
   mode?: AiMode;
+  /** Sprint 06.5 · JARVIS Strategic Advisor mode and perspectives for this message (same conversation engine). */
+  strategic?: import("./agent.js").StrategicRunOptions;
 }
 
 /** Eventi SSE di `POST /ai/conversations/:id/messages`. */

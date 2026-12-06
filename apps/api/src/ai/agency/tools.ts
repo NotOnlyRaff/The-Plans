@@ -33,6 +33,8 @@ export interface ToolOutput {
   data: unknown;
   sources: ProposalSourceRef[];
   proposal?: AgentProposal | null;
+  /** Sprint 06.5 · extra data categories really present in this result (e.g. economic parts of a dossier). */
+  categories?: AgentDataCategory[];
 }
 
 interface ToolDefinition<A> {
@@ -347,7 +349,9 @@ export interface ToolResult {
 export async function invokeTool(context: ToolContext, name: unknown, rawArgs: unknown): Promise<ToolResult> {
   const result = await invokeToolInner(context, name, rawArgs);
   const tool = tools.find((entry) => entry.name === result.tool);
-  return { ...result, categories: tool ? toolCategories(tool) : [] };
+  // Derived data keeps its nature: a result that includes economic figures is economic data, whatever tool produced it.
+  const categories = new Set<AgentDataCategory>([...(tool ? toolCategories(tool) : []), ...(result.output?.categories ?? [])]);
+  return { ...result, categories: [...categories] };
 }
 
 async function invokeToolInner(context: ToolContext, name: unknown, rawArgs: unknown): Promise<Omit<ToolResult, "categories">> {

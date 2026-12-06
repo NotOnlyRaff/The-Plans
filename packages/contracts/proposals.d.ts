@@ -7,7 +7,7 @@
 /** Stati condivisi con il branch Mind (contratto parallelo dello Sprint 05). */
 export type ProposalStatus = "draft" | "awaiting_confirmation" | "applied" | "rejected" | "expired" | "failed";
 
-export type ProposalKind = "missions" | "planning";
+export type ProposalKind = "missions" | "planning" | "strategy";
 
 /** Chi ha costruito la proposta. Il modello non può approvarla, qualunque sia l'origine. */
 export type ProposalOrigin = "agent" | "suggestion" | "owner";
@@ -49,6 +49,32 @@ export type MissionOperation =
   | { op: "addDependency"; task: string | ProposalRef; dependsOn: string | ProposalRef }
   | { op: "addChecklist"; task: string | ProposalRef; items: string[] };
 
+/**
+ * Sprint 06.5 · strategic operations. Each one reuses the canonical write service of its entity and runs in the
+ * confirmation transaction. No deletion, no actual economic movement (only planned or estimated flows), no payment.
+ */
+export type StrategyGoalFields = { title?: string; status?: "PLANNED" | "ACTIVE" | "PAUSED" | "COMPLETED"; targetDate?: string | null; horizon?: "SHORT" | "MEDIUM" | "LONG" | null; areaIds?: string[] };
+export type StrategyOperation =
+  | { op: "goal.create"; ref: ProposalRef; fields: StrategyGoalFields & { title: string } }
+  | { op: "goal.update"; goalId: string; expectedRevision: string; fields: StrategyGoalFields; reason?: string; direction?: boolean }
+  | { op: "relation.create"; from: string | ProposalRef; to: string | ProposalRef; kind: "dependency" | "synergy" | "conflict" | "shared-resource" | "consequence"; note?: string }
+  | { op: "indicator.create"; goal: string | ProposalRef; title: string; data: Record<string, unknown> }
+  | { op: "season.create"; title: string; data: Record<string, unknown> }
+  | { op: "review-plan.create"; title: string; data: Record<string, unknown> }
+  | { op: "project.create" | "milestone.create"; areaId: string; data: Record<string, unknown> }
+  | { op: "mission.create"; ref: ProposalRef; fields: ProposedMissionFields & { title: string }; goal?: string | ProposalRef }
+  | { op: "economic.planned-flow"; data: Record<string, unknown> };
+export interface StrategyProposalPayload {
+  operations: StrategyOperation[];
+  /** Scenario version the proposal derives from: a newer version or changed sources make the proposal stale. */
+  scenario: { id: string; version: number } | null;
+  analysisId: string | null;
+  /** Parts of the scenario or request that cannot be applied by this engine, stated explicitly. */
+  unsupported: string[];
+  /** For each operation, the indexes of the operations it depends on ($ref). A partial selection must include them. */
+  dependencies: number[][];
+}
+
 export interface PlanningProposalItem {
   taskId: string;
   title: string;
@@ -75,7 +101,7 @@ export interface PlanningProposalPayload {
 
 /** Fonte di una proposta: entità realmente lette o sorgenti importate. */
 export interface ProposalSourceRef {
-  kind: "task" | "calendar" | "import_item" | "conversation_message" | "situation";
+  kind: "task" | "calendar" | "import_item" | "conversation_message" | "situation" | "strategic_record" | "goal";
   id: string;
   revision: string | null;
   title: string | null;
@@ -84,7 +110,9 @@ export interface ProposalSourceRef {
 export interface ProposalPreviewLine {
   /** Operazione leggibile, già risolta: «Crea “Ripasso analisi” sotto “Esame”». */
   text: string;
-  entity: "task" | "dependency" | "checklist" | "schedule";
+  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic";
+  /** Sprint 06.5 · value before the change, when the entity exists. */
+  before?: string | null;
   targetId: string | null;
   ref: string | null;
 }
@@ -103,6 +131,7 @@ export interface AgentProposal {
   hash: string;
   operations: MissionOperation[] | null;
   planning: PlanningProposalPayload | null;
+  strategy: StrategyProposalPayload | null;
   preview: ProposalPreviewLine[];
   sources: ProposalSourceRef[];
   conflicts: string[];
@@ -121,6 +150,8 @@ export interface ProposalConfirmRequest {
   hash: string;
   /** Chiave di idempotenza della conferma: ripetere la stessa conferma restituisce lo stesso esito. */
   confirmationKey: string;
+  /** Sprint 06.5 · strategic proposals only: indexes of the operations to apply (partial application). Omitted = all. */
+  selected?: number[];
 }
 
 export interface ProposalApplyResult {
@@ -133,6 +164,8 @@ export interface ProposalApplyResult {
   dependencies: { taskId: string; dependsOn: string }[];
   checklistItems: string[];
   schedules: { id: string; version: number }[];
+  /** Sprint 06.5 · strategic proposals: what was really applied and what was left out by the owner's selection. */
+  strategy?: { applied: number[]; skipped: number[]; records: { op: string; id: string }[] };
   /** Annullamento: non esiste un undo universale; le modifiche si correggono con le funzioni ordinarie. */
   undo: "not_supported";
 }

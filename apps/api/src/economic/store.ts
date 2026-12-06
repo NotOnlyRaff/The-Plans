@@ -17,10 +17,22 @@ export const columns = { accounts: accountColumns, entries: entryColumns, positi
 
 type EconomicWrite = { [K in Entity]: { entity: K; value: Omit<Entities[K], "id" | "version"> } }[Entity];
 export async function writeEconomic(pool: Pool, input: EconomicWrite, change?: { id: string; version: number }) {
-  const { entity, value } = input;
   const db = await pool.connect();
   try {
     await db.query("begin");
+    const saved = await writeEconomicWith(db, input, change);
+    await db.query("commit");
+    return saved;
+  } catch (reason) {
+    await db.query("rollback");
+    throw reason;
+  } finally { db.release(); }
+}
+
+/** Same write in a transaction owned by the caller (Sprint 06.5 · strategic proposals add planned flows atomically). */
+export async function writeEconomicWith(db: PoolClient, input: EconomicWrite, change?: { id: string; version: number }) {
+  const { entity, value } = input;
+  {
     await db.query("select pg_advisory_xact_lock(84782706)");
     if (entity === "entries") await checkEntry(db, value, change?.id);
     if (change) {
@@ -39,12 +51,8 @@ export async function writeEconomic(pool: Pool, input: EconomicWrite, change?: {
     const saved = rows[0];
     await db.query("insert into the_plan.economic_revisions(entity,record_id,version,snapshot) values($1,$2,$3,$4)",
       [entity, saved.id, saved.version, JSON.stringify(saved)]);
-    await db.query("commit");
     return saved;
-  } catch (reason) {
-    await db.query("rollback");
-    throw reason;
-  } finally { db.release(); }
+  }
 }
 
 async function checkEntry(db: PoolClient, entry: Omit<EconomicEntry, "id" | "version">, recordId?: string) {
