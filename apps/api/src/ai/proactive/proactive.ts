@@ -107,7 +107,7 @@ export async function dailyBriefing(db: Db, environment: AiEnvironment, day: str
   const facts = {
     date: day,
     sessions: calendar.blocks.map((b) => ({ id: b.id, taskId: b.taskId, title: b.taskTitle, startsAt: b.startsAt ? new Date(b.startsAt).toISOString() : null, endsAt: b.endsAt ? new Date(b.endsAt).toISOString() : null, date: b.date, flexibility: b.flexibility })),
-    events: calendar.events.map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt ? new Date(e.startsAt).toISOString() : null, endsAt: e.endsAt ? new Date(e.endsAt).toISOString() : null, allDay: e.allDay })),
+    events: calendar.events.map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt ? new Date(e.startsAt).toISOString() : null, endsAt: e.endsAt ? new Date(e.endsAt).toISOString() : null, allDay: e.allDay, occupancy: e.occupancy })),
     deadlines: deadlines.map((d) => ({ taskId: d.id, title: d.title, dueOn: d.dueOn, dueAt: d.dueAt ? new Date(d.dueAt).toISOString() : null, status: d.status })),
     overdue,
     conflicts: calendar.conflicts,

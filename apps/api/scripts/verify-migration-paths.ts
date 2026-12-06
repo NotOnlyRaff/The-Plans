@@ -94,7 +94,7 @@ await withDb("audit_mig_fresh", async (pool) => {
   results["F · riesecuzione"] = count === again && same ? "nessuna duplicazione, schema invariato" : "DIFFERENZE";
 });
 
-for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["C · aggiornamento da 0008", 8, false], ["D · aggiornamento da 0009", 9, true]] as const) {
+for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["C · aggiornamento da 0008", 8, false], ["D · aggiornamento da 0009", 9, true], ["G · aggiornamento da 0013", 13, true]] as const) {
   const name = `audit_mig_${lastIdx}`;
   await withDb(name, async (pool) => {
     await migrateTo(pool, folderUpTo(lastIdx));

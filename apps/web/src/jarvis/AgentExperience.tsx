@@ -81,7 +81,7 @@ export function AgentExperience({ conversationId, events, refreshKey, onOpenMiss
       <h4>Fonti consultate</h4>
       <ul>{latestSources.sources.map((source) => <li key={`${source.kind}-${source.id}`}>
         {source.kind === "task" ? <button type="button" onClick={() => onOpenMission(source.id)}>{source.title ?? "Apri missione"} ↗</button> : <span>{source.title ?? source.kind}</span>}
-        <small> · {source.kind}</small>
+        <small> · {source.kind === "import_item" ? "conversazione importata" : source.kind}</small>
       </li>)}</ul>
       {latestSources.contextSources.length > 0 && <p className="jv-ai__detail">{latestSources.contextSources.length} fonti del contesto incluse nella richiesta.</p>}
     </section>}
@@ -92,6 +92,7 @@ export function AgentExperience({ conversationId, events, refreshKey, onOpenMiss
         <p>{proposal.rationale}</p>
         <ol>{proposal.preview.map((line, index) => <li key={`${proposal.id}-${index}`}>{line.text}</li>)}</ol>
         {proposal.sources.some((source) => source.kind === "task") && <div className="jv-agent__actions">{proposal.sources.filter((source) => source.kind === "task").map((source) => <button key={source.id} type="button" onClick={() => onOpenMission(source.id)}>Apri {source.title ?? "missione"} ↗</button>)}</div>}
+        {proposal.sources.filter((source) => source.kind === "import_item").map((source) => <p key={source.id} className="jv-ai__detail">Fonte: conversazione importata «{source.title ?? "senza titolo"}»</p>)}
         {proposal.conflicts.map((conflict, index) => <p key={index} className="jv-ai__warning">{conflict}</p>)}
         {proposal.error && <p className="jv-ai__alert">{proposal.error.message}</p>}
         {proposal.expiresAt && proposal.status === "awaiting_confirmation" && <p className="jv-ai__detail">Valida fino al {new Date(proposal.expiresAt).toLocaleString("it-IT")}</p>}

@@ -210,7 +210,7 @@ const tools: ToolDefinition<unknown>[] = [
         data: {
           from: args.from, to: args.to, timezone: "Europe/Rome",
           sessions: cut(calendar.blocks).map((b) => ({ id: b.id, taskId: b.taskId, title: b.taskTitle, startsAt: b.startsAt, endsAt: b.endsAt, date: b.date, flexibility: b.flexibility, status: b.status, version: b.version, occurrenceKey: b.occurrenceKey })),
-          events: cut(calendar.events).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, date: e.date, allDay: e.allDay, flexibility: e.flexibility, version: e.version })),
+          events: cut(calendar.events).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, date: e.date, allDay: e.allDay, occupancy: e.occupancy, flexibility: e.flexibility, version: e.version })),
           deadlines: cut(calendar.deadlines), conflicts: cut(calendar.conflicts), frequencies: cut(calendar.frequencies),
           occupiedMinutes: calendar.occupiedMinutes,
           truncated: [calendar.blocks, calendar.events, calendar.deadlines].some((rows) => rows.length > 80),

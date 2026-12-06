@@ -6,6 +6,7 @@ import type { StrategicKind, StrategicRecord } from "../../../../packages/contra
 import { readHorizon } from "./horizon.js";
 import { expandPreferences, freeSlots, plusDay, type TimePreference } from "../mission/planning.js";
 import { calendarRows } from "../mission/temporalStore.js";
+import { romeOccurrenceInstant } from "../mission/recurrence.js";
 import { registerStrategicGoals } from "./goals.js";
 import { simulateScenario, type ScenarioData } from "./scenario.js";
 import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
@@ -99,7 +100,10 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
     const routine = expandPreferences(preferences.rows, from, to);
     const available = routine.filter((entry) => entry.kind === "AVAILABLE");
     const busy = calendar.busyIntervals.map((entry) => ({ start: String(entry.startsAt), end: String(entry.endsAt) }));
-    const blocked = routine.filter((entry) => entry.kind !== "AVAILABLE");
+    const restEvents = calendar.events.filter((entry) => entry.occupancy === "REST" && (entry.startsAt || entry.allDay)).map((entry) => ({ kind: "REST",
+      start: entry.startsAt ? new Date(entry.startsAt).toISOString() : romeOccurrenceInstant(entry.date, "00:00"),
+      end: entry.endsAt ? new Date(entry.endsAt).toISOString() : romeOccurrenceInstant(plusDay(entry.endDate ?? entry.date, 1), "00:00") }));
+    const blocked = [...routine.filter((entry) => entry.kind !== "AVAILABLE"), ...restEvents];
     const minutes = (slots: { start: number; end: number }[]) => Math.round(slots.reduce((sum, item) => sum + item.end - item.start, 0) / 60000);
     const conflictsWithRest = busy.filter((entry) => blocked.some((rule) =>
       (rule.kind === "REST" || rule.kind === "UNAVAILABLE") && Date.parse(entry.start) < Date.parse(rule.end) && Date.parse(entry.end) > Date.parse(rule.start),

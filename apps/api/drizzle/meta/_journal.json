@@ -113,6 +113,13 @@
       "when": 1796571564536,
       "tag": "0015_strategic_indicators",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796577453114,
+      "tag": "0016_event_occupancy",
+      "breakpoints": true
     }
   ]
 }

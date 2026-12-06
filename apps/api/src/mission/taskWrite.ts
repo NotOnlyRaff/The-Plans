@@ -305,7 +305,7 @@ async function restoreMissionSessions(db: Queryable, taskId: string, origin = "l
     }
     if (block.starts_at && block.ends_at) {
       const overlap = await db.query(`select 1 from the_plan.schedule_blocks where id<>$1 and status<>'CANCELLED' and starts_at < $3 and ends_at > $2
-        union all select 1 from the_plan.calendar_events where status<>'CANCELLED' and starts_at < $3 and ends_at > $2 limit 1`, [block.id, block.starts_at, block.ends_at]);
+        union all select 1 from the_plan.calendar_events where status<>'CANCELLED' and occupancy<>'INFO' and starts_at < $3 and ends_at > $2 limit 1`, [block.id, block.starts_at, block.ends_at]);
       if (overlap.rowCount) { changes.skipped.push({ id: block.id, reason: "overlap" }); continue; }
     }
     await db.query("update the_plan.schedule_blocks set status='PLANNED',version=version+1,updated_at=now() where id=$1", [block.id]);

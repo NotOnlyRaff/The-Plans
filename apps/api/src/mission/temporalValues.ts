@@ -5,7 +5,7 @@ import { areaIds, boolValue, choice, dateValue, instantValue, intValue, objectVa
 export function temporalInput(raw: unknown, event: boolean): TemporalInput {
   const b = objectValue(raw);
   const allowed = ["taskId", "projectId", "title", "notes", "areaId", "date", "endDate", "allDay",
-    "startsAt", "endsAt", "flexibility", "status", "version", "occurrenceKey", "occurrenceVersion"];
+    "startsAt", "endsAt", "flexibility", "status", "version", "occurrenceKey", "occurrenceVersion", ...(event ? ["occupancy"] : [])];
   if (Object.keys(b).some((key) => !allowed.includes(key))) throw new MissionError(400, "Campo temporale non riconosciuto.");
   const startsAt = b.startsAt == null ? null : instantValue(b.startsAt);
   const endsAt = b.endsAt == null ? null : instantValue(b.endsAt);
@@ -28,6 +28,7 @@ export function temporalInput(raw: unknown, event: boolean): TemporalInput {
     notes: b.notes == null ? "" : stringValue(b.notes, "note", 8000),
     areaId: b.areaId == null ? null : choice(b.areaId, areaIds, "area"),
     date, endDate, startsAt, endsAt, allDay,
+    ...(event ? { occupancy: b.occupancy === undefined ? "BUSY" as const : choice(b.occupancy, ["BUSY", "INFO", "REST"] as const, "effetto sulla disponibilità") } : {}),
     occurrenceVersion:b.occurrenceVersion===undefined?undefined:intValue(b.occurrenceVersion,"versione occorrenza",0,2147483647),
     occurrenceKey: b.occurrenceKey == null ? null : stringValue(b.occurrenceKey, "occorrenza", 80, true),
     flexibility: b.flexibility == null ? event ? "FIXED" : "FLEXIBLE" : choice(b.flexibility, ["FIXED", "FLEXIBLE"] as const, "flessibilità"),

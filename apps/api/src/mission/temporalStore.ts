@@ -40,14 +40,14 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
     where ${overlap} and b.status <> 'CANCELLED' and t.deleted_at is null
     and ($3::text is null or exists(select 1 from membership m where m.id=t.id and m.area_id=$3))
     and ($4::uuid is null or t.id=$4) order by b.starts_at,b.scheduled_date,b.id`, args);
-  const events = await db.query(`with membership as (${membership}) select ${temporalColumns},b.title,b.notes,
+  const events = await db.query(`with membership as (${membership}) select ${temporalColumns},b.occupancy,b.title,b.notes,
     b.project_id as "projectId",b.area_id as "areaId" from the_plan.calendar_events b
     where ${overlap} and b.status <> 'CANCELLED'
     and ($3::text is null or b.area_id=$3 or exists(select 1 from membership m where m.id=b.task_id and m.area_id=$3)
       or exists(select 1 from the_plan.project_areas p where p.project_id=b.project_id and p.area_id=$3))
     and ($4::uuid is null or b.task_id=$4) order by b.starts_at,b.scheduled_date,b.id`, args);
 
-  const rules = await db.query(`with membership as (${membership}) select distinct t.id,t.title,t.area_id,t.estimated_minutes
+  const rules = await db.query(`with membership as (${membership}) select distinct t.id,t.title,t.status,t.area_id,t.estimated_minutes
     from the_plan.tasks t where t.deleted_at is null
     and ($2::text is null or exists(select 1 from membership m where m.id=t.id and m.area_id=$2))
     and ($3::uuid is null or t.id=$3) and (exists(select 1 from the_plan.recurrence_rules r where r.task_id=t.id and r.active)
@@ -56,17 +56,20 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
         (x.original_date between $1::date and $4::date or x.scheduled_date between $1::date and $4::date)))
     order by t.id`, [fromDay,area,taskId,untilDay]);
   const occurrences = [];
+  // Sprint 06.0 · una missione annullata non genera impegni futuri; storico e sessioni già pianificate restano.
+  const today=romeDate(new Date());
+  const cancelled=new Set(rules.rows.filter(t=>t.status==="CANCELLED").map(t=>t.id));
   for (const t of rules.rows) {
     const state = await getRuleState(db,t.id);
     const seeds = listOccurrences(await getSegments(db,t.id,state),await listExceptions(db,t.id,fromDay,lastDay),fromDay,lastDay);
-    for (const entry of seeds) if ((entry.scheduledDate??entry.windowStart!)<untilDay) occurrences.push({...entry,taskId:t.id,taskTitle:t.title,areaId:t.area_id,estimatedMinutes:t.estimated_minutes});
+    for (const entry of seeds) if (!(cancelled.has(t.id)&&entry.status==="pending"&&(entry.scheduledDate??entry.windowEnd!)>=today) && (entry.scheduledDate??entry.windowStart!)<untilDay) occurrences.push({...entry,taskId:t.id,taskTitle:t.title,areaId:t.area_id,estimatedMinutes:t.estimated_minutes});
   }
   const deadlines = await db.query(`with membership as (${membership}) select t.id,t.title,t.area_id as "areaId",
-    t.due_on::text as "dueOn",t.due_at as "dueAt",t.status from the_plan.tasks t where t.deleted_at is null
+    t.due_on::text as "dueOn",t.due_at as "dueAt",t.status from the_plan.tasks t where t.deleted_at is null and t.status<>'CANCELLED'
     and (t.due_on >= $1::date and t.due_on < $2::date or t.due_at >= $1::date at time zone 'Europe/Rome' and t.due_at < $2::date at time zone 'Europe/Rome')
     and ($3::text is null or exists(select 1 from membership m where m.id=t.id and m.area_id=$3))
     and ($4::uuid is null or t.id=$4) order by t.due_on,t.due_at,t.id`,[fromDay,untilDay,area,taskId]);
-  const occupied = [...blocks.rows,...events.rows].flatMap(r=>{
+  const occupied = [...blocks.rows,...events.rows.filter(e=>e.occupancy==="BUSY")].flatMap(r=>{
     if(r.startsAt&&r.endsAt)return [{id:r.id,startsAt:r.startsAt,endsAt:r.endsAt}];
     if(r.allDay&&r.date)return [{id:r.id,startsAt:romeOccurrenceInstant(r.date,"00:00"),endsAt:romeOccurrenceInstant(nextDay(r.endDate??r.date),"00:00")}];
     return [];
@@ -92,7 +95,7 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
     if(last&&interval.start<=last.end)last.end=Math.max(last.end,interval.end);else merged.push(interval);
   }
   const groups=new Map<string,typeof occurrences>();
-  for(const o of occurrences)if(o.kind==="weekly-target"){
+  for(const o of occurrences)if(o.kind==="weekly-target"&&!(cancelled.has(o.taskId)&&o.windowEnd!>=today)){
     const key=o.taskId+o.windowStart;
     const group=groups.get(key)??[];group.push(o);groups.set(key,group);
   }
@@ -135,7 +138,7 @@ export async function writeTemporal(db: Queryable, event: boolean, value: Tempor
   const columns: Record<string, unknown> = {
     origin:before?.origin??origin,task_id:value.taskId, ...(!event ? {occurrence_key:value.occurrenceKey??null}:{}), starts_at:value.startsAt, ends_at:value.endsAt, scheduled_date:value.date,
     end_date:value.endDate,all_day:value.allDay,flexibility:value.flexibility,status:value.status,
-    ...(event ? {title:value.title,notes:value.notes,project_id:value.projectId,area_id:value.areaId} : {}),
+    ...(event ? {title:value.title,notes:value.notes,project_id:value.projectId,area_id:value.areaId,occupancy:value.occupancy??"BUSY"} : {}),
   };
   const names = Object.keys(columns);
   const args = Object.values(columns);

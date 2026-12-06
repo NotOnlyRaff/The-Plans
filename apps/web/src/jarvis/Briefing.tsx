@@ -84,7 +84,7 @@ export function Briefing({ connectionId, mode, onOpenMission }: { connectionId: 
           <BriefList title="Sessioni pianificate" empty="Nessuna sessione pianificata."
             items={briefing.sessions.map((session) => ({ key: session.id, text: `${time(session.startsAt) ?? "in giornata"}${session.endsAt ? `–${time(session.endsAt)}` : ""} · ${session.title}`, onOpen: session.taskId ? () => open(session.taskId) : calendar }))} />
           <BriefList title="Impegni" empty="Nessun impegno in calendario."
-            items={briefing.events.map((event) => ({ key: event.id, text: `${event.allDay ? "Tutto il giorno" : `${time(event.startsAt)}–${time(event.endsAt)}`} · ${event.title}`, onOpen: calendar }))} />
+            items={briefing.events.map((event) => ({ key: event.id, text: `${event.allDay ? "Tutto il giorno" : `${time(event.startsAt)}–${time(event.endsAt)}`} · ${event.title}${event.occupancy === "REST" ? " · riposo protetto" : event.occupancy === "INFO" ? " · informativo" : ""}`, onOpen: calendar }))} />
           <BriefList title="Scadenze vicine" empty="Nessuna scadenza vicina."
             items={briefing.deadlines.map((item) => ({ key: item.taskId, text: `${day(item.dueOn) ?? time(item.dueAt)} · ${item.title}`, onOpen: () => open(item.taskId) }))} />
           <BriefList title="Scadenze passate" empty="Nessuna."

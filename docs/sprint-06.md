@@ -1,6 +1,8 @@
 
 # Sprint 06 · Strategic Life Planner
 
+> Rapporto storico del branch. Integrato su `dev` nello Sprint 06.0: le migrazioni 0020/0021 sono ora 0014/0015. Stato attuale in [sprint-06-alignment.md](sprint-06-alignment.md).
+
 Prima implementazione su `feature/strategic-life-planner`, base locale `3c80401` dello Sprint 05.7. Sul checkout `dev` era presente lavoro 05.8, incluso un test non committato. Il ramo strategico ha un worktree indipendente.
 
 ## Percorsi operativi

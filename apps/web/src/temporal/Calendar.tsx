@@ -82,7 +82,7 @@ export function Calendar({taskId,areaId:fixedArea,onOpenMission,compact=false}:{
    aria-label={item.title+" · "+(sectors.find(s=>s.id===item.areaId)?.title??"Tutte le aree")} title={item.title+(item.start?" · "+clock(item.start)+(item.end?"–"+clock(item.end):""):"")}
    style={{"--temporal-accent":accent} as CSSProperties} onClick={()=>setSelection({date:item.date,item})}>
    <small>{item.kind==="deadline"?"Scadenza":item.kind==="event"?"Evento":item.kind==="occurrence"?"Ricorrenza":"Missione"}
-    {item.start?" · "+clock(item.start)+(item.end?"–"+clock(item.end)+(item.kind==="occurrence"?" (stima)":""):""):item.record?.allDay?" · Giornata intera":" · Senza orario"}</small>
+    {item.start?" · "+clock(item.start)+(item.end?"–"+clock(item.end)+(item.kind==="occurrence"?" (stima)":""):""):item.record?.allDay?" · Giornata intera":" · Senza orario"}{item.record?.occupancy==="REST"?" · Riposo protetto":item.record?.occupancy==="INFO"?" · Informativo":""}</small>
    <strong>{item.title}</strong>{item.record&&"taskStatus" in item.record&&item.record.taskStatus==="CANCELLED"&&<span>Missione annullata</span>}{conflictIds.has(item.key)&&<span>Sovrapposizione</span>}
    {["COMPLETED","completed"].includes(item.status??"")&&<small>Completata</small>}
   </button>;

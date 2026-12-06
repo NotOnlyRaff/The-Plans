@@ -50,9 +50,12 @@ export const calendarEvents = thePlan.table("calendar_events", {
   version: integer().notNull().default(1),
   origin: text().notNull().default("manual"),
   flexibility: text().notNull().default("FIXED"),
+  /** Sprint 06.0 · BUSY impegno che occupa tempo, INFO solo informativo, REST riposo protetto (non occupato, non disponibile). */
+  occupancy: text().notNull().default("BUSY"),
   createdAt: instant("created_at").notNull().defaultNow(),
   updatedAt: instant("updated_at").notNull().defaultNow(),
 }, (table) => [
+  check("calendar_event_occupancy", sql`${table.occupancy} in ('BUSY','INFO','REST')`),
   check("calendar_event_title", sql`length(btrim(${table.title})) between 1 and 200`),
   check("calendar_event_order", sql`(
     ${table.date} is not null and ${table.startsAt} is null and ${table.endsAt} is null and (${table.endDate} is null or ${table.endDate} >= ${table.date})

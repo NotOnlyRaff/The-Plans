@@ -49,7 +49,7 @@ export function registerTemporalRoutes(app: FastifyInstance, pool: Pool) {
           const body=objectValue(req.body);
           const base=old ? {occurrenceKey:event?undefined:old.occurrence_key,taskId:old.task_id,projectId:event?old.project_id:undefined,title:event?old.title:undefined,notes:event?old.notes:undefined,
             areaId:event?old.area_id:undefined,date:old.scheduled_date ? String(old.scheduled_date).slice(0,10):null,endDate:old.end_date ? String(old.end_date).slice(0,10):null,
-            startsAt:old.starts_at?.toISOString()??null,endsAt:old.ends_at?.toISOString()??null,allDay:old.all_day,status:old.status,flexibility:old.flexibility} : {};
+            startsAt:old.starts_at?.toISOString()??null,endsAt:old.ends_at?.toISOString()??null,allDay:old.all_day,status:old.status,flexibility:old.flexibility,...(event?{occupancy:old.occupancy}:{})} : {};
           // pg date values are strings with the default date parser.
           return writeTemporal(db,event,temporalInput({...base,...body},event),id);
         });

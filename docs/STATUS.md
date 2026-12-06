@@ -1,10 +1,21 @@
 # Stato di THE PLAN
 
-## Sprint 06 · Strategic Life Planner
+## Sprint 06.0 · Strategic Alignment & Integration
 
-Prima implementazione locale sul branch `feature/strategic-life-planner` da `3c80401`.
-Visione, Orizzonte, indicatori, Scenario Lab, stagioni, revisioni e diario sono disponibili in `#/strategy`.
-Le verifiche PostgreSQL sono state eseguite su `audit`. Prima di unire il lavoro allo Sprint 05.8 occorre consolidare la catena Drizzle. [Dettagli, prove e punto di ripresa](sprint-06.md).
+Strategic Life Planner integrato su `dev` il 6 dicembre 2026, commit locali, nessun push. [Allineamento, limiti e prossimi incarichi](sprint-06-alignment.md); [prima implementazione](sprint-06.md).
+
+**Verificata**
+- `#/strategy`: visione, tre viste, indicatori, scenari, stagioni, revisioni, diario. Migrazioni 0014–0016 da zero e dalla 0013.
+- Giornata libera, missioni annullate e fonte delle proposte corrette. 143 test API e 83 web, lint, typecheck, build.
+
+**Parziale/difettosa**
+- Scenario Lab su totali dichiarati; stagioni con priorità testuali; relazioni non modificabili; `index` oltre 500 kB.
+
+**Mancante**
+- Metodologie avanzate, revisioni adattive, storico degli obiettivi, JARVIS Strategic Advisor.
+
+**Bloccata**
+- Collaudo reale ChatGPT e OpenAI API (consenso di Raffaele); database personale non letto né migrato.
 
 ## Sprint 05.8 · JARVIS Finalization & Operational Readiness
 
@@ -19,7 +30,7 @@ Lavoro del 6 dicembre 2026 su `dev`, commit locali, nessun push, Sprint 06 non i
 - Interfaccia di import da file e archivio ChatGPT; `pnpm live:start` con Docker; navigazione completa da tastiera.
 
 **Parziale/difettosa**
-- Eventi di tutto il giorno contati come 24 ore occupate; scadenze annullate visibili in Time Navigation; fonte importata non mostrata nelle proposte; `index` oltre 500 kB.
+- `index` oltre 500 kB.
 
 **Mancante**
 - Documenti per JARVIS, rilevamento di contraddizioni fra ricordi, MCP, stima dei token.

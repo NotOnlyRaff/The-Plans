@@ -82,7 +82,7 @@ export async function planContext(db:Queryable,from:string,to:string,rescheduleI
 }
 type Context=Awaited<ReturnType<typeof planContext>>;
 export function occupiedSlots(context:Context){
- const occupied=[...context.calendar.blocks.filter(b=>b.id!==context.moving?.id),...context.calendar.events].flatMap(b=>{
+ const occupied=[...context.calendar.blocks.filter(b=>b.id!==context.moving?.id),...context.calendar.events.filter(e=>e.occupancy!=="INFO")].flatMap(b=>{
   if(b.startsAt) return [{start:String(b.startsAt),end:b.endsAt?String(b.endsAt):romeOccurrenceInstant(plusDay(romeDate(new Date(b.startsAt)),1),"00:00")}];
   if(b.allDay&&b.date) return [{start:romeOccurrenceInstant(b.date,"00:00"),end:romeOccurrenceInstant(plusDay(b.endDate??b.date,1),"00:00")}];
   return [];

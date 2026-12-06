@@ -157,7 +157,7 @@ export interface DailyBriefing {
   /** Impronta dei fatti: una sintesi in linguaggio naturale viene riusata finché i fatti non cambiano. */
   factsHash: string;
   sessions: { id: string; taskId: string | null; title: string; startsAt: string | null; endsAt: string | null; date: string | null; flexibility: string }[];
-  events: { id: string; title: string; startsAt: string | null; endsAt: string | null; allDay: boolean }[];
+  events: { id: string; title: string; startsAt: string | null; endsAt: string | null; allDay: boolean; occupancy: "BUSY" | "INFO" | "REST" }[];
   deadlines: { taskId: string; title: string; dueOn: string | null; dueAt: string | null; status: string }[];
   overdue: { taskId: string; title: string; dueOn: string | null; dueAt: string | null }[];
   conflicts: { first: string; second: string }[];

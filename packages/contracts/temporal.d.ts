@@ -1,4 +1,8 @@
+/** BUSY occupa tempo; INFO è solo informativo; REST è riposo protetto: non conta come occupato e non è disponibile. */
+export type EventOccupancy = "BUSY" | "INFO" | "REST";
 export interface TemporalInput {
+  /** Solo eventi. */
+  occupancy?: EventOccupancy;
   taskId: string | null;
   projectId?: string | null;
   title?: string;

@@ -6,6 +6,9 @@ import {plusDay} from "../../src/mission/planning.js";
 /** Additive extension: each example is recorded separately, so a later run preserves user edits. */
 export async function seedTemporalDemo(app:FastifyInstance,pool:Pool){
  await verifyDemoDatabase(pool,"ThePlanDemo");
+ // Sprint 06.0 · la «Giornata libera» già creata diventa riposo protetto, solo se mai modificata a mano.
+ await pool.query(`update the_plan.calendar_events set occupancy='REST',version=version+1,updated_at=now() where version=1 and occupancy='BUSY'
+  and id::text=(select value from demo_meta.environment where key='temporal-v1:event:allday')`);
  const done=await pool.query("select value from demo_meta.environment where key='temporal-v1-complete'");
  if(done.rowCount)return {added:0};
  let added=0;
@@ -49,7 +52,7 @@ export async function seedTemporalDemo(app:FastifyInstance,pool:Pool){
  for(const [key,title,n,start,end] of [["independent","Incontro dimostrativo",3,"10:30","11:00"],["social","Pausa condivisa",5,"15:00","16:00"]] as const){
   await once("event:"+key,async()=>(await call("POST","/calendar-events",{title:"[DEMO Tempo] "+title,startsAt:romeOccurrenceInstant(plusDay(monday,n),start),endsAt:romeOccurrenceInstant(plusDay(monday,n),end)})).id);
  }
- await once("event:allday",async()=>(await call("POST","/calendar-events",{title:"[DEMO Tempo] Giornata libera",date:plusDay(monday,6),allDay:true})).id);
+ await once("event:allday",async()=>(await call("POST","/calendar-events",{title:"[DEMO Tempo] Giornata libera",date:plusDay(monday,6),allDay:true,occupancy:"REST"})).id);
  for(let weekday=1;weekday<=7;weekday++){
   await once("available:"+weekday,async()=>(await call("POST","/time-preferences",{weekday,kind:"AVAILABLE",title:"[DEMO] Fascia facoltativa",start:"18:00",end:"21:00"})).id);
   await once("rest:"+weekday,async()=>(await call("POST","/time-preferences",{weekday,kind:"REST",title:"[DEMO] Riposo",start:"22:00",end:"23:59"})).id);

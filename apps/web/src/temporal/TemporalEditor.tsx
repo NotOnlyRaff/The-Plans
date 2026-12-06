@@ -54,7 +54,7 @@ export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,on
    }else{
     const body:Partial<TemporalInput>={taskId:chosen||null,title:text("title"),notes:text("notes"),date:timed?null:text("date"),
      startsAt,endsAt,endDate:!timed&&kind==="event"?(text("endDate")||null):null,
-     allDay:!timed&&f.has("allDay"),areaId:kind==="event"?(text("areaId")||null):null,
+     allDay:!timed&&f.has("allDay"),areaId:kind==="event"?(text("areaId")||null):null,...(kind==="event"?{occupancy:text("occupancy") as TemporalInput["occupancy"]}:{}),
      flexibility:text("flexibility") as TemporalInput["flexibility"],...(item?.record?{version:expectedVersion.current,occurrenceKey:("occurrenceKey" in item.record ? item.record.occurrenceKey : undefined)}:{})};
     if(kind==="new-task")await mutateMission("/calendar/quick-task","POST",{task:{title:text("title"),areaId:text("areaId")||null},schedule:body});
     else await mutateMission((kind==="event"?"/calendar-events":"/schedule-blocks")+(item?.record?"/"+item.key:""),item?.record?"PATCH":"POST",body);
@@ -101,6 +101,7 @@ export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,on
      kind==="event"&&<><label className="temporal-inline"><input type="checkbox" name="allDay" defaultChecked={item?.record?.allDay}/> Giornata intera</label>
       <label>Fino al giorno (facoltativo)<input type="date" name="endDate" defaultValue={item?.record?.endDate??""}/></label></>}
     {kind!=="occurrence"&&<label>Flessibilità<select name="flexibility" defaultValue={item?.record?.flexibility??(kind==="event"?"FIXED":"FLEXIBLE")}><option value="FLEXIBLE">Flessibile</option><option value="FIXED">Fisso</option></select></label>}
+    {kind==="event"&&<label>Effetto sulla disponibilità<select name="occupancy" defaultValue={item?.record?.occupancy??"BUSY"}><option value="BUSY">Impegno: occupa il tempo (giornata intera = tutto il giorno)</option><option value="INFO">Solo informativo: non occupa tempo</option><option value="REST">Riposo protetto: non occupato, nessuna attività proposta</option></select></label>}
     {kind==="event"&&<label>Nota<textarea name="notes" defaultValue={(item?.record && "notes" in item.record ? item.record.notes : "")}/></label>}
    </>}
    {message&&<p role="alert">{message}</p>}

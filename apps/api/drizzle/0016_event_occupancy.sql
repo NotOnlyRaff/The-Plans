@@ -1,0 +1,2 @@
+ALTER TABLE "the_plan"."calendar_events" ADD COLUMN "occupancy" text DEFAULT 'BUSY' NOT NULL;--> statement-breakpoint
+ALTER TABLE "the_plan"."calendar_events" ADD CONSTRAINT "calendar_event_occupancy" CHECK ("the_plan"."calendar_events"."occupancy" in ('BUSY','INFO','REST'));
