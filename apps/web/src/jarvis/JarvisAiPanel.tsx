@@ -26,6 +26,9 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const [notice, setNotice] = useState<string>();
   const [mode, setMode] = useState<AiMode>("bilanciata");
   const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
+  const [conversationQuery, setConversationQuery] = useState("");
+  const [conversationMatches, setConversationMatches] = useState<{ messageId: string; conversationId: string; title: string; excerpt: string }[]>([]);
+  const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AiConversation | null>(null);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
@@ -69,10 +72,22 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
   const models = current?.list ?? null;
   const modelsError = current?.error;
 
-  async function openConversation(id: string) {
-    try { setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
+  async function openConversation(id: string, messageId?: string) {
+    try { setTargetMessageId(messageId ?? null); setConversation(await aiRequest<AiConversation>(`/ai/conversations/${id}`)); setSection("chat"); }
     catch (error) { setNotice(errorText(error)); }
   }
+
+  useEffect(() => {
+    if (!conversationQuery.trim()) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void aiRequest<{ items: typeof conversationMatches }>(`/memory/conversations/search?q=${encodeURIComponent(conversationQuery.trim())}&limit=20`).then(
+        (result) => { if (live) setConversationMatches(result.items); },
+        () => { if (live) setConversationMatches([]); },
+      );
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  }, [conversationQuery]);
 
   // Dopo un ricaricamento: se una risposta è ancora in generazione, la cronologia si aggiorna finché non termina.
   const pendingId = conversation?.generating && !streaming ? conversation.id : null;
@@ -82,10 +97,17 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
     return () => clearInterval(timer);
   }, [pendingId]);
 
-  useEffect(() => { threadRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" }); }, [conversation?.messages.length, streaming?.text]);
+  useEffect(() => {
+    if (targetMessageId) {
+      document.getElementById(`jarvis-message-${targetMessageId}`)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    threadRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" });
+  }, [conversation?.messages.length, streaming?.text, targetMessageId]);
 
   async function newConversation() {
     const created = await aiRequest<AiConversation>("/ai/conversations", json({}));
+    setTargetMessageId(null);
     setConversation(created);
     void refreshConversations();
     return created;
@@ -195,6 +217,8 @@ export function JarvisAiPanel({ onCommand }: { onCommand: () => void }) {
           <div className="jv-ai__workspace">
             <aside className="jv-ai__history" aria-label="Cronologia conversazioni">
               <button type="button" className="jv-ai__new" onClick={() => void newConversation().catch((error) => setNotice(errorText(error)))} disabled={generating}>+ Nuova</button>
+              <label className="jv-ai__history-search"><span className="sr-only">Cerca nelle conversazioni</span><input type="search" value={conversationQuery} onChange={(event) => { setConversationQuery(event.target.value); setConversationMatches([]); }} placeholder="Cerca nella cronologia" /></label>
+              {conversationQuery.trim() && <ul aria-label="Passaggi trovati">{conversationMatches.map((match) => <li key={match.messageId}><button type="button" onClick={() => void openConversation(match.conversationId, match.messageId)}><span>{match.title}</span><small>{match.excerpt}</small></button></li>)}</ul>}
               <ul>
                 {conversations.map((item) => (
                   <li key={item.id}>
@@ -276,7 +300,7 @@ const messageStatus: Partial<Record<AiMessage["status"], string>> = {
 function MessageItem({ message, streamingText }: { message: AiMessage; streamingText: string | null }) {
   const content = streamingText ?? message.content;
   return (
-    <li className="jv-ai__message" data-role={message.role} data-status={message.status}>
+    <li id={`jarvis-message-${message.id}`} className="jv-ai__message" data-role={message.role} data-status={message.status}>
       <p className="jv-ai__who">{message.role === "user" ? "Tu" : "JARVIS"}
         {message.role === "assistant" && message.model && <small> · {message.model} · {message.connectionLabel}</small>}
       </p>

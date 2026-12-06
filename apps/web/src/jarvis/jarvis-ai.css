@@ -88,3 +88,5 @@
 .jv-memory__summary span { color: #a7ccd5; }
 .jv-memory summary { cursor: pointer; color: #b7eef5; }
 .jv-memory__actions { margin-top: .6rem; }
+.jv-ai__history-search { display: block; padding: .5rem; }
+.jv-ai__history-search input { width: 100%; padding: .5rem; color: #efffff; background: #0a2335; border: 1px solid #377187; border-radius: .45rem; font: inherit; }
