@@ -72,6 +72,33 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
     return reply.code(201).send(rows[0]);
   });
 
+  app.post<{ Params: { id: string }; Body: { version?: number; content?: string; kind?: string } }>("/memory/:id/replace", async ({ params, body }, reply) => {
+    if (!uuid.test(params.id) || !body || !Number.isInteger(body.version) || Number(body.version) < 1 || !validContent(body.content)
+      || (body.kind !== undefined && !kinds.includes(body.kind))) return reply.code(400).send({ code: "invalid_replacement" });
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const previous = await client.query<{ kind: string; sensitivity: string; status: string; version: number }>(
+        `select kind,sensitivity,status,version from the_plan.personal_memories where id=$1 and environment=$2 for update`, [params.id, environment]);
+      const old = previous.rows[0];
+      if (!old || old.version !== body.version || old.status !== "confirmed") {
+        await client.query("rollback");
+        return reply.code(409).send({ code: "version_conflict", message: "Il ricordo è cambiato. Ricarica prima di sostituirlo." });
+      }
+      const replacement = await client.query<MemoryRow>(`insert into the_plan.personal_memories
+        (environment,kind,content,status,sensitivity,provenance,supersedes_id)
+        values ($1,$2,$3,'confirmed',$4,'explicit',$5) returning ${columns}`,
+      [environment, body.kind ?? old.kind, body.content.trim(), old.sensitivity, params.id]);
+      await client.query(`update the_plan.personal_memories set status='superseded', shared_connection_ids='[]'::jsonb,
+        version=version+1,updated_at=now() where id=$1`, [params.id]);
+      await client.query("commit");
+      return reply.code(201).send(replacement.rows[0]);
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally { client.release(); }
+  });
+
   app.patch<{ Params: { id: string }; Body: { version?: number; content?: string; status?: string; sensitivity?: string; sharedConnectionIds?: string[] } }>("/memory/:id", async ({ params, body }, reply) => {
     if (!uuid.test(params.id) || !body || !Number.isInteger(body.version) || Number(body.version) < 1) return reply.code(400).send({ code: "invalid_version" });
     if (body.content !== undefined && !validContent(body.content)) return reply.code(400).send({ code: "invalid_content" });

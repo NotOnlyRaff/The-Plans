@@ -55,4 +55,25 @@ suite("memory persistence in isolated PostgreSQL", () => {
       await app.close();
     }
   });
+
+  it("replaces a confirmed memory atomically and revokes inherited sharing", async () => {
+    const app = Fastify();
+    registerMemoryRoutes(app, pool, "test");
+    const created = await app.inject({ method: "POST", url: "/memory", payload: { kind: "fact", content: "Versione precedente" } });
+    const first = created.json<{ id: string; version: number }>();
+    try {
+      const replaced = await app.inject({ method: "POST", url: `/memory/${first.id}/replace`, payload: { version: first.version, content: "Versione corretta" } });
+      expect(replaced.statusCode).toBe(201);
+      const second = replaced.json<{ id: string; supersedesId: string; sharedConnectionIds: string[] }>();
+      expect(second.supersedesId).toBe(first.id);
+      expect(second.sharedConnectionIds).toEqual([]);
+      const { rows } = await pool.query<{ status: string; shared_connection_ids: string[] }>(
+        "select status,shared_connection_ids from the_plan.personal_memories where id=$1", [first.id]);
+      expect(rows[0]).toMatchObject({ status: "superseded", shared_connection_ids: [] });
+      expect((await app.inject({ method: "POST", url: `/memory/${first.id}/replace`, payload: { version: first.version, content: "Stale" } })).statusCode).toBe(409);
+    } finally {
+      await pool.query("delete from the_plan.personal_memories where id=$1 or supersedes_id=$1", [first.id]);
+      await app.close();
+    }
+  });
 });
