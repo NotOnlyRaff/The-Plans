@@ -15,6 +15,37 @@ function validContent(value: unknown): value is string {
 
 /** Local memory API. The Agency composition root mounts this module during integration. */
 export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environment: Environment) {
+  app.get<{ Querystring: { q?: string; role?: string; from?: string; to?: string; limit?: string; offset?: string } }>("/memory/conversations/search", async ({ query }, reply) => {
+    const limit = Number(query.limit ?? 30), offset = Number(query.offset ?? 0);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return reply.code(400).send({ code: "invalid_page" });
+    if (query.role && !["user", "assistant"].includes(query.role)) return reply.code(400).send({ code: "invalid_role" });
+    const from = query.from ? new Date(query.from) : null, to = query.to ? new Date(query.to) : null;
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime())) || (from && to && from > to)) return reply.code(400).send({ code: "invalid_range" });
+    const q = query.q?.trim().slice(0, 200) ?? "";
+    const { rows } = await pool.query(`select m.id as "messageId",m.conversation_id as "conversationId",m.seq,
+      m.role,m.status,m.created_at as "createdAt",c.title,
+      left(m.content,300) as excerpt from the_plan.ai_messages m
+      join the_plan.ai_conversations c on c.id=m.conversation_id
+      where c.deleted_at is null and ($1::text='' or
+        to_tsvector('italian',m.content) @@ websearch_to_tsquery('italian',$1) or
+        to_tsvector('italian',c.title) @@ websearch_to_tsquery('italian',$1))
+        and ($2::text is null or m.role=$2) and ($3::timestamptz is null or m.created_at >= $3)
+        and ($4::timestamptz is null or m.created_at <= $4)
+      order by m.created_at desc,m.seq desc limit $5 offset $6`,
+    [q, query.role ?? null, from?.toISOString() ?? null, to?.toISOString() ?? null, limit, offset]);
+    return { items: rows, limit, offset, hasMore: rows.length === limit };
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { limit?: string; beforeSeq?: string } }>("/memory/conversations/:id/messages", async ({ params, query }, reply) => {
+    const limit = Number(query.limit ?? 50);
+    if (!uuid.test(params.id) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (query.beforeSeq && !/^\d+$/.test(query.beforeSeq))) return reply.code(400).send({ code: "invalid_page" });
+    const { rows } = await pool.query(`select m.id,m.conversation_id as "conversationId",m.seq,m.role,m.content,m.status,
+      m.created_at as "createdAt" from the_plan.ai_messages m join the_plan.ai_conversations c on c.id=m.conversation_id
+      where c.deleted_at is null and c.id=$1 and ($2::bigint is null or m.seq<$2)
+      order by m.seq desc limit $3`, [params.id, query.beforeSeq ?? null, limit]);
+    return { items: rows, hasMore: rows.length === limit };
+  });
+
   app.get<{ Querystring: { q?: string; kind?: string; status?: string; limit?: string; offset?: string } }>("/memory", async ({ query }, reply) => {
     const limit = Number(query.limit ?? 30), offset = Number(query.offset ?? 0);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return reply.code(400).send({ code: "invalid_page" });

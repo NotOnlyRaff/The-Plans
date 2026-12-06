@@ -34,4 +34,25 @@ suite("memory persistence in isolated PostgreSQL", () => {
       await app.close();
     }
   });
+
+  it("finds a conversation passage and pages its original messages", async () => {
+    const app = Fastify();
+    registerMemoryRoutes(app, pool, "test");
+    const { rows } = await pool.query<{ id: string }>(`insert into the_plan.ai_conversations(title)
+      values ('Studio della musica') returning id`);
+    const id = rows[0]!.id;
+    try {
+      await pool.query(`insert into the_plan.ai_messages(conversation_id,role,content,status)
+        values ($1,'user','Parliamo di pianoforte e armonia','completed'),
+        ($1,'assistant','Cominciamo dalle scale','completed')`, [id]);
+      const search = await app.inject({ method: "GET", url: "/memory/conversations/search?q=armonia&role=user" });
+      expect(search.statusCode).toBe(200);
+      expect(search.json<{ items: { conversationId: string }[] }>().items.some((item) => item.conversationId === id)).toBe(true);
+      const page = await app.inject({ method: "GET", url: `/memory/conversations/${id}/messages?limit=1` });
+      expect(page.json<{ items: unknown[] }>().items).toHaveLength(1);
+    } finally {
+      await pool.query("delete from the_plan.ai_conversations where id=$1", [id]);
+      await app.close();
+    }
+  });
 });
