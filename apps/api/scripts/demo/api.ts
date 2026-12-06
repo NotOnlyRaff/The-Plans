@@ -19,6 +19,8 @@ try {
   process.env.THE_PLAN_ENV = "demo";
   process.env.DATABASE_URL = config.databaseUrl;
   process.env.API_PORT = String(config.apiPort);
+  // Sprint 05.7 · la protezione centralizzata ammette solo l'origine dell'interfaccia di questo ambiente (porta demo).
+  process.env.WEB_PORT = String(config.webPort);
   process.env.PLAN_ATTACHMENT_DIR = config.attachmentDir;
   await import("../../src/server.js");
 } catch (error) {

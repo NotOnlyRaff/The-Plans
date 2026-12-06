@@ -16,6 +16,7 @@ import { createApp } from "../../src/app.js";
 import { connectDemo, demoConfig, DemoGuardError, demoRoot, verifyDemoDatabase, writeDemoMarker } from "./guard.js";
 import { seedTemporalDemo } from "./temporal.js";
 import { seedDemo } from "./seed.js";
+import { seedJarvisDemo } from "./jarvis.js";
 
 const DATASET = "sprint-03.5-v1";
 const command = process.argv[2];
@@ -30,8 +31,18 @@ async function counts(pool: ReturnType<typeof connectDemo>) {
     (select count(*)::int from the_plan.topics) as topics,
     (select count(*)::int from the_plan.resources) as resources,
     (select count(*)::int from the_plan.area_records) as records,
-    (select count(*)::int from the_plan.attachments where deleted_at is null) as attachments`);
+    (select count(*)::int from the_plan.attachments where deleted_at is null) as attachments,
+    (select count(*)::int from the_plan.ai_conversations) as jarvis_conversations,
+    (select count(*)::int from the_plan.personal_memories) as jarvis_memories,
+    (select count(*)::int from the_plan.ai_proposals) as jarvis_proposals,
+    (select count(*)::int from the_plan.ai_imports) as jarvis_imports`);
   return rows[0];
+}
+
+/** Sprint 05.7 · esempi JARVIS con l'app in ambiente demo (solo simulatore, nessuna AI reale, nessun vault). */
+async function seedJarvis(pool: ReturnType<typeof connectDemo>) {
+  const app = createApp({ checkDatabase: () => pool.query("select 1"), pool, environment: "demo" });
+  try { console.log("[demo] JARVIS:", await seedJarvisDemo(app, pool)); } finally { await app.close(); }
 }
 
 async function main() {
@@ -65,6 +76,7 @@ async function main() {
       console.log("[demo] Contenuti esistenti preservati; verifico soltanto gli esempi temporali aggiuntivi.");
       const temporalApp=createApp({checkDatabase:()=>pool.query("select 1"),pool});
       try { console.log("[demo] Temporal Command:",await seedTemporalDemo(temporalApp,pool)); } finally { await temporalApp.close(); }
+      await seedJarvis(pool);
       console.log("[demo] Contenuti:", await counts(pool));
       return;
     }
@@ -75,6 +87,7 @@ async function main() {
     try {
       const summary = await seedDemo(app);
       await seedTemporalDemo(app,pool);
+      await seedJarvis(pool);
       await pool.query(`insert into demo_meta.environment (key, value) values ('dataset', $1), ('seeded_at', now()::text)
         on conflict (key) do update set value = excluded.value, updated_at = now()`, [DATASET]);
       console.log("[demo] Popolamento completato tramite le API:", summary);
