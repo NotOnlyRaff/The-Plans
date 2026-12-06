@@ -60,6 +60,17 @@ export async function readOnly<T>(pool: Pool, action: (db: PoolClient) => Promis
   }
 }
 
+/** Le letture del Task Engine parallelizzano le query: su un solo client le serializziamo (stessa transazione READ ONLY). */
+function serial(client: PoolClient): Pool {
+  let chain: Promise<unknown> = Promise.resolve();
+  const query = (...args: unknown[]) => {
+    const next = chain.then(() => (client.query as (...a: unknown[]) => Promise<unknown>)(...args));
+    chain = next.catch(() => undefined);
+    return next;
+  };
+  return { query } as unknown as Pool;
+}
+
 const areaIds = ["universita", "lavoro", "musica", "rap", "allenamento-fisico", "lavoro-mentale"] as const;
 
 export function compactTask(task: TaskSummary) {
@@ -118,7 +129,7 @@ const tools: ToolDefinition<unknown>[] = [
     params: s.object({ id: s.uuid() }),
     parameters: { id: "uuid della missione" },
     async run({ pool, permissions }, args: { id: string }) {
-      const detail = await readOnly(pool, async (db) => taskDetail(db as unknown as Pool, args.id)).catch((error: unknown) => {
+      const detail = await readOnly(pool, async (db) => taskDetail(serial(db), args.id)).catch((error: unknown) => {
         if (error && typeof error === "object" && "status" in error && error.status === 404) throw new AiError("not_found", "Missione non trovata.", { httpStatus: 404 });
         throw error;
       });
