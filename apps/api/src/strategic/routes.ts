@@ -1,0 +1,165 @@
+
+import type { FastifyInstance, FastifyReply } from "fastify";
+import type { Pool } from "pg";
+import { createHash } from "node:crypto";
+import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import { readHorizon } from "./horizon.js";
+import { expandPreferences, freeSlots, plusDay, type TimePreference } from "../mission/planning.js";
+import { calendarRows } from "../mission/temporalStore.js";
+import { registerStrategicGoals } from "./goals.js";
+import { simulateScenario, type ScenarioData } from "./scenario.js";
+import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
+
+const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
+
+async function respond(reply: FastifyReply, action: () => Promise<unknown>, code = 200) {
+  try {
+    return reply.code(code).send(await action());
+  } catch (error) {
+    if (error instanceof StrategicError) return reply.code(error.status).send({ message: error.message });
+    const sql = (error as { code?: string } | null)?.code;
+    if (sql === "23503" || sql === "23505") return reply.code(409).send({ message: "I collegamenti sono cambiati. Aggiorna la vista." });
+    if (sql === "42P01") return reply.code(503).send({ message: "Lo schema strategico non è disponibile. Verifica le migrazioni." });
+    throw error;
+  }
+}
+
+async function baseline(pool: Pool) {
+  const { rows } = await pool.query<{ fingerprint: string }>(`
+    select md5(concat_ws('|',
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.goals),
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.projects),
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.milestones),
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.tasks),
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.schedule_blocks),
+      (select coalesce(max(updated_at)::text,'') || ':' || count(*) from the_plan.calendar_events)
+    )) as fingerprint`);
+  return createHash("sha256").update(rows[0]!.fingerprint).digest("hex");
+}
+
+async function normalize(pool: Pool, kind: StrategicKind, input: unknown) {
+  if (kind === "vision") return vision(input);
+  if (kind === "scenario") {
+    const simulated = await analyze(pool, input);
+    return { ...simulated, baseline: await baseline(pool), engineVersion: 1 };
+  }
+  if (kind === "indicator") return indicator(input);
+  const data = object(input);
+  if (kind === "season") {
+    const from = date(data.from), to = date(data.to);
+    if (to < from) invalid("La fine precede l’inizio.");
+    return { from, to, mode: choice(data.mode, ["Focus", "Balance", "Growth", "Recovery", "Transition", "Custom"]),
+      priorities: text(data.priorities, 4000), resources: text(data.resources, 4000),
+      availability: text(data.availability, 4000), constraints: text(data.constraints, 4000), observations: text(data.observations, 4000) };
+  }
+  if (kind === "review") return {
+    cadence: choice(data.cadence, ["Settimanale", "Mensile", "Trimestrale", "Semestrale", "Annuale", "Personalizzata", "Straordinaria"]),
+    date: date(data.date), next: data.next ? date(data.next) : null,
+    observations: text(data.observations, 8000), nextActions: text(data.nextActions, 4000),
+  };
+  return {
+    date: date(data.date), context: text(data.context, 4000), reasons: text(data.reasons, 4000),
+    alternatives: text(data.alternatives, 4000), evidence: text(data.evidence, 4000), assumptions: text(data.assumptions, 4000),
+    risks: text(data.risks, 4000), decision: text(data.decision, 4000, true), expected: text(data.expected, 4000),
+    observed: text(data.observed, 4000), lessons: text(data.lessons, 4000),
+  };
+}
+
+async function analyze(pool: Pool, input: unknown) {
+  const result: ScenarioData = simulateScenario(input);
+  if (!result.strategic?.goalId) return { ...result, affectedGoals: [] };
+  const goal = result.strategic.goalId;
+  const { rows } = await pool.query<{ id: string; title: string; revision: string; direct: boolean }>(`
+    with recursive affected(id) as (
+      select id from the_plan.goals where id=$1 and archived_at is null
+      union
+      select r.to_goal from the_plan.strategic_goal_relations r
+      join affected a on a.id=r.from_goal join the_plan.goals g on g.id=r.to_goal
+      where r.kind='dependency' and g.archived_at is null
+    ) select g.id,g.title,g.updated_at::text as revision,
+      exists(select 1 from the_plan.strategic_goal_relations r where r.from_goal=$1 and r.to_goal=g.id and r.kind='dependency') as direct
+    from affected a join the_plan.goals g on g.id=a.id order by (g.id=$1) desc,direct desc,g.title,g.id limit 52`, [goal]);
+  if (!rows.length) invalid("L’obiettivo di partenza non è disponibile.");
+  if (rows.length === 52) result.limitations.push("Mostrati i primi 50 obiettivi dipendenti.");
+  return { ...result, affectedGoals: rows.slice(0, 51).filter((entry) => entry.id !== goal),
+    source: { id: rows[0]!.id, revision: rows[0]!.revision, title: rows[0]!.title } };
+}
+
+export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
+  registerStrategicGoals(app, pool, respond);
+  app.get<{ Querystring: { from?: string; to?: string } }>("/strategic/balance", ({ query }, reply) => respond(reply, async () => {
+    const from = date(query.from), last = date(query.to);
+    if (last < from || Date.parse(last) - Date.parse(from) > 365 * 86400000) invalid("Scegli un intervallo da 1 a 366 giorni.");
+    const to = plusDay(last, 1);
+    const [calendar, preferences] = await Promise.all([
+      calendarRows(pool, from, to, null),
+      pool.query<TimePreference>(`select id,date::text,weekday,kind,title,left("start"::text,5) as start,
+        left("end"::text,5) as end,version from the_plan.time_preferences order by id`),
+    ]);
+    const routine = expandPreferences(preferences.rows, from, to);
+    const available = routine.filter((entry) => entry.kind === "AVAILABLE");
+    const busy = calendar.busyIntervals.map((entry) => ({ start: String(entry.startsAt), end: String(entry.endsAt) }));
+    const blocked = routine.filter((entry) => entry.kind !== "AVAILABLE");
+    const minutes = (slots: { start: number; end: number }[]) => Math.round(slots.reduce((sum, item) => sum + item.end - item.start, 0) / 60000);
+    const conflictsWithRest = busy.filter((entry) => blocked.some((rule) =>
+      (rule.kind === "REST" || rule.kind === "UNAVAILABLE") && Date.parse(entry.start) < Date.parse(rule.end) && Date.parse(entry.end) > Date.parse(rule.start),
+    )).length;
+    return {
+      occupiedMinutes: calendar.occupiedMinutes, conflicts: calendar.conflicts.length, conflictsWithRest,
+      declaredMinutes: available.length ? minutes(freeSlots(available, [])) : null,
+      freeMinutes: available.length ? minutes(freeSlots(available, [...blocked, ...busy])) : null,
+      frequencies: calendar.frequencies.slice(0, 20), partialFrequencies: calendar.frequencies.length > 20,
+    };
+  }));
+  app.get("/strategic/horizon", (_, reply) => respond(reply, () => readHorizon(pool)));
+  app.post("/strategic/simulate", ({ body }, reply) => respond(reply, () => analyze(pool, body)));
+  app.get<{ Querystring: { kind?: string; offset?: string; goalId?: string } }>("/strategic/records", ({ query }, reply) => respond(reply, async () => {
+    const kind = choice(query.kind, kinds);
+    const offset = Number(query.offset ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) invalid("Pagina non valida.");
+    const { rows } = await pool.query<StrategicRecord>(`select ${columns} from the_plan.strategic_records
+      where kind=$1 and ($3::uuid is null or goal_id=$3) order by updated_at desc,id limit 51 offset $2`, [kind, offset, query.goalId ? id(query.goalId) : null]);
+    const fingerprint = kind === "scenario" && rows.length ? await baseline(pool) : null;
+    return { items: rows.slice(0, 50), hasMore: rows.length > 50, fingerprint };
+  }));
+  app.get<{ Params: { id: string }; Querystring: { before?: string } }>("/strategic/records/:id/history", ({ params, query }, reply) => respond(reply, async () => {
+    const before = query.before === undefined ? 2147483647 : version(Number(query.before));
+    const { rows } = await pool.query(`select version,snapshot,created_at as "createdAt" from the_plan.strategic_revisions
+      where record_id=$1 and version<$2 order by version desc limit 50`, [id(params.id), before]);
+    return rows;
+  }));
+  app.post("/strategic/records", ({ body }, reply) => respond(reply, async () => {
+    const raw = object(body);
+    const kind = choice(raw.kind, kinds);
+    const title = text(raw.title, 160, true);
+    const data = await normalize(pool, kind, raw.data);
+    const goalId = kind === "indicator" ? id(text(raw.goalId, 36, true)) : null;
+    const { rows } = await pool.query(`with written as (
+      insert into the_plan.strategic_records(kind,title,data,goal_id) values ($1,$2,$3,$4) returning *
+    ), logged as (
+      insert into the_plan.strategic_revisions(record_id,version,snapshot)
+      select id,version,to_jsonb(written) from written
+    ) select ${columns} from written`, [kind, title, JSON.stringify(data), goalId]);
+    return rows[0];
+  }, 201));
+  app.patch<{ Params: { id: string } }>("/strategic/records/:id", ({ body, params }, reply) => respond(reply, async () => {
+    const raw = object(body);
+    const recordId = id(params.id);
+    const expected = version(raw.version);
+    const found = await pool.query<{ kind: StrategicKind }>("select kind from the_plan.strategic_records where id=$1", [recordId]);
+    if (!found.rows[0]) throw new StrategicError(404, "Record non trovato.");
+    const title = raw.title === undefined ? null : text(raw.title, 160, true);
+    const status = raw.status === undefined ? null : choice(raw.status, statuses);
+    const data = raw.data === undefined ? null : JSON.stringify(await normalize(pool, found.rows[0].kind, raw.data));
+    if (title === null && status === null && data === null) invalid("Nessuna modifica da salvare.");
+    const { rows } = await pool.query(`with written as (
+      update the_plan.strategic_records set title=coalesce($3,title),status=coalesce($4,status),data=coalesce($5,data),
+        version=version+1,updated_at=clock_timestamp() where id=$1 and version=$2 returning *
+    ), logged as (
+      insert into the_plan.strategic_revisions(record_id,version,snapshot)
+      select id,version,to_jsonb(written) from written
+    ) select ${columns} from written`, [recordId, expected, title, status, data]);
+    if (!rows[0]) throw new StrategicError(409, "Il record è cambiato. Ricarica la versione prima di salvare.");
+    return rows[0];
+  }));
+}

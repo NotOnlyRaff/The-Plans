@@ -92,6 +92,20 @@
       "when": 1796561230323,
       "tag": "0012_jarvis_permission_tiers",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796571465918,
+      "tag": "0020_strategic_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796571564536,
+      "tag": "0021_strategic_indicators",
+      "breakpoints": true
     }
   ]
 }
