@@ -55,4 +55,28 @@ describe("bounded context", () => {
     await expect(authorizeContextForEgress({ query } as unknown as Pool, base, result,
       new AbortController().signal)).resolves.toEqual(result);
   });
+
+  it("bounds a long conversation without duplicating or shortening the current message", async () => {
+    const now = new Date("2026-12-06T09:00:00Z");
+    const history = Array.from({ length: 12 }, (_, index) => ({
+      id: `old-${index}`, role: index % 2 ? "user" : "assistant", content: `Turno ${index} `.repeat(200),
+      created_at: now, seq: String(100 - index),
+    }));
+    const query = vi.fn().mockResolvedValue({ rows: history });
+    const result = await composeContext({ query } as unknown as Pool,
+      { ...base, allowPersonalMemories: false, currentMessage: "Domanda corrente unica" }, new AbortController().signal);
+    expect(result.truncated).toBe(true);
+    expect(result.turns.at(-1)).toEqual({ role: "user", content: "Domanda corrente unica" });
+    expect(result.turns.filter((turn) => turn.content === "Domanda corrente unica")).toHaveLength(1);
+    expect(result.estimatedTokens).toBeLessThan(6000);
+  });
+
+  it("never consults a sensitive or unshared memory through the query", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    await composeContext({ query } as unknown as Pool,
+      { ...base, allowConversation: false }, new AbortController().signal);
+    expect(query.mock.calls[0]?.[0]).toContain("sensitivity='normal'");
+    expect(query.mock.calls[0]?.[0]).toContain("shared_connection_ids @>");
+    expect(query.mock.calls[0]?.[0]).toContain("status='confirmed'");
+  });
 });
