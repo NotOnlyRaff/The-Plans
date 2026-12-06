@@ -13,12 +13,12 @@ import { verifyDemoDatabase } from "./guard.js";
 
 export async function seedJarvisDemo(app: FastifyInstance, pool: Pool) {
   await verifyDemoDatabase(pool, "ThePlanDemo");
-  const done = await pool.query("select value from demo_meta.environment where key='jarvis-v1-complete'");
-  if (done.rowCount) return { added: 0 };
+  const complete = async (key: string) => Boolean((await pool.query("select 1 from demo_meta.environment where key=$1", [key])).rowCount);
+  if (await complete("jarvis-v1-complete") && await complete("jarvis-v2-complete")) return { added: 0 };
   let added = 0;
 
   async function once(key: string, action: () => Promise<string>) {
-    const name = `jarvis-v1:${key}`;
+    const name = key.startsWith("v2:") ? `jarvis-${key}` : `jarvis-v1:${key}`;
     const previous = await pool.query<{ value: string }>("select value from demo_meta.environment where key=$1", [name]);
     if (previous.rowCount) return previous.rows[0]!.value;
     const id = await action();
@@ -70,5 +70,15 @@ export async function seedJarvisDemo(app: FastifyInstance, pool: Pool) {
   });
 
   await pool.query("insert into demo_meta.environment(key,value) values('jarvis-v1-complete', now()::text) on conflict(key) do nothing");
+
+  // Sprint 05.8 · memoria suggerita da valutare nel Memory Center (nasce da un messaggio demo, resta privata finché non accettata).
+  await once("v2:suggested-memory", async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      "select id from the_plan.ai_messages where conversation_id=$1 and role='user' and status='completed' order by seq limit 1", [conversation]);
+    if (!rows[0]) throw new Error("Messaggio demo non trovato per la memoria suggerita.");
+    const proposed = await json("POST", "/memory/proposals", { kind: "goal", content: "[DEMO] Pianificare la settimana con almeno due sessioni di studio.", sourceMessageId: rows[0].id });
+    return proposed.id as string;
+  });
+  await pool.query("insert into demo_meta.environment(key,value) values('jarvis-v2-complete', now()::text) on conflict(key) do nothing");
   return { added };
 }
