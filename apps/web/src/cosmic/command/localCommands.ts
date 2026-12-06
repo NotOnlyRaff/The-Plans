@@ -50,6 +50,13 @@ export const localCommandRegistry = [
     action: { kind: "open", projection: "jarvis" },
     message: "Jarvis Console aperta.",
   },
+  { name: "apri life horizon", aliases: ["apri orizzonte", "apri obiettivi", "life horizon", "obiettivi"], action: { kind: "open", projection: "horizon" }, message: "Life Horizon aperto." },
+  { name: "apri indicatori", aliases: ["indicatori"], action: { kind: "open", projection: "indicators" }, message: "Indicatori aperti." },
+  { name: "apri stagioni", aliases: ["stagioni"], action: { kind: "open", projection: "seasons" }, message: "Stagioni strategiche aperte." },
+  { name: "apri revisioni", aliases: ["revisioni", "apri revisione"], action: { kind: "open", projection: "reviews" }, message: "Revisioni strategiche aperte." },
+  { name: "apri scenario lab", aliases: ["scenario lab", "apri scenari"], action: { kind: "open", projection: "scenarios" }, message: "Scenario Lab aperto." },
+  { name: "apri decision lab", aliases: ["decision lab", "apri decisioni"], action: { kind: "open", projection: "decision-lab" }, message: "Decision Lab aperto." },
+  { name: "apri economic center", aliases: ["economic center", "apri economia"], action: { kind: "open", projection: "economic" }, message: "Economic Center aperto." },
   {
     name: "focus priorità",
     aliases: ["focus priorita", "focus priorities", "priorità", "priorita", "missioni", "moduli"],

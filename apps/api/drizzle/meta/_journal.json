@@ -134,6 +134,13 @@
       "when": 1796582037371,
       "tag": "0018_decision_lab",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796584897596,
+      "tag": "0019_strategic_life",
+      "breakpoints": true
     }
   ]
 }

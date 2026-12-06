@@ -1,5 +1,9 @@
-export const projectionIds = ["priorities", "timeline", "modules", "jarvis"] as const;
+export const coreProjectionIds = ["priorities", "timeline", "modules", "jarvis"] as const;
+/** Sprint 06.4 · strategic surfaces open as ordinary projections of the Window Manager; a layout saved before them simply has them closed. */
+export const strategicProjectionIds = ["horizon", "indicators", "seasons", "reviews", "scenarios", "decision-lab", "economic"] as const;
+export const projectionIds = [...coreProjectionIds, ...strategicProjectionIds] as const;
 export type SystemProjectionId = (typeof projectionIds)[number];
+export type StrategicProjectionId = (typeof strategicProjectionIds)[number];
 /** Sprint 03.4.4 · a Mission Architect projection: one per mission, never duplicated. */
 export type MissionProjectionId = `mission:${string}`;
 export type ProjectionId = SystemProjectionId | MissionProjectionId;
@@ -89,13 +93,9 @@ function withWindow(layout: WorkspaceLayout, id: ProjectionId, change: { status?
 }
 
 export function createWorkspaceLayout(): WorkspaceLayout {
+  const windows = Object.fromEntries(projectionIds.map((id) => [id, { status: id === "priorities" || id === "timeline" ? "open" : "closed", rect: null }])) as WorkspaceLayout["windows"];
   return {
-    windows: {
-      priorities: { status: "open", rect: null },
-      timeline: { status: "open", rect: null },
-      modules: { status: "closed", rect: null },
-      jarvis: { status: "closed", rect: null },
-    },
+    windows,
     missions: {},
     order: ["priorities", "timeline"],
     active: null,
@@ -140,6 +140,12 @@ function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): Projection
   const { width, height } = viewport;
   if (id === "modules") return { x: width * 0.13, y: height * 0.12, width: width * 0.31, height: height * 0.43 };
   if (id === "jarvis") return { x: width * 0.61, y: height * 0.48, width: width * 0.3, height: height * 0.4 };
+  const strategic = (strategicProjectionIds as readonly string[]).indexOf(id);
+  if (strategic >= 0) {
+    const step = 24 * (strategic % missionSlots);
+    const panelWidth = Math.min(Math.max(width * 0.5, 440), 900);
+    return { x: (width - panelWidth) / 2 + step, y: height * 0.1 + step, width: panelWidth, height: height * 0.7 };
+  }
   if (missionTaskId(id) !== null) {
     // Wide enough for the Architect modules, centred between Mission Control and Time Navigation, cascading.
     const step = 28 * (slot % missionSlots);

@@ -7,6 +7,7 @@ import { registerTaskRoutes } from "./mission/taskRoutes.js";
 import { registerPlanningRoutes } from "./mission/planningRoutes.js";
 import { registerTemporalRoutes } from "./mission/temporalRoutes.js";
 import { registerWorldRoutes } from "./mission/worldRoutes.js";
+import { resetSignalCache } from "./life/signals.js";
 import { registerStrategicRoutes } from "./strategic/routes.js";
 import { registerEconomicRoutes } from "./economic/routes.js";
 import { registerAiRoutes } from "./ai/routes.js";
@@ -32,6 +33,8 @@ interface AppOptions {
 export function createApp({ checkDatabase, logger = false, pool, environment, databaseName, ai, allowedOrigins }: AppOptions) {
   const app = Fastify({ logger });
   // Sprint 05.7 · un solo punto di protezione per tutte le rotte locali (vedi ai/agency/guard.ts).
+  // Sprint 06.4 · review signals are evaluated on access; any change to the data invalidates the short-lived shared result.
+  app.addHook("onResponse", async (request) => { if (request.method !== "GET" && request.method !== "HEAD") resetSignalCache(); });
   app.addHook("onRequest", createLocalRequestGuard({
     allowedOrigins: allowedOrigins ?? configuredOrigins(),
     binaryRoutes: [/^\/tasks\/[0-9a-f-]{36}\/attachments$/iu],

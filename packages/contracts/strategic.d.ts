@@ -1,5 +1,5 @@
 
-export type StrategicKind = "vision" | "scenario" | "season" | "review" | "decision" | "indicator" | "dossier";
+export type StrategicKind = "vision" | "scenario" | "season" | "review" | "decision" | "indicator" | "dossier" | "review-plan";
 export type StrategicStatus = "active" | "paused" | "archived";
 export type VisionCategory = "vision" | "value" | "principle" | "aspiration" | "direction" | "priority" | "constraint";
 export type Horizon = "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "custom";
@@ -37,10 +37,10 @@ export interface HorizonEntity {
 export interface HorizonData {
   entities: HorizonEntity[];
   areas: { id: string; title: string; accent: string }[];
-  relations: { from: string; to: string; kind: GoalRelationKind }[];
+  relations: { from: string; to: string; kind: GoalRelationKind; note?: string }[];
   hasMore: boolean;
 }
-export type GoalRelationKind = "dependency" | "synergy" | "conflict";
+export type GoalRelationKind = "dependency" | "synergy" | "conflict" | "shared-resource" | "consequence";
 
 /** Future JARVIS clients use local reads and hand proposed changes to the existing Proposal Engine. */
 export type StrategicJarvisMode = "observer" | "advisor" | "architect" | "strategic-guardian";

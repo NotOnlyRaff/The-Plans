@@ -11,7 +11,7 @@ import { criticalPath, evaluateTree } from "./architecture.js";
 import { compare, evaluateMatrix } from "./matrix.js";
 import { readDossier } from "./validation.js";
 
-interface ScenarioSource {
+export interface ScenarioSource {
   id: string; version: number; title: string; currentVersion: number;
   data: { from: string; to: string; temporal: unknown; economic: unknown; strategic: unknown;
     temporalAnalysis?: TimeAnalysis; economicAnalysis?: EconomicAnalysis; strategicAnalysis?: ImpactAnalysis;
@@ -78,7 +78,7 @@ function summarize(source: ScenarioSource, time = source.data.temporalAnalysis, 
   };
 }
 
-async function observedCondition(client: PoolClient, condition: DecisionDossierInput["conditions"][number], source?: ScenarioSource, summary?: DecisionScenarioSummary) {
+export async function observedCondition(client: PoolClient, condition: DecisionDossierInput["conditions"][number], source?: ScenarioSource, summary?: DecisionScenarioSummary) {
   switch (condition.source) {
     case "date": {
       const { rows } = await client.query<{ value: string }>("select (current_timestamp at time zone 'Europe/Rome')::date::text as value");

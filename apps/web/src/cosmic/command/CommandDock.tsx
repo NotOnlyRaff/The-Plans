@@ -1,5 +1,5 @@
 import { projectionTitles } from "./Projections";
-import { missionProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
+import { missionProjectionId, strategicProjectionIds, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 
 const modules: { id: SystemProjectionId; label: string; symbol: string }[] = [
   { id: "priorities", label: "Priorità", symbol: "◇" },
@@ -50,6 +50,15 @@ export function CommandDock({ layout, onClose, onOpen, onReset, onCommand }: {
         <span className="cc-dock__label">Reset</span>
       </button>
       <button className="cc-dock__command" type="button" onClick={onCommand}>Comando locale ↗</button>
+    </nav>
+    {/* Sprint 06.4 · the strategic surfaces are reachable from the dock, each one a projection. */}
+    <nav className="cc-strategy-dock" aria-label="Strategia">
+      <p className="cc-strategy-dock__title" aria-hidden="true">STRATEGIA</p>
+      {strategicProjectionIds.map((id) => {
+        const { status } = layout.windows[id];
+        return <button key={id} type="button" data-dock-module={id} data-status={status} aria-current={layout.active === id ? "true" : undefined}
+          aria-label={`${status === "open" ? "Porta in primo piano" : status === "minimized" ? "Ripristina" : "Apri"} ${projectionTitles[id]}`} onClick={() => onOpen(id)}>{projectionTitles[id]}</button>;
+      })}
     </nav>
     {/* Sprint 03.4.4 · missions open as projections: bring to the front, or restore when minimized. */}
     {missions.length > 0 && <nav className="cc-mission-dock" aria-label="Missioni proiettate">

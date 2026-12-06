@@ -17,13 +17,52 @@ import { evaluateTime, readSelection, readTimeHypotheses } from "./timeAnalysis.
 import { analyzeEconomicStudy, economicFreshness } from "../economic/scenario.js";
 import { dossierReferences, evaluateDossier } from "../decision/dossier.js";
 import { captureImpactSnapshot, evaluateImpact, readImpact } from "../decision/impact.js";
-import { choice, date, id, indicator, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
+import { choice, date, id, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
+import type { ReviewData, ReviewSnapshot } from "../../../../packages/contracts/strategic-life.js";
+import { readIndicator, indicatorStatuses } from "../life/indicators.js";
+import { checkSeasonReferences, readSeason, seasonSituation } from "../life/seasons.js";
+import { captureWorkspace, readReview, readReviewPlan, reviewLinks } from "../life/reviews.js";
+import { decisionFromDossier, dossierOutcome, readDecision, recordLinks } from "../life/journal.js";
+import { evaluateSignals, listSignals, markReviewed, updateSignal } from "../life/signals.js";
+import { lifeSections, readStrategicLife } from "../life/context.js";
+import type { StrategicLifeSection } from "../../../../packages/contracts/strategic-life.js";
+import type { PoolClient } from "pg";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
-const pinDossierSources = `insert into the_plan.strategic_decision_sources(dossier_id,dossier_version,source_id,source_version)
-  select written.id,written.version,sources.id,sources.version from written
-  join logged on logged.record_id=written.id and logged.version=written.version
-  cross join jsonb_to_recordset($6::jsonb) as sources(id uuid, version integer)`;
+const columns2 = columns;
+interface WriteSpec {
+  insert?: { kind: StrategicKind; title: string; goalId: string | null };
+  update?: { id: string; expected: number; title: string | null; status: string | null };
+  prepared: Prepared; pinDossier?: { id: string; version: number }[] | null;
+}
+/** One transaction: record, revision, pinned sources and links either all exist or none does. */
+async function writeRecord(pool: Pool, spec: WriteSpec) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { prepared } = spec;
+    const written = spec.insert
+      ? await client.query<StrategicRecord>(`insert into the_plan.strategic_records(kind,title,data,goal_id,status) values ($1,$2,$3,$4,'active') returning ${columns2}`,
+        [spec.insert.kind, spec.insert.title, JSON.stringify(prepared.data), spec.insert.goalId])
+      : await client.query<StrategicRecord>(`update the_plan.strategic_records set title=coalesce($3,title),status=coalesce($4,status),data=coalesce($5,data),
+          version=version+1,updated_at=clock_timestamp() where id=$1 and version=$2 returning ${columns2}`,
+        [spec.update!.id, spec.update!.expected, spec.update!.title, spec.update!.status, prepared.data === null ? null : JSON.stringify(prepared.data)]);
+    const row = written.rows[0];
+    if (!row) throw new StrategicError(409, "Il record è cambiato. Ricarica la versione prima di salvare.");
+    await client.query("insert into the_plan.strategic_revisions(record_id,version,snapshot) select id,version,to_jsonb(r) from the_plan.strategic_records r where id=$1", [row.id]);
+    const pins = spec.pinDossier ?? (spec.insert?.kind === "dossier" ? dossierReferences(prepared.data as DecisionDossier) : null);
+    if (pins?.length) await client.query(`insert into the_plan.strategic_decision_sources(dossier_id,dossier_version,source_id,source_version)
+      select $1,$2,s.id,s.version from jsonb_to_recordset($3::jsonb) as s(id uuid, version integer)`, [row.id, row.version, JSON.stringify(pins)]);
+    if (prepared.links.length) await client.query(`insert into the_plan.strategic_links(owner_id,owner_version,target_id,target_version,role)
+      select $1,$2,l.id,l.version,l.role from jsonb_to_recordset($3::jsonb) as l(id uuid, version integer, role text) on conflict do nothing`, [row.id, row.version, JSON.stringify(prepared.links)]);
+    await prepared.after?.(client, row);
+    await client.query("commit");
+    return row;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally { client.release(); }
+}
 
 async function respond(reply: FastifyReply, action: () => Promise<unknown>, code = 200) {
   try {
@@ -50,33 +89,36 @@ async function baseline(pool: Pool) {
   return createHash("sha256").update(rows[0]!.fingerprint).digest("hex");
 }
 
-async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string) {
-  if (kind === "dossier") return evaluateDossier(pool, input);
-  if (kind === "vision") return vision(input);
+interface Prepared {
+  data: unknown; links: { id: string; version: number; role: string }[];
+  after?: (db: PoolClient, record: { id: string; version: number }) => Promise<void>;
+}
+
+async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string, existing?: unknown): Promise<Prepared> {
+  if (kind === "dossier") return { data: await evaluateDossier(pool, input), links: [] };
+  if (kind === "vision") return { data: vision(input), links: [] };
   if (kind === "scenario") {
     const simulated = await analyze(pool, input, recordId);
-    return { ...simulated, baseline: await baseline(pool), engineVersion: simulated.strategicAnalysis ? 4 : simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 };
+    return { data: { ...simulated, baseline: await baseline(pool), engineVersion: simulated.strategicAnalysis ? 4 : simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 }, links: [] };
   }
-  if (kind === "indicator") return indicator(input);
-  const data = object(input);
+  if (kind === "indicator") return { data: readIndicator(input), links: [] };
   if (kind === "season") {
-    const from = date(data.from), to = date(data.to);
-    if (to < from) invalid("La fine precede l’inizio.");
-    return { from, to, mode: choice(data.mode, ["Focus", "Balance", "Growth", "Recovery", "Transition", "Custom"]),
-      priorities: text(data.priorities, 4000), resources: text(data.resources, 4000),
-      availability: text(data.availability, 4000), constraints: text(data.constraints, 4000), observations: text(data.observations, 4000) };
+    const data = readSeason(input);
+    await checkSeasonReferences(pool, data);
+    return { data, links: [] };
   }
-  if (kind === "review") return {
-    cadence: choice(data.cadence, ["Settimanale", "Mensile", "Trimestrale", "Semestrale", "Annuale", "Personalizzata", "Straordinaria"]),
-    date: date(data.date), next: data.next ? date(data.next) : null,
-    observations: text(data.observations, 8000), nextActions: text(data.nextActions, 4000),
-  };
-  return {
-    date: date(data.date), context: text(data.context, 4000), reasons: text(data.reasons, 4000),
-    alternatives: text(data.alternatives, 4000), evidence: text(data.evidence, 4000), assumptions: text(data.assumptions, 4000),
-    risks: text(data.risks, 4000), decision: text(data.decision, 4000, true), expected: text(data.expected, 4000),
-    observed: text(data.observed, 4000), lessons: text(data.lessons, 4000),
-  };
+  if (kind === "review-plan") return { data: readReviewPlan(input), links: [] };
+  if (kind === "decision") return readDecision(pool, input);
+  const prepared = await readReview(pool, input, (existing ?? null) as ReviewData | null);
+  const data = prepared.data;
+  if (!prepared.capture) return { data, links: [] };
+  const workspace = await captureWorkspace(pool, data.period);
+  const { previous, diff, signalEvaluation, ...snapshot } = workspace;
+  void previous; void signalEvaluation;
+  data.snapshot = snapshot as ReviewSnapshot;
+  data.diff = diff;
+  if (!data.period) data.period = snapshot.period;
+  return { data, links: reviewLinks(data.snapshot), after: (db, record) => markReviewed(db, data.signalKeys, record.id) };
 }
 
 async function analyze(pool: Pool, input: unknown, recordId?: string) {
@@ -209,7 +251,7 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
       frequencies: calendar.frequencies.slice(0, 20), partialFrequencies: calendar.frequencies.length > 20,
     };
   }));
-  app.get("/strategic/horizon", (_, reply) => respond(reply, () => readHorizon(pool)));
+  app.get<{ Querystring: { archived?: string } }>("/strategic/horizon", ({ query }, reply) => respond(reply, () => readHorizon(pool, null, query.archived === "1")));
   app.post("/strategic/simulate", ({ body }, reply) => respond(reply, () => analyze(pool, body)));
   app.get<{ Querystring: { kind?: string; offset?: string; goalId?: string; search?: string; summary?: string } }>("/strategic/records", ({ query }, reply) => respond(reply, async () => {
     const kind = choice(query.kind, kinds);
@@ -228,43 +270,52 @@ export function registerStrategicRoutes(app: FastifyInstance, pool: Pool) {
       where record_id=$1 and version<$2 order by version desc limit 50`, [id(params.id), before]);
     return rows;
   }));
+  app.get<{ Querystring: { goalId?: string } }>("/strategic/indicators", ({ query }, reply) => respond(reply, () => indicatorStatuses(pool, query.goalId ? id(query.goalId) : null)));
+  app.get<{ Params: { id: string } }>("/strategic/seasons/:id/situation", ({ params }, reply) => respond(reply, () => seasonSituation(pool, id(params.id))));
+  app.get<{ Querystring: { from?: string; to?: string } }>("/strategic/review/workspace", ({ query }, reply) => respond(reply, async () => {
+    const period = query.from || query.to ? { from: date(query.from), to: date(query.to) } : null;
+    if (period && period.to < period.from) invalid("La fine del periodo precede l’inizio.");
+    const [workspace, signalEvaluation] = [await captureWorkspace(pool, period), await evaluateSignals(pool)];
+    return { ...workspace, signalEvaluation };
+  }));
+  app.post<{ Querystring: { force?: string } }>("/strategic/signals/evaluate", ({ query }, reply) => respond(reply, () => evaluateSignals(pool, query.force === "1")));
+  app.get<{ Querystring: { status?: string } }>("/strategic/signals", ({ query }, reply) => respond(reply, async () => {
+    const statuses = (query.status ?? "open").split(",").map((entry) => choice(entry, ["open", "snoozed", "dismissed", "cleared", "reviewed"] as const));
+    return { items: await listSignals(pool, statuses) };
+  }));
+  app.patch<{ Params: { id: string } }>("/strategic/signals/:id", ({ body, params }, reply) => respond(reply, () => updateSignal(pool, params.id, body)));
+  app.get<{ Params: { id: string }; Querystring: { version?: string } }>("/strategic/records/:id/links", ({ params, query }, reply) =>
+    respond(reply, () => recordLinks(pool, id(params.id), query.version ? version(Number(query.version)) : null)));
+  app.get<{ Params: { id: string }; Querystring: { version?: string } }>("/strategic/dossiers/:id/outcome", ({ params, query }, reply) =>
+    respond(reply, () => dossierOutcome(pool, id(params.id), query.version ? version(Number(query.version)) : null)));
+  app.post("/strategic/decision-journal/from-dossier", ({ body }, reply) => respond(reply, async () => {
+    const draft = await decisionFromDossier(pool, body);
+    const prepared = await normalize(pool, "decision", { ...draft.data, context: "", reasons: "", alternatives: "", evidence: "", assumptions: "", risks: "", expected: "", observed: "", lessons: "" });
+    return writeRecord(pool, { insert: { kind: "decision", title: draft.title, goalId: null }, prepared });
+  }, 201));
+  app.get<{ Querystring: { sections?: string } }>("/strategic/life/context", ({ query }, reply) => respond(reply, () =>
+    readStrategicLife(pool, query.sections ? query.sections.split(",").map((entry) => choice(entry, lifeSections) as StrategicLifeSection) : lifeSections)));
   app.post("/strategic/records", ({ body }, reply) => respond(reply, async () => {
     const raw = object(body);
     const kind = choice(raw.kind, kinds);
     const title = text(raw.title, 160, true);
-    const data = await normalize(pool, kind, raw.data);
+    const prepared = await normalize(pool, kind, raw.data);
     const goalId = kind === "indicator" ? id(text(raw.goalId, 36, true)) : null;
-    const sources = kind === "dossier" ? dossierReferences(data as DecisionDossier) : [];
-    const { rows } = await pool.query(`with written as (
-      insert into the_plan.strategic_records(kind,title,data,goal_id,status) values ($1,$2,$3,$4,$5) returning *
-    ), logged as (
-      insert into the_plan.strategic_revisions(record_id,version,snapshot)
-      select id,version,to_jsonb(written) from written returning record_id,version
-    )${kind === "dossier" ? `, linked as (${pinDossierSources})` : ""} select ${columns} from written`,
-    [kind, title, JSON.stringify(data), goalId, "active", ...(kind === "dossier" ? [JSON.stringify(sources)] : [])]);
-    return rows[0];
+    return writeRecord(pool, { insert: { kind, title, goalId }, prepared });
   }, 201));
   app.patch<{ Params: { id: string } }>("/strategic/records/:id", ({ body, params }, reply) => respond(reply, async () => {
     const raw = object(body);
     const recordId = id(params.id);
     const expected = version(raw.version);
-    const found = await pool.query<{ kind: StrategicKind; data: DecisionDossier }>("select kind,data from the_plan.strategic_records where id=$1", [recordId]);
+    const found = await pool.query<{ kind: StrategicKind; data: unknown }>("select kind,data from the_plan.strategic_records where id=$1", [recordId]);
     if (!found.rows[0]) throw new StrategicError(404, "Record non trovato.");
     const title = raw.title === undefined ? null : text(raw.title, 160, true);
     const status = raw.status === undefined ? null : choice(raw.status, statuses);
+    const prepared = raw.data === undefined ? null : await normalize(pool, found.rows[0].kind, raw.data, recordId, found.rows[0].data);
+    if (title === null && status === null && prepared === null) invalid("Nessuna modifica da salvare.");
     const dossier = found.rows[0].kind === "dossier";
-    const data = raw.data === undefined ? null : await normalize(pool, found.rows[0].kind, raw.data, recordId);
-    const sources = dossier ? dossierReferences((data ?? found.rows[0].data) as DecisionDossier) : [];
-    if (title === null && status === null && data === null) invalid("Nessuna modifica da salvare.");
-    const { rows } = await pool.query(`with written as (
-      update the_plan.strategic_records set title=coalesce($3,title),status=coalesce($4,status),data=coalesce($5,data),
-        version=version+1,updated_at=clock_timestamp() where id=$1 and version=$2 returning *
-    ), logged as (
-      insert into the_plan.strategic_revisions(record_id,version,snapshot)
-      select id,version,to_jsonb(written) from written returning record_id,version
-    )${dossier ? `, linked as (${pinDossierSources})` : ""} select ${columns} from written`,
-    [recordId, expected, title, status, data === null ? null : JSON.stringify(data), ...(dossier ? [JSON.stringify(sources)] : [])]);
-    if (!rows[0]) throw new StrategicError(409, "Il record è cambiato. Ricarica la versione prima di salvare.");
-    return rows[0];
+    return writeRecord(pool, { update: { id: recordId, expected, title, status }, prepared: prepared ?? { data: null, links: [] },
+      pinDossier: dossier ? dossierReferences((prepared?.data ?? found.rows[0].data) as DecisionDossier) : null });
   }));
+
 }

@@ -8,6 +8,7 @@ import { DecisionMethods, methods } from "./DecisionMethods";
 import { DecisionResults } from "./DecisionResults";
 import { DecisionRisks } from "./DecisionRisks";
 import { blankDossier, optionsOf, RecordPicker, SelectField, TextField } from "./decisionFields";
+import { DossierOutcomeView } from "./Reviews";
 import "./decision.css";
 
 type DossierRecord = StrategicRecord<DecisionDossier>;
@@ -33,6 +34,15 @@ export function DecisionLab() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
+  async function register(record: DossierRecord) {
+    setBusy(true); setError("");
+    try {
+      const entry = await missionRequest<StrategicRecord>("/strategic/decision-journal/from-dossier", { method: "POST", body: JSON.stringify({ dossierId: record.id, version: record.version }) });
+      setNotice(`Voce creata nel diario delle decisioni: «${entry.title}». Completala dalla sezione Decisioni.`);
+      announceMissionChange();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); }
+  }
   function show(record?: DossierRecord, duplicate = false) {
     setNotice("");
     setActive((previous) => ({ record, duplicate, key: (previous?.key ?? 0) + 1 }));
@@ -52,10 +62,12 @@ export function DecisionLab() {
         <DossierNarrative data={item.data} />
         <DecisionResults data={item.data} />
       </details>
+      <DossierOutcomeView id={item.id} version={item.version} />
       <DossierHistory id={item.id} />
       <div className="strat-actions">
         <button type="button" disabled={Boolean(active)} onClick={() => show(item)}>Modifica dossier</button>
         <button type="button" disabled={Boolean(active)} onClick={() => show(item, true)}>Duplica dossier</button>
+        <button type="button" disabled={busy || Boolean(active)} onClick={() => void register(item)}>Registra nel diario</button>
         <button type="button" disabled={busy || Boolean(active)} onClick={() => void archive(item)}>{item.status === "archived" ? "Riattiva dossier" : "Archivia dossier"}</button>
       </div>
     </li>)}</ul>

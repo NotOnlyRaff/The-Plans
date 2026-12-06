@@ -1,14 +1,14 @@
 
 import { useState, type FormEvent } from "react";
-import type { EconomicPosition } from "../../../../packages/contracts/economic.js";
-import { formatMoney } from "../economic/money";
-import type { HorizonData, HorizonEntity, StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { HorizonData, HorizonEntity } from "../../../../packages/contracts/strategic.js";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
+import { GoalLife } from "./GoalLife";
+import { goalStates } from "./lifeLabels";
 
 const modes = { orbit: "Universo temporale", timeline: "Timeline", map: "Mappa strategica" } as const;
 const types = { goal: "Obiettivo", project: "Progetto", milestone: "Traguardo" };
-const states = { PLANNED: "Pianificato", ACTIVE: "Attivo", PAUSED: "Sospeso", COMPLETED: "Raggiunto" };
-const relationLabels = { dependency: "Dipendenza", synergy: "Sinergia", conflict: "Conflitto" };
+const states = goalStates;
+const editableStates = ["PLANNED", "ACTIVE", "PAUSED", "COMPLETED"] as const;
 type Mode = keyof typeof modes;
 const preference = "the-plan.strategic.horizon-mode";
 function modePreference(): Mode {
@@ -20,7 +20,8 @@ function modePreference(): Mode {
 }
 
 export function Horizon({ initialEntity }: { initialEntity?: string }) {
-  const request = useMissionData<HorizonData>("/strategic/horizon");
+  const [archived, setArchived] = useState(false);
+  const request = useMissionData<HorizonData>(`/strategic/horizon${archived ? "?archived=1" : ""}`);
   const [mode, setMode] = useState(modePreference);
   const [area, setArea] = useState("");
   const [kind, setKind] = useState("");
@@ -56,17 +57,6 @@ export function Horizon({ initialEntity }: { initialEntity?: string }) {
       announceMissionChange();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Salvataggio non riuscito."); }
   }
-  async function addLink(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setError("");
-    try {
-      await missionRequest("/strategic/relations", {
-        method: "POST", body: JSON.stringify({ from: selected, to: fields.get("to"), kind: fields.get("kind") }),
-      });
-      announceMissionChange();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Collegamento non riuscito."); }
-  }
   function select(entity: HorizonEntity) { setSelected(entity.id); setEditing(false); }
 
   return <section className="strat-surface" aria-label="Orizzonte strategico">
@@ -77,6 +67,7 @@ export function Horizon({ initialEntity }: { initialEntity?: string }) {
     <div className="strat-filters">
       <label>Area<select value={area} onChange={(event) => { setArea(event.target.value); setOffset(0); }}><option value="">Tutte</option><option value="none">Indipendenti</option>{data?.areas.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select></label>
       <label>Contenuto<select value={kind} onChange={(event) => { setKind(event.target.value); setOffset(0); }}><option value="">Tutti</option>{Object.entries(types).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+      <label className="strat-check"><input type="checkbox" checked={archived} onChange={(event) => { setArchived(event.target.checked); setOffset(0); }} /> Mostra obiettivi archiviati</label>
       <label>Zoom<select value={zoom} onChange={(event) => { setZoom(Number(event.target.value)); setOffset(0); }}><option value="0">Intero orizzonte</option><option value="30">±30 giorni</option><option value="90">±90 giorni</option><option value="365">±1 anno</option></select></label>
     </div>
     {request.error && <p role="alert">{request.error}</p>}
@@ -93,27 +84,11 @@ export function Horizon({ initialEntity }: { initialEntity?: string }) {
       <p>{types[item.kind]} · {states[item.status as keyof typeof states] ?? item.status} · {item.targetDate ?? "Senza data"}</p>
       <p>{item.areaIds.map((id) => data?.areas.find((entry) => entry.id === id)?.title ?? id).join(" · ") || "Indipendente"}</p>
       <div className="strat-actions">
-        {item.kind === "goal" && <button type="button" onClick={() => setEditing(true)}>Modifica obiettivo</button>}
+        {item.kind === "goal" && item.status !== "ARCHIVED" && <button type="button" onClick={() => setEditing(true)}>Modifica obiettivo</button>}
         {item.areaIds[0] && <a href={`#/settori/${item.areaIds[0]}?entity=${item.kind === "milestone" ? "milestones" : item.kind + "s"}&id=${item.id}`}>Apri nell’area ↗</a>}
         {item.kind === "goal" && <a href={`#/mission/new?goal=${item.id}`}>Nuova missione ↗</a>}
       </div>
-      {item.kind === "goal" && <>
-        <ul>{data?.relations.filter((link) => link.from === item.id || link.to === item.id).map((link) => {
-          const other = goals.find((entry) => entry.id === (link.from === item.id ? link.to : link.from));
-          return other && <li key={`${link.from}-${link.to}-${link.kind}`}>
-            {relationLabels[link.kind]}{link.kind === "dependency" ? (link.from === item.id ? " verso " : " da ") : " con "}
-            <button type="button" onClick={() => select(other)}>{other.title}</button>
-          </li>;
-        })}</ul>
-        <details><summary>Collega un obiettivo</summary>
-          <form className="strat-form" onSubmit={(event) => void addLink(event)}>
-            <label>Relazione<select name="kind">{Object.entries(relationLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-            <label>Obiettivo collegato<select name="to" required><option value="">Seleziona</option>{goals.filter((goal) => goal.id !== item.id).map((goal) => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></label>
-            <button>Salva relazione</button>
-          </form>
-        </details>
-        <Indicators key={item.id} goalId={item.id} />
-      </>}
+      {item.kind === "goal" && <GoalLife key={item.id} item={item} goals={goals} select={select} archived={archived} />}
     </section>}
   </section>;
 }
@@ -157,72 +132,17 @@ function GoalForm({ item, areas, save, cancel }: {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     setBusy(true);
-    try { await save({ title: fields.get("title"), targetDate: fields.get("date") || null, status: fields.get("status"), areaIds: fields.getAll("area") }); }
+    try { await save({ title: fields.get("title"), targetDate: fields.get("date") || null, status: fields.get("status"), areaIds: fields.getAll("area"), reason: fields.get("reason") || undefined, direction: fields.get("direction") === "on" }); }
     finally { setBusy(false); }
   }
   return <form className="strat-form" onSubmit={(event) => void submit(event)}>
     <h3>{item ? "Modifica obiettivo" : "Nuovo obiettivo"}</h3>
     <label>Titolo<input name="title" required maxLength={160} defaultValue={item?.title} /></label>
     <label>Data obiettivo<input name="date" type="date" defaultValue={item?.targetDate ?? ""} /></label>
-    <label>Stato<select name="status" defaultValue={item?.status}>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    <label>Stato<select name="status" defaultValue={item?.status}>{editableStates.map((key) => <option key={key} value={key}>{states[key]}</option>)}</select></label>
+    {item && <><label>Motivo della modifica (facoltativo)<input name="reason" maxLength={1000} /></label>
+    <label className="strat-check"><input type="checkbox" name="direction" /> Cambio di direzione, non un fallimento</label></>}
     <fieldset className="strat-wide"><legend>Aree (facoltative)</legend>{areas.map((area) => <label key={area.id}><input type="checkbox" name="area" value={area.id} defaultChecked={item?.areaIds.includes(area.id)} /> {area.title}</label>)}</fieldset>
     <div className="strat-actions"><button disabled={busy}>Salva obiettivo</button><button type="button" onClick={cancel}>Annulla</button></div>
   </form>;
-}
-
-const indicatorModes = { quantitative: "Quantitativo", qualitative: "Qualitativo", milestones: "Traguardi", frequency: "Costanza" };
-function Indicators({ goalId }: { goalId: string }) {
-  const [open, setOpen] = useState(false);
-  const list = useMissionData<{ items: StrategicRecord[]; hasMore: boolean }>(open ? `/strategic/records?kind=indicator&goalId=${goalId}` : null);
-  const progress = useMissionData<{ milestones: { total: number; completed: number }; frequencies: { taskId: string; title: string; completed: number; required: number }[]; partial: boolean }>(open ? `/strategic/goals/${goalId}/progress` : null);
-  const savings = useMissionData<EconomicPosition | null>(open ? `/economic/goal/${goalId}/savings` : null);
-  const [mode, setMode] = useState("quantitative");
-  const [editing, setEditing] = useState<StrategicRecord>();
-  const [historyId, setHistoryId] = useState<string>();
-  const history = useMissionData<{ version: number; snapshot: StrategicRecord }[]>(historyId ? `/strategic/records/${historyId}/history` : null);
-  const [error, setError] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    try {
-      await missionRequest(editing ? `/strategic/records/${editing.id}` : "/strategic/records", {
-        method: editing ? "PATCH" : "POST", body: JSON.stringify({ kind: "indicator", goalId, version: editing?.version, title: fields.get("title"), data: {
-          mode, observation: fields.get("observation"), unit: fields.get("unit"),
-          initial: Number(fields.get("initial")), current: Number(fields.get("current")), target: Number(fields.get("target")),
-        } }),
-      });
-      setError("");
-      setEditing(undefined);
-      form.reset();
-      announceMissionChange();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Salvataggio non riuscito."); }
-  }
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}><summary>Indicatori</summary>
-    {open && <>
-      {(list.error || progress.error || error) && <p role="alert">{list.error || progress.error || error}</p>}
-      {savings.error && <p role="alert">{savings.error}</p>}
-      {savings.data && <p><strong>{savings.data.title}</strong> · {formatMoney(savings.data.cents)} / {formatMoney(savings.data.targetCents)} · Dati dall’Economic Center</p>}
-      <ul className="strat-list">{list.data?.items.map((entry) => <li key={entry.id}>
-        <strong>{entry.title}</strong>
-        {entry.data.mode === "qualitative" && <p>{String(entry.data.observation)}</p>}
-        {entry.data.mode === "quantitative" && <p>{String(entry.data.initial)} → {String(entry.data.current)} / {String(entry.data.target)} {String(entry.data.unit)}</p>}
-        {entry.data.mode === "milestones" && <p>{progress.data?.milestones.total ? `${progress.data.milestones.completed} / ${progress.data.milestones.total} traguardi completati` : "Traguardi non disponibili"}</p>}
-        {entry.data.mode === "frequency" && <div>{progress.data?.frequencies.length ? progress.data.frequencies.map((row) => <p key={row.taskId}>{row.title} · {row.completed}/{row.required} questa settimana</p>) : "Nessuna frequenza registrata per la settimana."}{progress.data?.partial && <p>Risultato parziale, prime 50 missioni collegate.</p>}</div>}
-        <div className="strat-actions"><button type="button" onClick={() => { setEditing(entry); setMode(String(entry.data.mode)); }}>Modifica</button><button type="button" onClick={() => setHistoryId(historyId === entry.id ? undefined : entry.id)}>Storico</button></div>
-        {historyId === entry.id && <ol>{history.data?.map((row) => <li key={row.version}>V{row.version} · {row.snapshot.title}{row.snapshot.data.current !== undefined ? ` · ${row.snapshot.data.current} ${row.snapshot.data.unit}` : row.snapshot.data.observation ? ` · ${row.snapshot.data.observation}` : ""}</li>)}</ol>}
-      </li>)}</ul>
-      <form key={editing?.id ?? "new"} className="strat-form" onSubmit={(event) => void submit(event)}>
-        <label>Titolo<input name="title" required defaultValue={editing?.title} /></label>
-        <label>Tipo<select value={mode} onChange={(event) => setMode(event.target.value)}>{Object.entries(indicatorModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-        {mode === "quantitative" && <>
-          {Object.entries({ initial: "Iniziale", current: "Corrente", target: "Obiettivo" }).map(([key, label]) => <label key={key}>{label}<input required type="number" step="any" name={key} defaultValue={editing?.data[key] === undefined ? undefined : Number(editing.data[key])} /></label>)}
-          <label>Unità<input required name="unit" maxLength={30} defaultValue={editing?.data.unit === undefined ? undefined : String(editing.data.unit)} /></label>
-        </>}
-        {mode === "qualitative" && <label>Osservazione<textarea name="observation" required defaultValue={editing?.data.observation === undefined ? undefined : String(editing.data.observation)} /></label>}
-        <button>{editing ? "Salva rilevazione" : "Aggiungi indicatore"}</button>
-        {editing && <button type="button" onClick={() => setEditing(undefined)}>Annulla</button>}
-      </form>
-    </>}
-  </details>;
 }

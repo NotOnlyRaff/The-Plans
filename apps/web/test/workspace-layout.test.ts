@@ -108,4 +108,20 @@ describe("workspace olografico", () => {
     expect(loadWorkspaceLayout(malformed)).toEqual(createWorkspaceLayout());
     expect(() => saveWorkspaceLayout(createWorkspaceLayout(), malformed)).not.toThrow();
   });
+
+  it("apre le superfici strategiche come proiezioni e carica un layout salvato prima del Sprint 06.4", () => {
+    const opened = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "reviews" });
+    expect(opened.windows.reviews.status).toBe("open");
+    expect(opened.order.at(-1)).toBe("reviews");
+    const rect = projectionRect(opened, "reviews", viewport);
+    expect(rect.width).toBeGreaterThan(400);
+
+    const legacy = createWorkspaceLayout();
+    const { horizon, indicators, seasons, reviews, scenarios, economic, ...before } = legacy.windows;
+    void horizon; void indicators; void seasons; void reviews; void scenarios; void economic;
+    const { "decision-lab": removed, ...old } = before;
+    void removed;
+    const storage = { getItem: () => JSON.stringify({ version: 1, layout: { ...legacy, windows: old } }), setItem: () => undefined };
+    expect(loadWorkspaceLayout(storage)).toEqual(createWorkspaceLayout());
+  });
 });

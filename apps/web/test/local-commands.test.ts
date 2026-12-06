@@ -11,6 +11,14 @@ describe("registro dei comandi locali", () => {
     ["focus calendario", "focus", "timeline"],
     ["moduli", "focus", "priorities"],
     ["timeline", "focus", "timeline"],
+    ["apri life horizon", "open", "horizon"],
+    ["apri obiettivi", "open", "horizon"],
+    ["apri indicatori", "open", "indicators"],
+    ["apri stagioni", "open", "seasons"],
+    ["apri revisioni", "open", "reviews"],
+    ["apri scenario lab", "open", "scenarios"],
+    ["apri decision lab", "open", "decision-lab"],
+    ["apri economic center", "open", "economic"],
   ])("interpreta %s come %s su %s", (command, kind, projection) => {
     expect(resolveLocalCommand(command)).toMatchObject({ kind, projection });
   });

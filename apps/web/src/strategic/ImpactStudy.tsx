@@ -8,7 +8,7 @@ export type ImpactDraft = ImpactHypotheses & { fingerprint?: string; reuse?: { i
 const changes = { introduce: "Introduci entità", suspend: "Sospendi", reschedule: "Cambia data", priority: "Cambia priorità",
   resource: "Varia risorsa", relate: "Aggiungi relazione", unrelate: "Rimuovi relazione nella simulazione" };
 const kinds = { goal: "Obiettivo", project: "Progetto", milestone: "Traguardo", task: "Missione" };
-const relations = { dependency: "Dipendenza", synergy: "Sinergia", conflict: "Conflitto", "shared-resource": "Risorsa condivisa" };
+const relations = { dependency: "Dipendenza", synergy: "Sinergia", conflict: "Conflitto", "shared-resource": "Risorsa condivisa", consequence: "Conseguenza" };
 
 export function ImpactStudy({ draft, set, snapshot, setSnapshot, timeCount, economyCount }: {
   draft: ImpactDraft; set: (draft: ImpactDraft) => void; snapshot?: ImpactSnapshot; setSnapshot: (snapshot: ImpactSnapshot) => void;

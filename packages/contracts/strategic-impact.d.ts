@@ -5,7 +5,7 @@ export interface ImpactEntity {
   status: string; priority: string | null; revision: string | null; minutes: number | null;
 }
 export interface ImpactEdge {
-  from: string; to: string; kind: "dependency" | "synergy" | "conflict" | "membership" | "shared-resource";
+  from: string; to: string; kind: "dependency" | "synergy" | "conflict" | "membership" | "shared-resource" | "consequence";
   source: "canonical" | "hypothesis"; detail: string;
 }
 export interface ImpactSnapshot {

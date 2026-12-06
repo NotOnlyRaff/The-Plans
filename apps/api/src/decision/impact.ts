@@ -14,7 +14,7 @@ export function readImpact(value: unknown, timeCount: number, economicCount: num
     if (kind === "relate" || kind === "unrelate") {
       const from = uuid(row.from), to = uuid(row.to);
       if (from === to) invalid("Una relazione richiede due entità distinte.");
-      return { kind, from, to, relation: choice(row.relation, ["dependency", "synergy", "conflict", "shared-resource"]), detail: optionalText(row.detail) };
+      return { kind, from, to, relation: choice(row.relation, ["dependency", "synergy", "conflict", "shared-resource", "consequence"]), detail: optionalText(row.detail) };
     }
     const id = uuid(row.id);
     if (kind === "introduce") return { kind, id, entityKind: choice(row.entityKind, ["goal", "project", "milestone", "task"]),
@@ -48,7 +48,7 @@ export async function captureImpactSnapshot(pool: Pool): Promise<ImpactSnapshot>
     ].sort((a, b) => a.id.localeCompare(b.id));
     const ids = new Set(nodes.map((node) => node.id));
     const edges: ImpactEdge[] = [
-      ...horizon.relations.map((edge) => ({ ...edge, source: "canonical" as const, detail: "Relazione fra obiettivi" })),
+      ...horizon.relations.map((edge) => ({ from: edge.from, to: edge.to, kind: edge.kind, source: "canonical" as const, detail: edge.note || "Relazione fra obiettivi" })),
       ...[...horizon.entities, ...tasks.slice(0, 1500)].flatMap((node) => node.parentIds.filter((parent) => ids.has(parent)).map((from) => ({
         from, to: node.id, kind: "membership" as const, source: "canonical" as const, detail: "Appartenenza",
       }))),

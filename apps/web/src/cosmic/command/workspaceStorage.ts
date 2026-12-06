@@ -1,4 +1,4 @@
-import { createWorkspaceLayout, missionProjectionId, projectionIds, projectionStatus } from "./workspaceLayout";
+import { coreProjectionIds, createWorkspaceLayout, missionProjectionId, projectionIds, projectionStatus } from "./workspaceLayout";
 import type { MissionWindow, ProjectionId, ProjectionOrigin, ProjectionRect, WorkspaceLayout } from "./workspaceLayout";
 
 type WorkspaceStorage = Pick<Storage, "getItem" | "setItem">;
@@ -59,6 +59,8 @@ function readLayout(payload: unknown): WorkspaceLayout | undefined {
   const windows = createWorkspaceLayout().windows;
   for (const id of projectionIds) {
     const stored = storedWindows[id];
+    // Projections added after a layout was saved are not required: they start closed.
+    if (stored === undefined && !(coreProjectionIds as readonly string[]).includes(id)) continue;
     if (!isRecord(stored)) return;
     const { status, rect } = stored;
     if (status !== "open" && status !== "minimized" && status !== "closed") return;

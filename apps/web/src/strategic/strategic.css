@@ -55,3 +55,11 @@
 .econ-stats > div { padding: .65rem; border-inline-start: 1px solid #679ca967; background: #102331a6; }
 .econ-stats dt, .econ-notes { color: #b7cfda; }
 .econ-stats dd { font-variant-numeric: tabular-nums; color: #effbff; font-size: 1.15rem; }
+.strat-check { display: flex !important; align-items: center; gap: .45rem; }
+.strat-lifecycle, .strat-condition, .strat-rule { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); gap: .6rem; align-items: end; border: 1px solid #679ca967; padding: .7rem; margin-block: .4rem; min-width: 0; }
+.strat-history { display: grid; gap: .25rem; padding-left: 1.1rem; color: #c3dde7; }
+.strat-badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; border: 1px solid #f0c27b; color: #ffe2b0; font-size: .8rem; margin-left: .4rem; }
+.strat-signal { border-inline-start: 3px solid #f0c27b; }
+.strat-status-met { color: #9be8b3; } .strat-status-unmet { color: #ffc4ac; } .strat-status-unknown { color: #bad1dc; }
+.strat-snapshot { display: grid; gap: .3rem; padding: .7rem 1rem; border-inline-start: 2px solid #4693a6; background: #091b2ad9; }
+.strat-snapshot ul { margin: 0; padding-left: 1.1rem; }

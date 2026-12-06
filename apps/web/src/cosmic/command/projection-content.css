@@ -299,3 +299,15 @@
   .cc-mission-dock ul { display: flex; overflow-x: auto; max-height: none; }
   .cc-mission-dock li { flex: 0 0 min(42vw, 180px); }
 }
+
+/* Sprint 06.4 · strategic surfaces inside projections */
+.cc-strategy.strat-room { width: 100%; padding: 0 0 1rem; margin: 0; }
+.cc-strategy .strat-surface { padding-block: .5rem; }
+.cc-strategy .strat-room h1 { display: none; }
+.cc-strategy-dock { position: absolute; z-index: 31; right: 2.2%; bottom: 3%; width: min(210px, 20vw); display: grid; gap: 4px; opacity: 0; transition: opacity 470ms ease 630ms; }
+@media (max-width: 700px) { .cc-strategy-dock { left: 2%; right: 2%; bottom: 74px; width: auto; grid-auto-flow: column; overflow-x: auto; } .cc-strategy-dock__title { display: none; } }
+.cc-scene[data-open="true"] .cc-strategy-dock { opacity: 1; }
+.cc-strategy-dock__title { margin: 0 0 4px; color: #7f9fac; font: 10px/1.2 Consolas, monospace; letter-spacing: .14em; }
+.cc-strategy-dock button { min-height: 32px; padding: 3px 10px; border: 1px solid #4d8495; border-radius: 6px; color: #dff6ff; background: #0a2133e0; text-align: left; font-size: 12px; }
+.cc-strategy-dock button[data-status="open"] { border-color: #9ce8f4; background: #174259; }
+.cc-strategy-dock button[data-status="minimized"] { border-style: dashed; }

@@ -1,12 +1,13 @@
 import { Calendar } from "../../temporal/Calendar";
 import { lazy, Suspense, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
-import { missionTaskId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
+import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { GlobalTaskStats, TaskSummary } from "@the-plan/contracts";
 import { useMissionData } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
 import { MissionProjection } from "./MissionProjection";
 import "./projection-content.css";
 
+const StrategicProjection = lazy(() => import("./StrategicProjection").then((module) => ({ default: module.StrategicProjection })));
 const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
 
 export type TimePeriod = "day" | "week" | "month";
@@ -16,6 +17,13 @@ export const projectionTitles = {
   timeline: "Time Navigation",
   modules: "System Modules",
   jarvis: "Console Jarvis",
+  horizon: "Life Horizon e Obiettivi",
+  indicators: "Indicatori",
+  seasons: "Stagioni strategiche",
+  reviews: "Revisioni strategiche",
+  scenarios: "Scenario Lab",
+  "decision-lab": "Decision Lab",
+  economic: "Economic Center",
 } satisfies Record<SystemProjectionId, string>;
 
 const projectionLabels = {
@@ -23,6 +31,13 @@ const projectionLabels = {
   timeline: { index: "02 / TEMPORAL ARRAY", section: "Orizzonte temporale", status: "Pianificazione locale · Europe/Rome" },
   modules: { index: "03 / SYSTEM MODULES", section: "Directory di sistema" },
   jarvis: { index: "04 / JARVIS", section: "Interfaccia di comando", status: "Comandi locali sempre attivi · AI facoltativa" },
+  horizon: { index: "S1 / HORIZON", section: "Visione e obiettivi", status: "Dati canonici · stessa fonte della Strategic Room" },
+  indicators: { index: "S2 / INDICATORS", section: "Misure di avanzamento e risultato", status: "Nessun punteggio universale" },
+  seasons: { index: "S3 / SEASONS", section: "Come vuoi vivere il periodo", status: "Attivare una stagione non modifica il piano" },
+  reviews: { index: "S4 / REVIEWS", section: "Revisione e segnali", status: "Condizioni valutate in locale · nulla si applica da solo" },
+  scenarios: { index: "S5 / SCENARIO LAB", section: "Simulazioni isolate", status: "Il piano reale non cambia" },
+  "decision-lab": { index: "S6 / DECISION LAB", section: "Dossier decisionali", status: "Decisioni e diario collegati" },
+  economic: { index: "S7 / ECONOMY", section: "Quadro economico", status: "Calcolo locale" },
 } satisfies Record<SystemProjectionId, { index: string; section: string; status?: string }>;
 
 export type ProjectionMeta = { title: string; index: string; section: string; status?: string; closeLabel?: string };
@@ -191,6 +206,7 @@ export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMissio
     case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
     case "modules": return <SystemModules onOpen={onOpen} />;
     case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
+    default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
 }
 
@@ -222,7 +238,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
   );
 }
 
-const availableModules = ["priorities", "timeline", "jarvis"] as const;
+const availableModules = ["priorities", "timeline", "jarvis", "horizon", "indicators", "seasons", "reviews", "scenarios", "decision-lab", "economic"] as const;
 
 function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] }) {
   return (
