@@ -40,7 +40,7 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
     try {
       const next = await aiRequest<AgentPermissionsResponse>("/ai/agent/permissions", { method: "PUT", body: JSON.stringify({ permission: key, granted, ...(connectionId ? { connectionId } : {}) }) });
       setData(next); setError(undefined);
-      setSaved(`${granted ? "Concessa" : "Revocata"}: ${key}${connectionId ? ` per «${connections.find((item) => item.id === connectionId)?.label ?? connectionId}»` : " per tutte le connessioni"}. Effetto dal prossimo passaggio di JARVIS.`);
+      setSaved(`${granted ? "Concessa" : "Revocata"}: ${permissionLabel(key, next)}${connectionId ? ` per «${connections.find((item) => item.id === connectionId)?.label ?? connectionId}»` : " per tutte le connessioni"}. Effetto dal prossimo passaggio di JARVIS.`);
     } catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
   }
@@ -104,7 +104,9 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
         <summary>Strumenti di JARVIS e motivo se non utilizzabili {connectionId ? "con questa connessione" : "(tutte le connessioni)"}</summary>
         <table className="jv-ai__permission-table"><tbody>
           {tools.map((tool) => {
-            const missing = tool.permissions.filter((key) => !effective(key).granted);
+            // Un dato letto da uno strumento arriva al modello solo se è anche condiviso: servono consultazione e condivisione.
+            const required = tool.permissions.flatMap((key) => key.startsWith("read.") ? [key, `share.${key.slice(5)}` as AgentPermissionKey] : [key]);
+            const missing = required.filter((key) => !effective(key).granted);
             return (
               <tr key={tool.name}>
                 <th scope="row">{tool.name}<small className="jv-ai__detail"> · {tool.description}</small></th>

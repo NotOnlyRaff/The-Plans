@@ -214,10 +214,11 @@ function SuggestedMemories({ refreshKey, onChanged, onOpenSource }: { refreshKey
         setNotice("Suggerimento rifiutato: JARVIS non lo userà. Il messaggio originale resta nella conversazione.");
       } else {
         const patch = action === "edit" ? { content: text.trim(), status: "confirmed" } : { status: "confirmed" };
-        if (action === "edit" && kind !== item.kind) {
-          // Il tipo non si cambia con PATCH: si conferma il contenuto e si sostituisce con il nuovo tipo (storia conservata).
-          const confirmed = await aiRequest<PersonalMemory>(`/memory/${item.id}`, { method: "PATCH", body: JSON.stringify({ version: item.version, ...patch }) });
-          await aiRequest(`/memory/${item.id}/replace`, { method: "POST", body: JSON.stringify({ version: confirmed.version, content: text.trim(), kind }) });
+        if (action === "edit" && kind !== item.kind && item.source?.kind === "conversation_message") {
+          // Il tipo non si cambia con PATCH: nuovo suggerimento con la stessa fonte e il tipo scelto, confermato; il precedente si scarta.
+          const next = await aiRequest<PersonalMemory>("/memory/proposals", { method: "POST", body: JSON.stringify({ kind, content: text.trim(), sourceMessageId: item.source.id }) });
+          await aiRequest(`/memory/${next.id}`, { method: "PATCH", body: JSON.stringify({ version: next.version, status: "confirmed" }) });
+          await aiRequest(`/memory/${item.id}`, { method: "DELETE", body: JSON.stringify({ version: item.version }) });
         } else {
           await aiRequest(`/memory/${item.id}`, { method: "PATCH", body: JSON.stringify({ version: item.version, ...patch }) });
         }

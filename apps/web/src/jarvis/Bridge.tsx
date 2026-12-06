@@ -84,7 +84,7 @@ export function Bridge({ connectionId, simulated, onAskJarvis, onOpenPermissions
     if (!preview) return;
     const done = await aiRequest<ImportPreview>(`/ai/imports/${preview.id}/confirm`, { method: "POST", body: JSON.stringify({ itemIds: [...selected] }) });
     setPreview(null); setOpened(done); setText(""); setFile(null);
-    setMessage(`Importate ${done.importedCount} conversazioni su ${done.itemCount}. Nessuna attività o memoria è stata creata.`);
+    setMessage(`Importate ${done.importedCount} su ${done.itemCount} ${done.itemCount === 1 ? "conversazione" : "conversazioni"}. Nessuna attività o memoria è stata creata.`);
     await refresh();
   });
   const discard = (id: string) => void run(async () => {
@@ -160,7 +160,7 @@ export function Bridge({ connectionId, simulated, onAskJarvis, onOpenPermissions
                 {preview
                   ? <label className="jv-ai__check"><input type="checkbox" disabled={item.status !== "preview"} checked={selected.has(item.id)} onChange={() => toggle(item.id)} /> <strong>{item.title}</strong></label>
                   : <strong>{item.title}</strong>}
-                <small>{itemStatus[item.status]}{item.duplicateOf ? " (già importata in precedenza)" : ""} · {item.messageCount} messaggi · {item.chars.toLocaleString("it-IT")} caratteri · {date(item.createdAt)}</small>
+                <small>{itemStatus[item.status]}{item.duplicateOf ? " (già importata in precedenza)" : ""} · {item.messageCount} {item.messageCount === 1 ? "messaggio" : "messaggi"} · {item.chars.toLocaleString("it-IT")} caratteri · {date(item.createdAt)}</small>
                 {item.warnings.map((warning) => <small key={warning} className="jv-ai__warning">{warning}</small>)}
                 <div className="jv-ai__actions">
                   <button type="button" onClick={() => read(item.id)} disabled={busy}>Leggi il contenuto</button>
@@ -199,8 +199,8 @@ export function Bridge({ connectionId, simulated, onAskJarvis, onOpenPermissions
             <li key={record.id}>
               <span><strong>{record.title}</strong> <small>· {recordStatus[record.status]} · {record.importedCount}/{record.itemCount} · {date(record.importedAt ?? record.createdAt)}</small></span>
               <span className="jv-ai__actions">
-                <button type="button" onClick={() => record.status === "preview" ? void run(async () => { const next = await aiRequest<ImportPreview>(`/ai/imports/${record.id}`); setPreview(next); setSelected(new Set()); }) : open(record.id)}>Apri</button>
-                <button type="button" onClick={() => discard(record.id)}>Rimuovi</button>
+                <button type="button" onClick={() => record.status === "preview" ? void run(async () => { const next = await aiRequest<ImportPreview>(`/ai/imports/${record.id}`); setPreview(next); setSelected(new Set()); }) : open(record.id)} aria-label={`Apri ${record.title}`}>Apri</button>
+                <button type="button" onClick={() => discard(record.id)} aria-label={`Rimuovi ${record.title}`}>Rimuovi</button>
               </span>
             </li>
           ))}
@@ -218,7 +218,7 @@ function ConversionSteps({ missing, connected, simulated, onOpenPermissions }: {
       <ol>
         <li>Importazione: fatta, solo in locale.</li>
         <li>Autorizzazione: {missing === null ? "verifica non disponibile." : missing.length
-          ? <>mancano {missing.map((key) => permissionText[key] ?? key).join(", ")}. <button type="button" className="jv-ai__link" onClick={onOpenPermissions}>Apri Autorizzazioni</button></>
+          ? <>{missing.length === 1 ? "manca" : "mancano"} {missing.map((key) => permissionText[key] ?? key).join(", ")}. <button type="button" className="jv-ai__link" onClick={onOpenPermissions}>Apri Autorizzazioni</button></>
           : "concessa per la connessione attiva."}</li>
         <li>Analisi: JARVIS legge gli estratti pertinenti {simulated ? "(qui il simulatore, nessuna AI reale)" : "e li invia alla connessione attiva"}{connected ? "." : ": serve una connessione attiva."}</li>
         <li>Proposta e anteprima: compaiono nella Chat, nulla è ancora creato.</li>

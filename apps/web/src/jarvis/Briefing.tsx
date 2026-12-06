@@ -111,7 +111,7 @@ export function Briefing({ connectionId, mode, onOpenMission }: { connectionId: 
           <BriefList title="Completate" empty="Nessuna missione completata in questa settimana."
             items={summary.completed.map((item) => ({ key: item.taskId, text: item.title, onOpen: () => open(item.taskId) }))} />
           <BriefList title="Tempo pianificato per area (non è tempo effettivo)" empty="Nessuna sessione con orario."
-            items={Object.entries(summary.plannedMinutesByArea).map(([area, value]) => ({ key: area, text: `${area}: ${minutes(value)}` }))} />
+            items={Object.entries(summary.plannedMinutesByArea).map(([area, value]) => ({ key: area, text: `${area === "senza-area" ? "Senza area" : area}: ${minutes(value)}` }))} />
           <p className="jv-ai__detail">Tempo effettivo registrato: {summary.recordedActualMinutes === null ? "non registrato nelle missioni" : minutes(summary.recordedActualMinutes)}</p>
           <BriefList title="Frequenze" empty="Nessuna frequenza." items={summary.frequencies.map((item) => ({ key: item.taskId, text: `${item.title}: ${item.completed}/${item.required}`, onOpen: () => open(item.taskId) }))} />
           {summary.limitations.map((limit) => <p key={limit} className="jv-ai__detail">Limite: {limit}</p>)}
