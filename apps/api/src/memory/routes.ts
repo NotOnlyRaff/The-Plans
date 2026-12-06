@@ -115,6 +115,13 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
     if (body.status !== undefined && !editableStatuses.includes(body.status)) return reply.code(400).send({ code: "invalid_status" });
     if (body.sensitivity !== undefined && !["normal", "sensitive"].includes(body.sensitivity)) return reply.code(400).send({ code: "invalid_sensitivity" });
     if (body.sharedConnectionIds !== undefined && (!Array.isArray(body.sharedConnectionIds) || body.sharedConnectionIds.length > 20 || !body.sharedConnectionIds.every((id) => typeof id === "string" && uuid.test(id)))) return reply.code(400).send({ code: "invalid_connections" });
+    if (body.sharedConnectionIds?.length) {
+      const unique = [...new Set(body.sharedConnectionIds)];
+      if (unique.length !== body.sharedConnectionIds.length) return reply.code(400).send({ code: "duplicate_connections" });
+      const { rows } = await pool.query<{ id: string }>(
+        "select id from the_plan.ai_connections where id=any($1::uuid[]) and removed_at is null", [unique]);
+      if (rows.length !== unique.length) return reply.code(400).send({ code: "unknown_connection", message: "Una connessione non è più disponibile." });
+    }
     const { rows } = await pool.query<MemoryRow>(`update the_plan.personal_memories set
       content=coalesce($4,content), status=coalesce($5,status), sensitivity=coalesce($6,sensitivity),
       shared_connection_ids=coalesce($7::jsonb,shared_connection_ids),version=version+1,updated_at=now()

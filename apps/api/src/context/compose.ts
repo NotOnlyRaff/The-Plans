@@ -49,10 +49,11 @@ export async function composeContext(pool: Pool, input: ContextInput, signal: Ab
     const { rows } = await pool.query<Memory>(`select id,content,version,updated_at from the_plan.personal_memories
       where environment=$1 and status='confirmed' and sensitivity='normal'
       and shared_connection_ids @> $2::jsonb
+      and exists (select 1 from the_plan.ai_connections c where c.id=$4::uuid and c.removed_at is null)
       and (valid_from is null or valid_from<=now()) and (valid_until is null or valid_until>now())
       and to_tsvector('italian',content) @@ websearch_to_tsquery('italian',$3)
       order by updated_at desc,id limit 8`,
-    [input.environment, JSON.stringify([input.connectionId]), input.currentMessage.slice(0, 200)]);
+    [input.environment, JSON.stringify([input.connectionId]), input.currentMessage.slice(0, 200), input.connectionId]);
     if (signal.aborted) throw signal.reason;
     let memoryTokens = 0;
     for (const row of rows) {

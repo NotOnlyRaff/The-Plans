@@ -13,8 +13,9 @@ export async function authorizeContextForEgress(pool: Pool, input: ContextInput,
       const { rows } = await pool.query<{ version: number }>(`select version from the_plan.personal_memories
         where id=$1 and environment=$2 and status='confirmed' and sensitivity='normal'
           and shared_connection_ids @> $3::jsonb
+          and exists (select 1 from the_plan.ai_connections c where c.id=$4::uuid and c.removed_at is null)
           and (valid_from is null or valid_from<=now()) and (valid_until is null or valid_until>now())`,
-      [source.id, input.environment, JSON.stringify([input.connectionId])]);
+      [source.id, input.environment, JSON.stringify([input.connectionId]), input.connectionId]);
       if (String(rows[0]?.version) !== source.revision) throw new Error("Autorizzazione o versione della memoria cambiata.");
     } else if (source.kind === "conversation_message") {
       const { rows } = await pool.query<{ seq: string; content: string }>(`select m.seq,m.content from the_plan.ai_messages m

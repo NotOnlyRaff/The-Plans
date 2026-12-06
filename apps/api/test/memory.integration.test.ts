@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { registerMemoryRoutes } from "../src/memory/routes.js";
+import { composeContext } from "../src/context/compose.js";
+import { authorizeContextForEgress } from "../src/context/authorize.js";
 
 const url = process.env.THE_PLAN_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -78,6 +80,37 @@ suite("memory persistence in isolated PostgreSQL", () => {
       expect((await app.inject({ method: "POST", url: `/memory/${first.id}/replace`, payload: { version: first.version, content: "Stale" } })).statusCode).toBe(409);
     } finally {
       await pool.query("delete from the_plan.personal_memories where id=$1 or supersedes_id=$1", [first.id]);
+      await app.close();
+    }
+  });
+
+  it("scopes context to a connection and fails closed after revocation", async () => {
+    const app = Fastify();
+    registerMemoryRoutes(app, pool, "test");
+    const { rows: connections } = await pool.query<{ id: string }>(`insert into the_plan.ai_connections(provider,label,status)
+      values ('mock','Audit A','connected'),('mock','Audit B','connected') returning id`);
+    const firstConnection = connections[0]!.id, secondConnection = connections[1]!.id;
+    const created = await app.inject({ method: "POST", url: "/memory", payload: { kind: "preference", content: "Preferisco pianoforte" } });
+    const memory = created.json<{ id: string; version: number }>();
+    const input = { environment: "test" as const, localOwnerId: "local", conversationId: crypto.randomUUID(),
+      conversationRevision: "1", currentMessage: "pianoforte", currentMessageId: crypto.randomUUID(),
+      connectionId: firstConnection, allowConversation: false, allowPersonalMemories: true, maxInputTokens: 6000 };
+    try {
+      const grant = await app.inject({ method: "PATCH", url: `/memory/${memory.id}`,
+        payload: { version: memory.version, sharedConnectionIds: [firstConnection] } });
+      expect(grant.statusCode).toBe(200);
+      const signal = new AbortController().signal;
+      const selected = await composeContext(pool, input, signal);
+      expect(selected.sharedSources.map((source) => source.id)).toContain(memory.id);
+      expect((await composeContext(pool, { ...input, connectionId: secondConnection }, signal)).sharedSources).toEqual([]);
+      const revocation = await app.inject({ method: "PATCH", url: `/memory/${memory.id}`,
+        payload: { version: grant.json<{ version: number }>().version, sharedConnectionIds: [] } });
+      expect(revocation.statusCode).toBe(200);
+      await expect(authorizeContextForEgress(pool, input, selected, signal)).rejects.toThrow("Autorizzazione");
+      expect((await composeContext(pool, input, signal)).sharedSources).toEqual([]);
+    } finally {
+      await pool.query("delete from the_plan.personal_memories where id=$1", [memory.id]);
+      await pool.query("delete from the_plan.ai_connections where id=any($1::uuid[])", [[firstConnection, secondConnection]]);
       await app.close();
     }
   });
