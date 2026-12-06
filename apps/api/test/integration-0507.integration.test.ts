@@ -240,7 +240,7 @@ describe.skipIf(!url)("Sprint 05.7 · JARVIS integrato (Context Engine + Agent R
   it("H/J · briefing e calcoli locali senza AI, anche con provider indisponibile; limiti e assenza di fallback", async () => {
     await counted("H.briefing", () => req("GET", "/ai/briefing"));
     await counted("H.situazioni", () => req("GET", "/ai/situations"));
-    expect(measured["H.briefing"] + measured["H.situazioni"]).toBe(0);
+    expect([measured["H.briefing"], measured["H.situazioni"]]).toEqual([0, 0]);
     runtime.providers.delete("mock");
     try { await counted("H.briefing_provider_assente", () => req("GET", "/ai/briefing")); }
     finally { runtime.providers.set("mock", mock); }
