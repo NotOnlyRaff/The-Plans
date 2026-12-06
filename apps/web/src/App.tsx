@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { useGuardedRoute } from "./missions/useGuardedRoute";
 import { CommandCenter } from "./cosmic/CommandCenter";
 import { GraphicsQuality, useGraphicsQuality } from "./cosmic/GraphicsQuality";
@@ -15,16 +15,19 @@ import { enterInitialRoute, enterRoute } from "./missions/navigationContext";
 import type { AreaTaskStats, EnvironmentResponse, GlobalTaskStats } from "@the-plan/contracts";
 import "./cosmic/cosmic.css";
 
+const StrategicRoom = lazy(() => import("./strategic/StrategicRoom").then((module) => ({ default: module.StrategicRoom })));
+
 export function App() {
   const route = useGuardedRoute();
   const previousRoute = useRef(route);
   const sector = sectors.find((entry) => sectorHref(entry) === route.split("?")[0]);
   const isStatus = route === "#/stato";
+  const isStrategic = route === "#/strategy";
   const isCalendar = route.startsWith("#/calendar");
   const isMatrix = route.startsWith("#/tasks");
   const isNewMission = route.startsWith("#/mission/new");
   const taskId = /^#\/task\/([0-9a-f-]{36})$/i.exec(route)?.[1];
-  const isHome = !sector && !isStatus && !isMatrix && !isCalendar && !isNewMission && !taskId;
+  const isHome = !sector && !isStatus && !isStrategic && !isMatrix && !isCalendar && !isNewMission && !taskId;
   const areaStats = useMissionData<Record<string, AreaTaskStats>>(isHome ? "/areas/stats" : null);
   const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
   const [selectedId, setSelectedId] = useState<string>();
@@ -60,6 +63,7 @@ export function App() {
           </span>
         )}
         <div className="site-tools">
+          <a className="site-status" href="#/strategy" aria-current={isStrategic ? "page" : undefined}>Strategia</a>
           {isHome && <GraphicsQuality quality={quality} onChange={applyQuality} />}
           <a className="site-status" href="#/stato" aria-label="Stato dei servizi" aria-current={isStatus ? "page" : undefined}>
             <Icon name="activity" size={17} /><span>Stato dei servizi</span>
@@ -69,6 +73,7 @@ export function App() {
       <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
         areaStats={areaStats.data} globalStats={globalStats.data}
         dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
+      {isStrategic && <Suspense fallback={<p role="status">Apertura stanza strategica…</p>}><StrategicRoom /></Suspense>}
       {isCalendar ? <main className="mission-page temporal-page"><h1 id="page-title" tabIndex={-1}>Temporal Command</h1><Calendar key={new URLSearchParams(route.split("?")[1]).get("task")??"all"} taskId={new URLSearchParams(route.split("?")[1]).get("task")??undefined} /></main> : sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
         areaId={new URLSearchParams(route.split("?")[1] ?? "").get("area")}
         projectId={new URLSearchParams(route.split("?")[1] ?? "").get("project")}

@@ -99,6 +99,20 @@
       "when": 1796564084426,
       "tag": "0013_jarvis_live_environment",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796571465918,
+      "tag": "0014_strategic_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796571564536,
+      "tag": "0015_strategic_indicators",
+      "breakpoints": true
     }
   ]
 }

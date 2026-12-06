@@ -1,0 +1,50 @@
+
+.strat-room { position: relative; z-index: 1; width: min(1120px, 100%); margin: 0 auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 4rem; color: #e9f8ff; }
+.strat-heading { border-bottom: 1px solid #679ca967; padding-bottom: 1rem; }
+.strat-room h1 { font-size: clamp(1.65rem, 4vw, 3.2rem); letter-spacing: .035em; margin: 0 0 1rem; }
+.strat-room h2 { font-size: 1.4rem; margin: 0; }
+.strat-surface { display: grid; gap: 1rem; min-width: 0; padding-block: 1.5rem; }
+.strat-actions, .strat-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.strat-actions h2 { margin-right: auto; }
+.strat-room :is(button, input:not([type="checkbox"]), select, textarea) { border: 1px solid #4d8495; color: #e6f9ff; background: #0a2133; border-radius: .4rem; padding: .5rem .7rem; min-height: 42px; }
+.strat-room button[aria-pressed="true"], .strat-room button:hover:not(:disabled) { background: #174259; border-color: #9ce8f4; }
+.strat-room :focus-visible { outline: 2px solid #a3edff; outline-offset: 3px; }
+.strat-room button:disabled { opacity: .48; }
+.strat-room label { display: grid; gap: .25rem; min-width: 0; color: #c3dde7; }
+.strat-room textarea { width: 100%; }
+.strat-room small { display: block; color: #bad1dc; font-size: .82rem; }
+.strat-room a { color: #9be4ff; text-decoration: underline; }
+.strat-room summary { cursor: pointer; color: #abebfb; padding-block: .3rem; }
+.strat-room [role="alert"] { color: #ffc4ac; }
+.strat-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 210px),1fr)); gap: .75rem; align-items: end; padding: 1rem; border-inline-start: 2px solid #4693a6; background: #091b2ad9; }
+.strat-form h3, .strat-wide { grid-column: 1/-1; }
+.strat-form fieldset { display: flex; gap: .75rem; flex-wrap: wrap; min-width: 0; }
+.strat-form fieldset label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .45rem; }
+.strat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.strat-list { display: grid; gap: .75rem; padding: 0; list-style: none; }
+.strat-list > li, .strat-detail { display: grid; gap: .5rem; padding: .85rem 1rem; border-bottom: 1px solid #679ca967; background: #0b1c2bc9; }
+.strat-orbits { display: grid; gap: .4rem; background: radial-gradient(ellipse at 50% 0%, #154d64b0, #081421e8 65%); padding: 1rem; border-radius: 35% 35% 12px 12px / 18% 18% 12px 12px; }
+.strat-present { justify-self: center; display: grid; text-align: center; align-content: center; width: 105px; aspect-ratio: 1; border-radius: 50%; border: 1px solid #80d5e5; box-shadow: inset 0 0 24px #48b6cb60, 0 0 20px #48b6cb40; }
+.strat-orbit { border-top: 1px solid #77cbda59; border-radius: 35% 35% 0 0 / 12% 12% 0 0; padding: .4rem .8rem .25rem; text-align: center; }
+.strat-orbit div { display: flex; justify-content: center; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
+.strat-orbit button { border-radius: 999px; overflow-wrap: anywhere; }
+.strat-map { position: relative; background: radial-gradient(ellipse, #123b51, #081726 80%); }
+.strat-map svg { position: absolute; width: 100%; height: 100%; }
+.strat-map line { stroke: #8abfce; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.strat-map line[data-kind="conflict"] { stroke: #ff9a94; stroke-dasharray: 4 3; }
+.strat-map line[data-kind="synergy"] { stroke: #82e2a2; }
+.strat-map > div { position: absolute; transform: translate(-50%,-50%); width: 30%; text-align: center; }
+.strat-map button { width: 100%; overflow-wrap: anywhere; }
+.strat-map button > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.strat-timeline { display: grid; gap: .45rem; border-left: 1px solid #7ab9cf; padding-left: 1rem; }
+.strat-timeline li { display: grid; grid-template-columns: minmax(6rem, 22%) 1fr; align-items: center; gap: .35rem; }
+.strat-timeline button { text-align: left; }
+.strat-compare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)); gap: 1rem; }
+.strat-outcome { overflow: auto; min-width: 0; }
+.strat-outcome table { border-collapse: collapse; width: 100%; text-align: left; }
+.strat-outcome :is(td,th) { border-bottom: 1px solid #679ca967; padding: .45rem; }
+@media (max-width: 600px) {
+  .strat-room { padding-top: 1rem; }
+  .strat-map button { padding: .2rem; font-size: .85rem; }
+  .strat-outcome :is(td,th) { padding: .25rem; font-size: .85rem; }
+}

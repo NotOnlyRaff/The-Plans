@@ -1,5 +1,11 @@
 # Stato di THE PLAN
 
+## Sprint 06 · Strategic Life Planner
+
+Prima implementazione locale sul branch `feature/strategic-life-planner` da `3c80401`.
+Visione, Orizzonte, indicatori, Scenario Lab, stagioni, revisioni e diario sono disponibili in `#/strategy`.
+Le verifiche PostgreSQL sono state eseguite su `audit`. Prima di unire il lavoro allo Sprint 05.8 occorre consolidare la catena Drizzle. [Dettagli, prove e punto di ripresa](sprint-06.md).
+
 ## Sprint 05.8 · JARVIS Finalization & Operational Readiness
 
 Lavoro del 6 dicembre 2026 su `dev`, commit locali, nessun push, Sprint 06 non iniziato.

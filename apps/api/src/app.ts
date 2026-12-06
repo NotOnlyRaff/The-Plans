@@ -7,6 +7,7 @@ import { registerTaskRoutes } from "./mission/taskRoutes.js";
 import { registerPlanningRoutes } from "./mission/planningRoutes.js";
 import { registerTemporalRoutes } from "./mission/temporalRoutes.js";
 import { registerWorldRoutes } from "./mission/worldRoutes.js";
+import { registerStrategicRoutes } from "./strategic/routes.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import type { AiRuntime, AiRuntimeOptions } from "./ai/runtime.js";
 import { configuredOrigins, createLocalRequestGuard } from "./ai/agency/guard.js";
@@ -67,6 +68,7 @@ export function createApp({ checkDatabase, logger = false, pool, environment, da
     registerPlanningRoutes(app, pool);
     registerRecurrenceRoutes(app, pool);
     registerWorldRoutes(app, pool);
+    registerStrategicRoutes(app, pool);
     registerAttachmentRoutes(app, pool);
     runtime = registerAiRoutes(app, pool, ai ?? { environment });
   }
