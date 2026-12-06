@@ -8,6 +8,8 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * Produce eventi nel formato SSE della Responses API, così il Gateway percorre lo stesso codice dei provider reali.
  * Comandi nel testo dell'ultimo messaggio: #mock:limit, #mock:auth, #mock:expire, #mock:unavailable, #mock:truncate,
  * #mock:incomplete, #mock:slow, #mock:fail-after-text.
+ * Sprint 05.7 · demo e collaudo dell'interfaccia: #mock:propose <titolo> (proposta di missione con due sottotask, nessuna scrittura)
+ * e #mock:search <testo> (lettura missions.search, poi risposta). Sono azioni simulate, chiaramente etichettate.
  */
 export class MockProvider implements AiProvider {
   readonly id = "mock" as const;
@@ -40,7 +42,7 @@ export class MockProvider implements AiProvider {
     const command = /#mock:([a-z-]+)/u.exec(last)?.[1] ?? "";
     if (command === "expire") throw new AiError("refresh_token_expired", "Credenziali scadute: ricollega l'account ChatGPT.", { httpStatus: 401, connectionStatus: "credentials_expired" });
     if (!this.models.some((model) => model.id === request.model)) throw planError("model_not_found", 404);
-    const scripted = this.script.shift();
+    const scripted = this.script.shift() ?? scriptedCommand(command, last);
     const words = scripted !== undefined
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
       : `Risposta simulata (mock) a: ${last.replace(/#mock:[a-z-]+/gu, "").trim() || "messaggio vuoto"}`.split(" ");
@@ -90,4 +92,25 @@ export class MockProvider implements AiProvider {
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+/** Sprint 05.7 · azioni simulate per provare proposte e letture dall'interfaccia (solo simulatore, mai una AI reale). */
+function scriptedCommand(command: string, last: string): string | undefined {
+  const text = last.replace(/#mock:[a-z-]+/gu, "").trim().slice(0, 80);
+  const block = (tool: string, args: object) => `
+\`\`\`jarvis-action
+${JSON.stringify({ tool, args })}
+\`\`\`
+`;
+  if (command === "propose") {
+    const title = text || "Missione simulata";
+    return `[Simulatore] Preparo una proposta: nulla verrà scritto senza la tua conferma.${block("proposals.missions", { title: `Proposta simulata: ${title}`, rationale: "Azione del simulatore (#mock:propose), nessuna AI reale.", operations: [
+      { op: "create", ref: "$m", fields: { title, priority: "HIGH" } },
+      { op: "create", ref: "$a", parentRef: "$m", fields: { title: `${title} · primo passo`, estimatedMinutes: 45 } },
+      { op: "create", ref: "$b", parentRef: "$m", fields: { title: `${title} · secondo passo`, estimatedMinutes: 60 } },
+      { op: "addDependency", task: "$b", dependsOn: "$a" },
+    ] })}`;
+  }
+  if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
+  return undefined;
 }

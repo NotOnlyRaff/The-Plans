@@ -169,9 +169,9 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
   const resourcesReady = Boolean(context.data) || !selectedArea;
   const ownBranch = new Set((moveBranch.data ?? []).map((item) => item.id));
 
-  async function run(action: () => Promise<unknown>, success: string) {
+  async function run(action: () => Promise<unknown>, success: string | (() => string)) {
     setBusy(true); setError(""); setMessage("");
-    try { await action(); setDirty(false); setMessage(success); onFeedback?.(success); return true; }
+    try { await action(); setDirty(false); const text = typeof success === "function" ? success() : success; setMessage(text); onFeedback?.(text); return true; }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Salvataggio non riuscito."); return false; }
     finally { setBusy(false); }
   }
@@ -220,14 +220,15 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
       const created = await mutateMission<{ id: string }>("/tasks", "POST", input);
       if (!leaving) window.location.assign(`#/task/${created.id}`);
     }, "Missione creata.");
+    let savedMessage = "Task salvato.";
     return run(async () => {
       try {
         const saved = await mutateMission<TaskUpdateResult>(`/tasks/${task.id}`, "PATCH", input);
         if (saved?.autoCompletionReady) onAutoCompletionReady?.(saved.version);
         const changes = saved?.sessionChanges;
-        if (changes) setTimeout(() => setMessage(changes.cancelled.length || changes.recurringUntouched
+        if (changes) savedMessage = (changes.cancelled.length || changes.recurringUntouched
           ? `Missione annullata. Sessioni future annullate: ${changes.cancelled.length}${changes.recurringUntouched ? `; sessioni di ricorrenze lasciate invariate: ${changes.recurringUntouched}` : ""}.`
-          : `Missione riaperta. Sessioni ripristinate: ${changes.restored.length}${changes.skipped.length ? `; non ripristinate (già passate o in conflitto): ${changes.skipped.length}` : ""}.`), 0);
+          : `Missione riaperta. Sessioni ripristinate: ${changes.restored.length}${changes.skipped.length ? `; non ripristinate (già passate o in conflitto): ${changes.skipped.length}` : ""}.`);
       }
       catch (reason) {
         if (reason instanceof RequestError && reason.status === 409 && reason.details.code === "OPEN_DEPENDENCIES") {
@@ -243,7 +244,7 @@ function TaskEditor({ task, surface = "page", module, onModule, onFeedback, onRe
         throw new Error("Salvataggio rifiutato: la missione è stata modificata altrove. Le tue modifiche sono ancora nel modulo, non salvate.", { cause: reason });
       }
       setConflict(undefined);
-    }, "Task salvato.");
+    }, () => savedMessage);
   });
   // Stable: a new ref callback on each render would detach the form and drop its draft.
   const attachDraft = draft.ref;
