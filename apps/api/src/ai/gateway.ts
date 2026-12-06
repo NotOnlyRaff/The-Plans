@@ -1,21 +1,17 @@
 import type { AiConnection, AiMessage, AiMode, AiModel, AiSendRequest } from "@the-plan/contracts";
 import type { Pool } from "pg";
 import { AiError } from "./errors.js";
-import { isAbort, type TokenUsage } from "./responses.js";
+import { runAgent, type AgentEvent } from "./agency/agent.js";
 import type { AiRuntime } from "./runtime.js";
 import {
-  aiModes, defaultTitle, getConnection, getConversation, historyFor, listConnections, readMessage, readPersona, readSettings, setStatus,
-  toMessage, toRecord, updateConnection, updateMessage,
+  aiModes, defaultTitle, getConnection, getConversation, listConnections, readSettings, setStatus, toMessage, toRecord,
 } from "./store.js";
 import { assertWithinLimits, recordUsage } from "./usage.js";
 
 const keyPattern = /^[A-Za-z0-9_-]{8,100}$/u;
 const maxContent = 20_000;
 
-export type GatewayEvent =
-  | { type: "delta"; text: string }
-  | { type: "done"; message: AiMessage }
-  | { type: "error"; message: AiMessage | null; code: string; text: string };
+export type GatewayEvent = AgentEvent;
 
 /** Stati che impediscono l'invio: nessun tentativo verso OpenAI e nessun ripiego su un'altra modalità. */
 function assertSendable(connection: AiConnection) {
@@ -28,18 +24,27 @@ function assertSendable(connection: AiConnection) {
   }
 }
 
+/** Durata massima della cache dell'elenco modelli per connessione (6 ore). */
+export const modelCacheTtlMs = 6 * 60 * 60 * 1000;
+
 export async function modelsFor(pool: Pool, runtime: AiRuntime, connectionId: string, refresh = false) {
   const connection = await getConnection(pool, connectionId);
   const provider = runtime.providers.get(connection.provider);
   if (!provider) throw new AiError("provider_unavailable", "Provider non disponibile in questo ambiente.", { httpStatus: 409 });
+  // Sprint 05.3 · cache limitata per connessione: scade dopo modelCacheTtlMs e non vale se account, chiave o stato sono cambiati.
+  const identity = `${connection.accountEmail ?? ""}|${connection.keyHint ?? ""}|${connection.planUsageAuthorized}`;
   const cached = runtime.modelCache.get(connectionId);
-  if (cached && !refresh) return { connectionId, ...cached };
+  const fresh = cached && cached.identity === identity && Date.now() - Date.parse(cached.fetchedAt) < modelCacheTtlMs && ["connected", "limit_reached"].includes(connection.status);
+  if (cached && fresh && !refresh) return { connectionId, models: cached.models, fetchedAt: cached.fetchedAt, cached: true };
+  runtime.modelCache.delete(connectionId);
   try {
     const models: AiModel[] = await provider.listModels(toRecord(connection));
-    const entry = { models, fetchedAt: new Date().toISOString() };
+    const entry = { models, fetchedAt: new Date().toISOString(), identity };
     runtime.modelCache.set(connectionId, entry);
+    // Chiamata di metadati: registrata separatamente dall'inferenza, non conta nelle soglie delle richieste.
+    await recordUsage(pool, { connectionId, connectionLabel: connection.label, provider: connection.provider, model: null, conversationId: null, messageId: null, outcome: "models", usage: null, rateLimit: null, priceList: null, callKind: "metadata" }).catch(() => undefined);
     if (["unavailable", "error"].includes(connection.status)) await setStatus(pool, connectionId, "connected");
-    return { connectionId, ...entry };
+    return { connectionId, models, fetchedAt: entry.fetchedAt, cached: false };
   } catch (error) {
     if (error instanceof AiError && error.options.connectionStatus) await setStatus(pool, connectionId, error.options.connectionStatus, error.message);
     throw error;
@@ -121,40 +126,11 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   const controller = new AbortController();
   runtime.streams.set(conversationId, { controller, messageId: assistantMessage.id });
 
+  // Sprint 05.3 · l'Agent Runtime sostituisce lo stream diretto: stessa persistenza del messaggio, contesto dal Context Engine
+  // (o fallback del contratto), strumenti autorizzati e proposte. Lo stream resta registrato finché l'esecuzione non termina.
   async function* run(): AsyncGenerator<GatewayEvent> {
-    let content = "";
-    let usage: TokenUsage | null = null;
-    let rateLimit: Record<string, string> | null = null;
-    let lastFlush = Date.now();
     try {
-      const persona = await readPersona(pool);
-      const input = await historyFor(pool, conversationId, userMessage.id);
-      await updateMessage(pool, assistantMessage.id, { status: "streaming" });
-      for await (const event of provider!.stream({ connection: toRecord(connection), model: binding.model!, instructions: persona.instructions, input, reasoningEffort: effort }, controller.signal)) {
-        if (event.type === "delta") {
-          content += event.text;
-          yield { type: "delta", text: event.text };
-          if (Date.now() - lastFlush > 750) { lastFlush = Date.now(); await updateMessage(pool, assistantMessage.id, { content }); }
-        } else {
-          usage = event.usage;
-          rateLimit = event.rateLimit;
-        }
-      }
-      await updateMessage(pool, assistantMessage.id, { content, status: "completed", completed: true });
-      await updateConnection(pool, connection.id, { lastUsedAt: new Date(), ...(connection.status !== "connected" ? { status: "connected" as const, statusDetail: null } : {}) });
-      await recordUsage(pool, { connectionId: connection.id, connectionLabel: connection.label, provider: connection.provider, model: binding.model, conversationId, messageId: assistantMessage.id, outcome: "completed", usage, rateLimit, priceList: settings.priceList });
-      yield { type: "done", message: (await readMessage(pool, assistantMessage.id))! };
-    } catch (error) {
-      const cancelled = isAbort(error) || controller.signal.aborted;
-      const aiError = error instanceof AiError ? error : null;
-      const code = cancelled ? "cancelled" : aiError?.code ?? "internal_error";
-      const text = cancelled ? "Generazione annullata." : aiError?.message ?? "Errore interno durante la generazione.";
-      // Risposta parziale conservata: mai presentata come completa.
-      const status = cancelled ? "cancelled" : content ? "partial" : "failed";
-      await updateMessage(pool, assistantMessage.id, { content, status, errorCode: code, errorMessage: text, completed: true }).catch(() => undefined);
-      if (!cancelled && aiError?.options.connectionStatus) await setStatus(pool, connection.id, aiError.options.connectionStatus, aiError.message).catch(() => undefined);
-      await recordUsage(pool, { connectionId: connection.id, connectionLabel: connection.label, provider: connection.provider, model: binding.model, conversationId, messageId: assistantMessage.id, outcome: code, usage, rateLimit, priceList: settings.priceList }).catch(() => undefined);
-      yield { type: "error", message: await readMessage(pool, assistantMessage.id).catch(() => null), code, text };
+      yield* runAgent({ pool, runtime, connection, provider: provider!, model: binding.model!, effort, settings, conversationId, userMessage, assistantMessage, controller });
     } finally {
       runtime.streams.delete(conversationId);
     }

@@ -1,0 +1,57 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+import type { Pool } from "pg";
+import { AiError } from "../errors.js";
+import type { AiRuntime } from "../runtime.js";
+import { readSetting, writeSetting } from "../store.js";
+import { listRuns, parseAgentSettings, readAgentSettings } from "./agent.js";
+import { listPermissions, setPermission } from "./permissions.js";
+import { capabilityProfile } from "./protocol.js";
+import { confirmProposal, editProposal, getProposal, listOperations, listProposals, rejectProposal } from "./proposals.js";
+import { toolCatalog } from "./tools.js";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+export function parseUuid(value: unknown, label = "Identificatore") {
+  if (typeof value !== "string" || !uuid.test(value)) throw new AiError("invalid_id", `${label} non valido.`, { httpStatus: 400 });
+  return value.toLowerCase();
+}
+const optionalUuid = (value: unknown) => value === undefined || value === "" ? undefined : parseUuid(value);
+
+type Respond = (reply: FastifyReply, action: () => Promise<unknown>, status?: number) => Promise<unknown>;
+type Params = { Params: { id: string }; Querystring: Record<string, string | undefined> };
+
+/** Rotte operative dell'Agency: autorizzazioni, limiti, catalogo strumenti, esecuzioni, proposte e conferme esplicite. */
+export function registerAgencyRoutes(app: FastifyInstance, pool: Pool, runtime: AiRuntime, respond: Respond) {
+  const env = () => runtime.environment;
+
+  app.get("/ai/agent/tools", (_request, reply) => respond(reply, async () => toolCatalog()));
+  app.get("/ai/agent/capabilities", (_request, reply) => respond(reply, async () => [...runtime.providers.keys()].map(capabilityProfile)));
+  app.get("/ai/agent/permissions", (_request, reply) => respond(reply, async () => { await runtime.ready; return listPermissions(pool, env()); }));
+  app.put("/ai/agent/permissions", (request, reply) => respond(reply, async () => { await runtime.ready; return setPermission(pool, env(), request.body); }));
+  app.get("/ai/agent/settings", (_request, reply) => respond(reply, () => readAgentSettings(pool)));
+  app.put("/ai/agent/settings", (request, reply) => respond(reply, async () => {
+    const next = parseAgentSettings(request.body, await readAgentSettings(pool));
+    const stored = await readSetting<object>(pool, "agent_settings", {});
+    await writeSetting(pool, "agent_settings", { ...stored, ...next });
+    return readAgentSettings(pool);
+  }));
+  app.get<Params>("/ai/agent/runs", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    return listRuns(pool, env(), optionalUuid(request.query.conversationId) ?? null, runtime.startedAt);
+  }));
+
+  app.get<Params>("/ai/proposals", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) throw new AiError("invalid_filter", "Limite fra 1 e 100.", { httpStatus: 400 });
+    return listProposals(pool, env(), { status: request.query.status, conversationId: optionalUuid(request.query.conversationId), limit });
+  }));
+  app.get<Params>("/ai/proposals/:id", (request, reply) => respond(reply, async () => { await runtime.ready; return getProposal(pool, env(), parseUuid(request.params.id)); }));
+  app.patch<Params>("/ai/proposals/:id", (request, reply) => respond(reply, async () => { await runtime.ready; return editProposal(pool, env(), parseUuid(request.params.id), request.body); }));
+  /** Conferma esplicita del proprietario: unica via verso le scritture canoniche. Un messaggio in chat non lo è mai. */
+  app.post<Params>("/ai/proposals/:id/confirm", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    return confirmProposal(pool, env(), parseUuid(request.params.id), request.body);
+  }));
+  app.post<Params>("/ai/proposals/:id/reject", (request, reply) => respond(reply, async () => { await runtime.ready; return rejectProposal(pool, env(), parseUuid(request.params.id), request.body); }));
+  app.get<Params>("/ai/operations", (request, reply) => respond(reply, async () => { await runtime.ready; return listOperations(pool, env(), optionalUuid(request.query.proposalId)); }));
+}

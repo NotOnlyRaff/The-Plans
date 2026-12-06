@@ -7,6 +7,7 @@ import { MockProvider } from "./providers/mock.js";
 import { OpenAiApiProvider, type ApiSecret } from "./providers/openaiApi.js";
 import type { AiProvider } from "./providers/types.js";
 import type { FetchLike } from "./responses.js";
+import type { ContextComposer } from "./agency/context.js";
 import { readSetting } from "./store.js";
 import { DisabledVault, FileVault, type SecretVault } from "./vault.js";
 
@@ -22,8 +23,10 @@ export interface AiRuntime {
   readonly api: OpenAiApiProvider | null;
   mock: MockProvider | null;
   readonly streams: Map<string, ActiveStream>;
-  readonly modelCache: Map<string, { models: AiModel[]; fetchedAt: string }>;
+  readonly modelCache: Map<string, { models: AiModel[]; fetchedAt: string; identity: string }>;
   readonly startedAt: Date;
+  /** Sprint 05.3 · Context Engine (branch Mind) collegato dal composition root; assente = fallback del contratto. */
+  context: ContextComposer | null;
   /** Sola lettura: l'ambiente di test con simulatore è ammesso solo su un database chiamato `audit`. */
   ready: Promise<void>;
   close(): void;
@@ -37,6 +40,8 @@ export interface AiRuntimeOptions {
   mock?: MockProvider | boolean;
   callbackPort?: number;
   now?: () => number;
+  /** Sprint 05.3 · adattatore verso composeContext del branch Mind (assente = solo messaggio corrente). */
+  context?: ContextComposer;
 }
 
 /**
@@ -73,7 +78,7 @@ export function createAiRuntime(pool: Pool, options: AiRuntimeOptions = {}): AiR
     if (wantsMock) {
       const candidate = options.mock instanceof MockProvider ? options.mock : new MockProvider();
       ready = pool.query<{ db: string }>("select current_database() as db").then(({ rows }) => {
-        if (rows[0]?.db === "audit") { mock = candidate; providers.set("mock", candidate); environment = "test"; runtime.mock = candidate; runtime.environment = "test"; }
+        if (isAuditDatabase(rows[0]?.db)) { mock = candidate; providers.set("mock", candidate); environment = "test"; runtime.mock = candidate; runtime.environment = "test"; }
       }).catch(() => undefined);
     }
   }
@@ -81,14 +86,20 @@ export function createAiRuntime(pool: Pool, options: AiRuntimeOptions = {}): AiR
   const runtime = {
     environment, vault, providers, auth, api, mock, ready,
     streams: new Map<string, ActiveStream>(),
-    modelCache: new Map<string, { models: AiModel[]; fetchedAt: string }>(),
+    modelCache: new Map<string, { models: AiModel[]; fetchedAt: string; identity: string }>(),
     startedAt: new Date(),
+    context: options.context ?? null,
     close() {
       auth?.close();
       for (const stream of this.streams.values()) stream.controller.abort();
     },
   } as AiRuntime;
   return runtime;
+}
+
+/** Database usa e getta per test: `audit` oppure `audit_<branch>` (contratto parallelo Sprint 05). */
+export function isAuditDatabase(name: string | undefined) {
+  return typeof name === "string" && /^audit(?:_[a-z]+)?$/u.test(name);
 }
 
 /** Il vault su file viene creato (e la cartella verificata) solo al primo utilizzo reale. */

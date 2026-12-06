@@ -20,14 +20,16 @@ export function estimateCost(priceList: AiPriceList, model: string | null, usage
 export async function recordUsage(db: Db, event: {
   connectionId: string | null; connectionLabel: string | null; provider: AiProviderId; model: string | null; conversationId: string | null;
   messageId: string | null; outcome: string; usage: TokenUsage | null; rateLimit: Record<string, string> | null; priceList: AiPriceList | null;
+  /** Sprint 05.3 · `metadata` (elenco modelli) è registrato a parte e non conta nelle soglie delle richieste. */
+  callKind?: "inference" | "metadata"; runId?: string | null;
 }) {
   const cost = event.priceList && event.provider === "openai-api" ? estimateCost(event.priceList, event.model, event.usage) : null;
   await db.query(
-    `insert into the_plan.ai_usage_events(connection_id,connection_label,provider,model,conversation_id,message_id,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,estimated_cost_usd,price_list_date,rate_limit)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    `insert into the_plan.ai_usage_events(connection_id,connection_label,provider,model,conversation_id,message_id,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,estimated_cost_usd,price_list_date,rate_limit,call_kind,run_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [event.connectionId, event.connectionLabel, event.provider, event.model, event.conversationId, event.messageId, event.outcome,
       event.usage?.inputTokens ?? null, event.usage?.outputTokens ?? null, event.usage?.cachedTokens ?? null, event.usage?.reasoningTokens ?? null,
-      cost, cost !== null ? event.priceList?.updatedOn ?? null : null, event.rateLimit ? JSON.stringify(event.rateLimit) : null],
+      cost, cost !== null ? event.priceList?.updatedOn ?? null : null, event.rateLimit ? JSON.stringify(event.rateLimit) : null, event.callKind ?? "inference", event.runId ?? null],
   );
 }
 
@@ -49,7 +51,7 @@ async function totals(db: Db, connectionId: string): Promise<Totals> {
             coalesce(sum(output_tokens) filter (where created_at >= ${monthStart}),0)::int as output_month,
             sum(estimated_cost_usd) filter (where created_at >= ${monthStart}) as cost_month,
             count(*) filter (where created_at >= ${monthStart} and provider = 'openai-api' and input_tokens is not null and estimated_cost_usd is null)::int as unpriced
-     from the_plan.ai_usage_events where connection_id = $1`,
+     from the_plan.ai_usage_events where connection_id = $1 and call_kind = 'inference'`,
     [connectionId],
   );
   return rows[0]!;
