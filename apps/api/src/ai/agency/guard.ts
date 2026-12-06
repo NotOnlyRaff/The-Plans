@@ -19,7 +19,7 @@ export function localRequestRejection(request: Pick<FastifyRequest, "method" | "
   if (safeMethods.has(request.method)) return null;
   const origin = request.headers.origin;
   if (origin !== undefined) {
-    let parsed: URL | null = null;
+    let parsed: URL | null;
     try { parsed = new URL(origin); } catch { parsed = null; }
     if (!parsed || !["http:", "https:"].includes(parsed.protocol) || !loopback.has(parsed.hostname)) return "Origine non consentita.";
   }

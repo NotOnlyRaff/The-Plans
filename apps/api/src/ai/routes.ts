@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import type { AgentStreamEvent } from "@the-plan/contracts/agent";
 import { localRequestGuard } from "./agency/guard.js";
 import { registerAgencyRoutes } from "./agency/routes.js";
+import { registerBridgeRoutes } from "./bridge/store.js";
 import { AiError, redact } from "./errors.js";
 import { abortConversation, modelsFor, prepareSend } from "./gateway.js";
 import type { ApiSecret } from "./providers/openaiApi.js";
@@ -320,6 +321,7 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
   });
 
   registerAgencyRoutes(app, pool, runtime, respond);
+  registerBridgeRoutes(app, pool, runtime, respond);
   return runtime;
 }
 

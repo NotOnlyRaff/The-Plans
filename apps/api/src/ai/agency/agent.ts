@@ -124,8 +124,8 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
   let status: AgentRunStatus = "running";
   let stopReason: string | null = null;
   let lastFlush = Date.now();
-  let usage: TokenUsage | null = null;
-  let rateLimit: Record<string, string> | null = null;
+  let usage: TokenUsage | null;
+  let rateLimit: Record<string, string> | null;
   let invocationSeq = 0;
   const sharedSources: ProposalSourceRef[] = [];
 
