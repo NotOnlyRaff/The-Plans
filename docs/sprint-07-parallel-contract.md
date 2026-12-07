@@ -143,3 +143,9 @@ Il database `audit_academy` si crea una volta sola nello stesso container Postgr
 ## 11. Stato del checkpoint
 
 Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il commit delle fondamenta.
+
+## Checkpoint comune
+
+- **SHA da usare per THE ACADEMY: `31f3113cf1be22ed3f397480b27371dbbefc0560`** («Sprint 07.0: Personal Worlds parallel contract and shared foundations»), figlio diretto di `8203a8a` su `dev`.
+- Viene pubblicato con il ramo di lavoro di THE BODY (`claude/project-thread-vux9vd` nell'ambiente cloud; `feature/world-body` in locale). Usare lo SHA, non la punta del ramo, che contiene anche il lavoro specialistico di THE BODY.
+- Fondamenta verificate su PostgreSQL 16 isolato: migrazione `0021` applicata, 184 test API (1 saltato, DPAPI) e 95 test web superati, lint e typecheck puliti.
