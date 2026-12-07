@@ -466,6 +466,8 @@ describe.skipIf(!url)("THE ACADEMY · API on disposable PostgreSQL (synthetic da
       { op: "createFlashcards", subjectId: ids.subject, topicId: ids.limits, cards: [{ front: "Definizione di limite?", back: "Per ogni ε…" }, { front: "Limite notevole del seno?", back: "1" }] },
       { op: "createQuestion", question: { subjectId: ids.subject, prompt: "Domanda di simulazione generata", format: "open" } },
       { op: "planStudySession", session: { subjectId: ids.subject, topicId: ids.limits, goal: "Ripasso proposto", plannedDate: addDays(today, 5), plannedMinutes: 45 } },
+      // The answer key exactly as the tool description tells the model to write it.
+      { op: "createExercise", exercise: { subjectId: ids.subject, topicId: ids.limits, title: "Limite proposto", kind: "math", prompt: doc("Calcola il limite di sin(2x)/x per x → 0."), answerKey: { type: "numeric", value: "2", tolerance: 0.001 } } },
     ] });
     expect(proposed.status, proposed.message ?? "").toBe("completed");
     expect((await pool.query("select count(*)::int as n from the_plan.academy_flashcards where subject_id=$1", [ids.subject])).rows[0].n).toBe(before);
@@ -482,7 +484,9 @@ describe.skipIf(!url)("THE ACADEMY · API on disposable PostgreSQL (synthetic da
     const ok = await app.inject({ method: "POST", url: `/ai/proposals/${proposal.id}/confirm`, payload: { revision: proposal.revision, hash: proposal.hash, confirmationKey: randomUUID() } });
     expect(ok.statusCode, ok.body).toBe(200);
     const records = ok.json().operation.result.world.records as { op: string; id: string }[];
-    expect(records.map((r) => r.op)).toEqual(["createFlashcards", "createFlashcards", "createQuestion", "planStudySession"]);
+    expect(records.map((r) => r.op)).toEqual(["createFlashcards", "createFlashcards", "createQuestion", "planStudySession", "createExercise"]);
+    const proposedExercise = await req("GET", `/exercises/${records[4]!.id}`);
+    expect(proposedExercise).toMatchObject({ sourceKind: "generated", answerKey: { type: "numeric", value: "2", tolerance: 0.001 } });
     const q = (await pool.query("select provenance from the_plan.academy_questions where id=$1", [records[2]!.id])).rows[0];
     expect(q.provenance).toBe("generated");
     const cards = (await pool.query("select origin from the_plan.academy_flashcards where id=any($1)", [records.slice(0, 2).map((r) => r.id)])).rows;
