@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import type { BodyImportPreview, BodyImportResult } from "@the-plan/contracts";
+import type { BodyImportPreview, BodyImportResult } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { arrayValue, objectValue, stringValue, uuidValue } from "../../mission/validation.js";
 import { worldTransaction } from "../http.js";

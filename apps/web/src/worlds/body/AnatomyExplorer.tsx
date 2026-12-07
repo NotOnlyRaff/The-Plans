@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import type { BodyAnatomy, BodyInjurySummary, BodyStructureDetail, BodyStructureSummary } from "@the-plan/contracts";
+import type { BodyAnatomy, BodyInjurySummary, BodyStructureDetail, BodyStructureSummary } from "@the-plan/contracts/world-body";
 import { worldHref } from "../registry";
 import { ecoMode, kindLabel, setEcoMode, useBody } from "./api";
 import { Body2D } from "./anatomy/Body2D";

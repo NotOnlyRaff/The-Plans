@@ -1,4 +1,4 @@
-import type { BodyInjury, BodyInjuryEvent, BodyInjurySummary, BodyJournalEntry, BodyJourney, BodyMeasurement } from "@the-plan/contracts";
+import type { BodyInjury, BodyInjuryEvent, BodyInjurySummary, BodyJournalEntry, BodyJourney, BodyMeasurement } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { arrayValue, choice, dateValue, intValue, objectValue, stringValue, uuidValue } from "../../mission/validation.js";
 import { isStructure } from "./catalog.js";

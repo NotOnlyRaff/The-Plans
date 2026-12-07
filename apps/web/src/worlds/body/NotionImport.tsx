@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { BodyImportPreview, BodyImportResult } from "@the-plan/contracts";
+import type { BodyImportPreview, BodyImportResult } from "@the-plan/contracts/world-body";
 import { RequestError } from "../../missions/missionClient";
 import { worldHref } from "../registry";
-import type { BodyAnatomy } from "@the-plan/contracts";
+import type { BodyAnatomy } from "@the-plan/contracts/world-body";
 import { bodySend, useBody } from "./api";
 
 interface ExportFile { path: string; content: string; encoding?: "base64" }

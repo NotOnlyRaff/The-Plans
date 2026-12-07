@@ -1,4 +1,5 @@
-import type { BodyPlanBlock, BodyPrescription, BodyProgramStructure, BodySide, DatePrecision } from "@the-plan/contracts";
+import type { BodyDatePrecision } from "@the-plan/contracts/world-body";
+import type { BodyPlanBlock, BodyPrescription, BodyProgramStructure, BodySide } from "@the-plan/contracts/world-body";
 import { arrayValue, choice, dateValue, invalid, objectValue, stringValue } from "../../mission/validation.js";
 
 export const sides = ["left", "right", "bilateral", "none", "unknown"] as const;
@@ -17,7 +18,7 @@ export function num(value: unknown, name: string, min: number, max: number, inte
 export const side = (value: unknown, fallback: BodySide = "unknown"): BodySide => (value === undefined ? fallback : choice(value, sides, "lato"));
 
 /** A date with its precision: unknown dates stay null, never invented. */
-export function partialDate(value: unknown, precision: unknown): { on: string | null; precision: DatePrecision } {
+export function partialDate(value: unknown, precision: unknown): { on: string | null; precision: BodyDatePrecision } {
   const p = precision === undefined ? (value ? "day" : "unknown") : choice(precision, precisions, "precisione della data");
   if (p === "unknown") {
     if (value) invalid("Una data sconosciuta non può avere un valore.");

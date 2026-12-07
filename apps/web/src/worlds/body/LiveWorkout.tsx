@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { BodyExercise, BodyExerciseSummary, BodySession, BodySessionExercise, BodySetLog } from "@the-plan/contracts";
+import type { BodyExercise, BodyExerciseSummary, BodySession, BodySessionExercise, BodySetLog } from "@the-plan/contracts/world-body";
 import { RequestError } from "../../missions/missionClient";
 import { worldHref } from "../registry";
 import { bodyGet, bodySend, formatDuration, useBody } from "./api";
@@ -54,7 +54,7 @@ export function LiveWorkout({ id, navigate }: { id: string; navigate: (path: str
     <div className="live">
       <header className="live__head">
         <div>
-          <p className="eyebrow">{s.status === "planned" ? "Pronto" : s.status === "paused" ? "In pausa" : s.status === "in_progress" ? "In corso" : s.status === "completed" ? "Concluso" : s.status}</p>
+          <p className="eyebrow">{({ planned: "Pronto", paused: "In pausa", in_progress: "In corso", completed: "Concluso", abandoned: "Interrotto", skipped: "Saltato" } as Record<string, string>)[s.status] ?? s.status}</p>
           <h1 id="page-title" tabIndex={-1}>{s.title}</h1>
         </div>
         <div className="live__clock" aria-label="Tempo attivo" role="timer">{formatDuration(elapsed)}</div>

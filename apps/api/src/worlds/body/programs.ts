@@ -1,4 +1,4 @@
-import type { BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts";
+import type { BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { choice, intValue, objectValue, uuidValue } from "../../mission/validation.js";
 import { programStructure, sessionPaths, text } from "./validate.js";

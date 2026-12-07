@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { BodyAnatomy, BodyCoverageRow, BodyExercise, BodyExerciseSummary, BodyStructure, BodyStructureDetail, BodyStructureSummary } from "@the-plan/contracts";
+import type { BodyAnatomy, BodyCoverageRow, BodyExercise, BodyExerciseSummary, BodyStructure, BodyStructureDetail, BodyStructureSummary } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { worldTransaction } from "../http.js";
 import { ancestors, catalogVersion, descendants, exercises, movements, sources, structures, type ExerciseEntry } from "./content/index.js";

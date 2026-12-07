@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { BodyExerciseSummary, BodyPlanBlock, BodyPlanDay, BodyPlanExercise, BodyPlanPhase, BodyPlanSession, BodyPlanWeek, BodyPrescription, BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts";
+import type { BodyExerciseSummary, BodyPlanBlock, BodyPlanDay, BodyPlanExercise, BodyPlanPhase, BodyPlanSession, BodyPlanWeek, BodyPrescription, BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts/world-body";
 import { RequestError, versionConflict } from "../../missions/missionClient";
 import { worldHref } from "../registry";
 import { bodySend, formatDate, patternLabel, useBody } from "./api";

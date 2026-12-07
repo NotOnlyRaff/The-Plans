@@ -13,4 +13,3 @@ export type * from "./ai.js";
 export type * from "./world-registry.js";
 
 export * from "./planning.js";
-export type * from "./body.js";

@@ -3,7 +3,7 @@
  */
 
 export type BodySide = "left" | "right" | "bilateral" | "none" | "unknown";
-export type DatePrecision = "day" | "month" | "year" | "unknown";
+export type BodyDatePrecision = "day" | "month" | "year" | "unknown";
 export type StructureKind = "region" | "group" | "muscle" | "head" | "portion" | "joint" | "ligament" | "tendon" | "meniscus" | "cartilage" | "bone" | "fascia";
 
 export interface BodyStructureSummary {
@@ -267,7 +267,7 @@ export interface BodyInjurySummary {
   side: BodySide;
   status: "active" | "recovering" | "resolved" | "chronic" | "unknown";
   onsetOn: string | null;
-  onsetPrecision: DatePrecision;
+  onsetPrecision: BodyDatePrecision;
   structures: string[];
   events: number;
   archived: boolean;
@@ -279,7 +279,7 @@ export interface BodyInjuryEvent {
   kind: "onset" | "diagnosis" | "procedure" | "revision" | "visit" | "imaging" | "therapy" | "milestone" | "setback" | "note";
   title: string;
   occurredOn: string | null;
-  precision: DatePrecision;
+  precision: BodyDatePrecision;
   side: BodySide;
   details: string;
   professional: string;

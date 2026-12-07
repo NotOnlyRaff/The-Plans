@@ -1,4 +1,4 @@
-import type { BodyExerciseHistory, BodyHistoryPoint, BodyOverview } from "@the-plan/contracts";
+import type { BodyExerciseHistory, BodyHistoryPoint, BodyOverview } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { ancestors, structures } from "./content/index.js";
 import { liveSession } from "./sessions.js";

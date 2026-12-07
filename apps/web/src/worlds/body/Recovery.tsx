@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { BodyAnatomy, BodyInjury, BodyInjuryEvent, BodyInjurySummary, BodyJournalEntry, BodyJourney, BodyMeasurement, BodyRecoveryPhase } from "@the-plan/contracts";
+import type { BodyAnatomy, BodyInjury, BodyInjuryEvent, BodyInjurySummary, BodyJournalEntry, BodyJourney, BodyMeasurement, BodyRecoveryPhase } from "@the-plan/contracts/world-body";
 import { RequestError } from "../../missions/missionClient";
 import { worldHref } from "../registry";
 import { bodySend, bodyUpload, fileUrl, formatDate, sideLabel, useBody } from "./api";

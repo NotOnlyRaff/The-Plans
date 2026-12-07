@@ -1,4 +1,4 @@
-import type { BodyPrescription, BodySession, BodySessionExercise, BodySessionSummary, BodySetInput, BodySetLog } from "@the-plan/contracts";
+import type { BodyPrescription, BodySession, BodySessionExercise, BodySessionSummary, BodySetInput, BodySetLog } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { arrayValue, choice, intValue, objectValue, stringValue } from "../../mission/validation.js";
 import { ancestors } from "./content/index.js";

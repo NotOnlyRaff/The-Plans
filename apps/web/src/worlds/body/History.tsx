@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BodyExerciseHistory, BodyOverview, BodySessionSummary } from "@the-plan/contracts";
+import type { BodyExerciseHistory, BodyOverview, BodySessionSummary } from "@the-plan/contracts/world-body";
 import { worldHref } from "../registry";
 import { formatDate, formatDuration, useBody } from "./api";
 import { LineChart, num as kg } from "./charts";
