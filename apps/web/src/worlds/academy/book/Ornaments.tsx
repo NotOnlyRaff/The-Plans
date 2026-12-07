@@ -24,7 +24,7 @@ export function CoverOrnament() {
         ))}
         <path d="M200 120 l26 26 l-26 26 l-26 -26 Z M200 132 l14 14 l-14 14 l-14 -14 Z" strokeWidth="1.1" />
         <path d="M120 146 H170 M230 146 H280" strokeWidth="0.9" />
-        <path d="M200 398 c-20 -14 -44 -10 -58 6 c 18 -4 34 0 46 12 M200 398 c20 -14 44 -10 58 6 c-18 -4 -34 0 -46 12 M200 392 v34" strokeWidth="1.1" />
+        <path d="M200 448 c-20 -14 -44 -10 -58 6 c 18 -4 34 0 46 12 M200 448 c20 -14 44 -10 58 6 c-18 -4 -34 0 -46 12 M200 442 v34" strokeWidth="1.1" />
       </g>
     </svg>
   );
