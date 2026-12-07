@@ -1,56 +1,40 @@
 # Sprint 06.4 · Strategic Life Management
 
-Implementazione su `dev` dalla base `c76d6515353d83324e669f4f425b9262dcd2b3d8` (06.3). Nessun push, nessun nuovo branch, database personale non toccato, nessuna chiamata OpenAI. Tutte le valutazioni sono locali, eseguite all’accesso, e non modificano mai il piano reale.
+Base storica `c76d651` (06.3). Il lavoro è stato avviato da Claude Code in locale e pubblicato dal proprietario come checkpoint intermedio `8a835a3` («Checkpoint in-progress Sprint 06.4»), poi recuperato e completato da Claude Code Web sul branch di sessione `claude/project-thread-rgmb21` (base `origin/dev` = `8a835a3`). Nessun dato personale, nessuna chiamata AI reale.
 
-## Come provarlo
+## Recovery: stato trovato e interventi
 
-1. Avvia la demo con `pnpm demo:start` (Node 24.22.3) e apri `http://127.0.0.1:5174/#/strategy`.
-2. **Orizzonte**: crea un obiettivo. Nel dettaglio trovi il percorso (Sospendi, Riattiva, Segna come raggiunto, Archivia, Ripristina) con motivo facoltativo e l’opzione «cambio di direzione, non un fallimento», lo **Storico**, le **relazioni** (dipendenza, sinergia, conflitto, risorsa condivisa, conseguenza: modificabili e rimovibili con conferma) e gli **Indicatori**. «Mostra obiettivi archiviati» li rende visibili nelle tre viste (Universo, Timeline, Mappa), che leggono gli stessi dati.
-3. **Indicatori**: quantitativo (unità, iniziale, corrente, target, soglie con «che cosa rivalutare»), qualitativo, traguardi reali, costanza. Ogni dato dichiara se descrive un’attività o un risultato e se è effettivo, pianificato, stima, ipotesi o mancante.
-4. **Stagioni**: modalità, periodo, obiettivi, risorse, frequenze desiderate, vincoli misurabili (tempo libero, sovrapposizioni, liquidità minima…), vincoli e note qualitative, condizioni di rivalutazione. «Situazione» mostra desiderato, pianificato e osservato separati e le incompatibilità.
-5. **Revisioni**: crea un *piano di revisione* (cadenza, periodica e/o adattiva). Le segnalazioni compaiono in «Da rivedere» (con il motivo e quante volte sono state viste); si possono avviare, rimandare o archiviare. «Avvia una revisione ora» apre il Review Workspace con la situazione corrente e le differenze dalla revisione precedente; «Concludi e congela» ne conserva la fotografia.
-6. **Decisioni**: diario con esito atteso/osservato, condizioni di rivalutazione e collegamenti. Dal **Decision Lab**, «Registra nel diario» crea una voce che punta alla versione esatta del dossier; «Esito archiviato e attuale» li mostra affiancati.
-7. **Command Center** (Apri reattore): il dock «Strategia» e l’elenco System Modules aprono sette proiezioni (Life Horizon e Obiettivi, Indicatori, Stagioni, Revisioni, Scenario Lab, Decision Lab, Economic Center). Comandi locali: «apri life horizon», «apri indicatori», «apri stagioni», «apri revisioni», «apri scenario lab», «apri decision lab», «apri economic center».
-
-## Modello dei dati (migrazione `0019_strategic_life`)
-
-- `strategic_records.kind` accetta anche `review-plan`. `strategic_goal_relations` ha `note`, `created_at`, `updated_at` e i tipi `shared-resource`, `consequence`.
-- `strategic_events`: storico append-only di obiettivi e relazioni. `strategic_signals`: segnalazioni di revisione deduplicate per chiave. `strategic_links`: collegamenti a revisioni esatte (diario↔dossier, revisione↔fonti).
-- Stagioni, indicatori, revisioni e diario restano record versionati con revisioni immutabili: i record precedenti (testuali) restano validi e leggibili.
-
-## Servizi e API (`apps/api/src/life`, `strategic/goals.ts`)
-
-| Area | Servizio | Endpoint |
+| Requisito | Stato in `8a835a3` | Intervento |
 | --- | --- | --- |
-| Obiettivi | stato, archivio/ripristino, storico con motivo e cambio di direzione | `PATCH /strategic/goals/:id`, `POST /strategic/goals/:id/archive|restore`, `GET /strategic/goals/:id/history`, `GET /strategic/horizon?archived=1` |
-| Relazioni | creazione, modifica, rimozione, coerenza (riferimenti obsoleti, cicli di dipendenza, coppie in conflitto, prerequisiti in ritardo o sospesi) | `/strategic/relations` (POST, PATCH, DELETE), `/strategic/relations/check` |
-| Indicatori | `indicatorStatuses`: baseline/corrente/target, residuo, soglie, scadenza della rilevazione, traguardi e costanza derivati dai dati canonici | `GET /strategic/indicators` |
-| Stagioni | `seasonSituation`: tempo ed economia dai motori 06.1/06.2, regole strutturate, condizioni, incompatibilità | `GET /strategic/seasons/:id/situation` |
-| Segnalazioni | `evaluateSignals`: periodiche, checkpoint, adattive (solo con un piano adattivo attivo); riuso di `observedCondition` ed `evaluateDossier` | `POST /strategic/signals/evaluate`, `GET /strategic/signals`, `PATCH /strategic/signals/:id` (rimanda, non ora, riapri) |
-| Revisioni | `captureWorkspace`, differenze, fotografia congelata, segnalazioni gestite | `GET /strategic/review/workspace`, record `kind=review` |
-| Diario | `readDecision`, `decisionFromDossier`, `dossierOutcome`, `recordLinks` | `POST /strategic/decision-journal/from-dossier`, `GET /strategic/dossiers/:id/outcome`, `GET /strategic/records/:id/links` |
-| Contesto per il 06.5 | `readStrategicLife` (sola lettura) | `GET /strategic/life/context?sections=` |
+| Storico obiettivi, sospensione/archivio/riattivazione, cambio di direzione | COMPLETE | Esteso al periodo indicativo |
+| Obiettivi con data precisa, periodo indicativo, senza scadenza | PARTIAL (solo data o nulla) | Riuso di `goals.horizon` (SHORT/MEDIUM/LONG) in API, Horizon e storico; nessuna migrazione |
+| Legame Visione → obiettivi | MISSING (segnalato già in 06.0) | `VisionData.goalIds` validati, `GET /strategic/goals/:id/vision`, selezione in Visione e «Orientato da» nel pannello obiettivo |
+| Relazioni (dipendenza, sinergia, conflitto, risorsa condivisa, conseguenza) con modifica, rimozione, cicli, riferimenti obsoleti, storico | COMPLETE | — |
+| Indicatori misti, evidenza, natura attività/risultato, soglie, frequenze, rilevazione scaduta | COMPLETE | — |
+| Stagioni con regole strutturate, condizioni, desiderato/pianificato/osservato | COMPLETE | Rimosso codice morto in `seasons.ts` |
+| Revisioni manuali, periodiche, adattive, segnali persistenti, rinvio | COMPLETE con BUG UI | Rinvio con `window.prompt` sostituito da selettore di data in pagina |
+| Review Workspace congelato e confronto con la precedente | PARTIAL | Il workspace mostrava solo il conteggio degli obiettivi: ora elenca gli obiettivi; indicazione «Fotografia congelata» visibile nell'elenco |
+| Diario decisionale collegato a versioni del dossier, esito archiviato vs attuale | COMPLETE | — |
+| Command Center: sette proiezioni strategiche, dock, comandi locali, layout persistenti | COMPLETE | — |
+| Test browser `strategic-life.mjs` | BUG (non era mai arrivato in fondo) | Selettori resi univoci per esecuzione, apertura del Command Center dal Reattore |
+| Documentazione | MISSING | Questo file, `STATUS.md`, `AI_CONTEXT.md` |
 
-Una condizione non valutabile (fonte assente, dato mancante) è riportata a parte e non è mai «soddisfatta» né «non soddisfatta». Ogni modifica via API invalida la breve cache condivisa della valutazione delle segnalazioni.
+## Modello e contratti
 
-## Contratti e servizi per il 06.5
-
-`packages/contracts/strategic-life.d.ts` (indicatori, stagioni, revisioni, segnalazioni, esito dei dossier, `StrategicLifeContext`). `readStrategicLife(pool, sezioni)` restituisce contesto tipizzato con la sensibilità di ogni sezione e `sharedWithProvider: false`: la lettura locale non autorizza alcun invio a un provider. Nessun nuovo strumento AI né flusso di autorizzazione è stato introdotto.
+- Migrazione `0019_strategic_life` (dal checkpoint locale, invariata): `strategic_events` (storico append-only di obiettivi e relazioni), `strategic_links` (riferimenti a revisioni esatte), `strategic_signals` (segnali di revisione con chiave univoca e stato), relazioni con nota e date, nuovi kind `review-plan`.
+- `packages/contracts/strategic-life.d.ts`: indicatori, stagioni, revisioni, segnali, workspace, diario, `StrategicLifeContext`.
+- Le condizioni di stagioni e diario riusano `DecisionCondition` e gli operatori/osservazioni di `evaluateDossier` (`life/conditions.ts`): nessun secondo motore. Esito `met` / `unmet` / `unknown`; `unknown` resta esplicito.
+- Situazione temporale ed economica: `evaluateTime` ed `evaluateEconomy` senza ipotesi (`life/situation.ts`).
+- Segnali (`life/signals.ts`): valutati all'accesso (`POST /strategic/signals/evaluate`, cache 15 s invalidata da ogni scrittura), una chiave per condizione persistente, rinvio con data, «non ora», riapertura se l'evidenza cambia, chiusura automatica quando la condizione cessa, marcatura `reviewed` alla revisione che li considera. Nessuna AI, nessuna modifica del piano.
+- Una revisione conclusa congela `ReviewSnapshot` e il confronto con la precedente; una revisione conclusa non è più modificabile (409).
 
 ## Verifiche
 
-- Node 24.22.3. `lint`, `typecheck` (api e web) e `vite build` superati; build API (`tsc -p tsconfig.build.json`) superata.
-- API: 171 test in 32 file su PostgreSQL `audit` isolato (incluse regressioni di strategia, tempo, decisione ed economia); `life.test.ts` (puri) e `life.integration.test.ts` (obiettivi, relazioni con storico e cicli, indicatori, stagioni strutturate che non scrivono sul piano, segnalazioni deduplicate/rimandate/non valutabili, fotografia congelata, diario↔dossier, esito archiviato vs corrente, reload con seconda istanza, protezione Origin). Web: 92 test (layout del Window Manager retrocompatibile, comandi locali).
-- Migrazioni: `verify-migration-paths.ts` su PostgreSQL 18 isolato: installazione da zero (20 migrazioni), riesecuzione idempotente, aggiornamento dalla `0018` con relazione, stagione testuale e indicatore sintetici conservati e schema identico all’installazione completa.
-- Browser (`apps/web/test/browser/strategic-life.mjs`, API reale su `audit`): obiettivo → sospensione/riattivazione con storico → indicatore quantitativo → stagione con condizione di rivalutazione sull’indicatore → piano adattivo → segnale visibile dopo reload → revisione dal segnale, conclusa con fotografia congelata → l’obiettivo cambia dopo e la fotografia no, il segnale risulta gestito → sette proiezioni nel Command Center.
-- Funzionamento senza AI: nessuna delle funzioni usa il provider (ambiente di test con simulatore).
+- `pnpm lint`, `pnpm typecheck` superati. Test API `life.test.ts`, `life.integration.test.ts` (due scenari), `strategic.integration.test.ts` superati su PostgreSQL 16 isolato `audit`.
+- Browser (Chromium headless, API e Vite locali su `audit`, simulatore): obiettivo → sospensione/riattivazione con storico → indicatore quantitativo → stagione con condizione → piano di revisione adattivo → segnale persistente dopo reload → revisione congelata → modifica successiva dell'obiettivo senza riscrittura della fotografia → segnale gestito → sette proiezioni del Command Center. Esito `strategic-life: OK`.
 
-## Limiti e rinvii
+## Limiti
 
-- Le tre viste di Life Horizon condividono dati e pannello di dettaglio; non c’è modifica per trascinamento.
-- «Obiettivi» e «Life Horizon» sono un’unica proiezione. Le proiezioni sono 7 e il dock strategico si sovrappone in parte alle finestre laterali su schermi stretti; rifiniture estetiche allo Sprint 08.
-- Le stagioni confrontano tempo, economia e frequenze con i motori 06.1/06.2 entro i loro limiti (366/1.830 giorni); un periodo più lungo è ridotto ai primi 365 giorni e lo dichiara.
-- Le condizioni autonome (stagioni, diario) supportano data, indicatore, stato obiettivo e traguardo; quelle economiche e temporali si valutano tramite regole delle stagioni e dossier. Le segnalazioni adattive sulle fotografie degli scenari sono limitate a 10 scenari e 30 dossier.
-- Nessun collaudo mobile/accessibilità approfondito, nessuna prova ad alto volume; bundle iniziale ancora oltre 500 kB.
-- Rinviati: Guided Analysis, permessi strategici e applicazione degli scenari (06.5).
-- `life.integration.test.ts` presuppone un database `audit` senza revisioni preesistenti: il percorso browser `strategic-life.mjs` lascia record sintetici (revisioni, stagioni, segnalazioni). Ripulire `audit` o ricrearlo prima di rieseguire i test API dopo il browser.
+- Il periodo indicativo usa le tre fasce esistenti (breve/medio/lungo termine); un intervallo di date indicativo per gli obiettivi richiederebbe una migrazione e non è stato introdotto.
+- La valutazione delle stagioni considera al massimo i primi 366 giorni. Panoramiche limitate (100 obiettivi nel workspace, 50 record per sezione del contesto).
+- Collaudo mobile/accessibilità approfondito e rifiniture grafiche rinviati.

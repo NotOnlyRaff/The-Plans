@@ -14,7 +14,7 @@ export const strategicRecords = thePlan.table("strategic_records", {
   version: integer().notNull().default(1),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  check("strategic_record_kind", sql`${table.kind} in ('vision','scenario','season','review','decision','indicator','dossier','review-plan')`),
+  check("strategic_record_kind", sql`${table.kind} in ('vision','scenario','season','review','decision','indicator','dossier','review-plan','analysis')`),
   check("strategic_indicator_goal", sql`(${table.kind} = 'indicator') = (${table.goalId} is not null)`),
   index("strategic_record_goal").on(table.goalId),
   check("strategic_record_status", sql`${table.status} in ('active','paused','archived')`),

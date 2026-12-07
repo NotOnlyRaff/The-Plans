@@ -9,7 +9,7 @@ import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
  * Sprint 05.7 · categorie di dati su cui il proprietario concede autorizzazioni persistenti.
  * I risultati degli strumenti e i frammenti del Context Engine seguono la categoria dei dati che contengono.
  */
-export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations";
+export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations" | "strategy" | "economy";
 
 /**
  * Sprint 05.7 · tre livelli distinti (personale: tutti disattivati di default; demo e test: attivi, dati fittizi e solo simulatore).
@@ -22,7 +22,17 @@ export type AgentPermissionKey =
   | `read.${AgentDataCategory}`
   | `share.${AgentDataCategory}`
   | "propose.missions"
-  | "propose.planning";
+  | "propose.planning"
+  | "propose.strategy";
+
+/**
+ * Sprint 06.5 · behaviours of the same JARVIS (not four agents). Observer, Advisor and Strategic Guardian never propose changes;
+ * Architect may prepare proposals, which still need the owner's explicit confirmation.
+ */
+export type StrategicMode = "observer" | "advisor" | "architect" | "strategic-guardian";
+/** Reasoning lenses applied inside one generation: never one model call per perspective. */
+export type StrategicPerspective = "architect" | "analyst" | "strategist" | "red-team" | "opportunity-scout" | "mediator" | "advisor";
+export interface StrategicRunOptions { mode: StrategicMode; perspectives?: StrategicPerspective[]; analysisId?: string | null }
 
 export interface AgentPermission {
   permission: AgentPermissionKey;

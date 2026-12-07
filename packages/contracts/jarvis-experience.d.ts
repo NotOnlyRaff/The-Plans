@@ -26,14 +26,16 @@ export interface JarvisSourcesEvent {
 
 export interface JarvisProposalPreview {
   text: string;
-  entity: "task" | "dependency" | "checklist" | "schedule";
+  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic";
   targetId: string | null;
   ref: string | null;
+  /** Sprint 06.5 · previous values of the fields a strategic operation changes. */
+  before?: string | null;
 }
 
 export interface JarvisProposal {
   id: string;
-  kind: "missions" | "planning";
+  kind: "missions" | "planning" | "strategy";
   status: "draft" | "awaiting_confirmation" | "applied" | "rejected" | "expired" | "failed";
   title: string;
   rationale: string;
@@ -44,6 +46,9 @@ export interface JarvisProposal {
   conflicts: string[];
   expiresAt: string | null;
   error: { code: string; message: string } | null;
+  /** Sprint 06.5 · strategic proposals: operations, dependencies and parts that cannot be applied. */
+  strategy?: import("./proposals.js").StrategyProposalPayload | null;
+  origin?: "agent" | "suggestion" | "owner";
 }
 
 export type JarvisAgentEvent = JarvisActivityEvent | JarvisSourcesEvent |

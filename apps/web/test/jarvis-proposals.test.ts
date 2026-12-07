@@ -26,4 +26,14 @@ describe("Jarvis proposal confirmation", () => {
     expect(await confirmReviewedProposal(reviewed, () => false, request)).toBe(false);
     expect(request).toHaveBeenCalledTimes(1);
   });
+
+  it("sends the partial selection of a strategic proposal only when given, and never without approval", async () => {
+    const request = vi.fn().mockResolvedValueOnce(reviewed).mockResolvedValueOnce({});
+    expect(await confirmReviewedProposal(reviewed, () => true, request, [0, 2])).toBe(true);
+    const [, init] = request.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({ revision: 2, hash: reviewed.hash, selected: [0, 2] });
+    const full = vi.fn().mockResolvedValueOnce(reviewed).mockResolvedValueOnce({});
+    await confirmReviewedProposal(reviewed, () => true, full);
+    expect(JSON.parse(String((full.mock.calls[1] as [string, RequestInit])[1].body))).not.toHaveProperty("selected");
+  });
 });

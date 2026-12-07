@@ -1,11 +1,11 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.1.0 · 7 dicembre 2026  
-**Percorso canonico nel repository:** `AI_CONTEXT.md` (root)  
-**Ultimo checkpoint di codice consolidato:** `c76d6515353d83324e669f4f425b9262dcd2b3d8` (`dev`, Sprint 06.3). Lo Sprint 06.4 è consegnato nei commit locali successivi su `dev` (vedi `git log`; lo SHA finale è nel rapporto di consegna, perché un commit non può contenere il proprio hash).  
-**Lavoro successivo:** Sprint 06.5 (JARVIS Strategic Intelligence), da avviare solo su incarico del proprietario.  
-**Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.  
-**Attendibilità:** consolidato dopo l'ispezione del repository al termine del 06.4 (documenti `docs/sprint-06.*.md`, `docs/STATUS.md`, codice e test). Verifica sempre i riferimenti rispetto allo stato effettivo prima di agire.
+**Versione:** 1.2.0 · 7 dicembre 2026
+**Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
+**Checkpoint di origine:** PR #1 da `100585f` e checkpoint locale `1b63272`, integrati su `dev`. Lo SHA finale è nel rapporto.
+**Lavoro successivo:** Sprint 07 · Personal Worlds, **non avviato e non autorizzato** finché il proprietario non lo assegna.
+**Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
+**Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
 ---
 
@@ -41,7 +41,7 @@ Il progetto è stato sviluppato localmente su Windows, principalmente con VS Cod
 | Risorsa | Cosa cercare |
 |---|---|
 | `AGENTS.md` e istruzioni locali applicabili | Convenzioni, setup, regole di sviluppo e sicurezza. |
-| `README.md`, `STATUS.md` se presenti | Avvio, stato effettivo, roadmap e riferimenti. |
+| `README.md`, `docs/STATUS.md` | Avvio, stato effettivo, roadmap e riferimenti (lo stato è in `docs/`, non in root). |
 | `AI_CONTEXT.md` | Questo prompt: motivazioni, decisioni, stato consolidato e passaggio di consegne. |
 | `apps/web`, `apps/api` | Frontend e backend; individuare servizi e componenti canonici prima di crearne altri. |
 | Manifest dei package, lockfile, configurazione TypeScript/Vite, Compose e configurazioni di ambiente | Versioni, script, dipendenze e isolamento. Non leggere o esporre segreti. |
@@ -50,7 +50,8 @@ Il progetto è stato sviluppato localmente su Windows, principalmente con VS Cod
 | `docs/sprint-05-parallel-contract.md` (storico), `docs/sprint-05-finalization.md` | Architettura e regole JARVIS, ambienti, procedura live/personale. |
 | `docs/sprint-06.md`, `docs/sprint-06-alignment.md` | Fondazione strategica, decisioni e verifica di allineamento. |
 | `docs/sprint-06.1.md`, `docs/sprint-06.2.md` | Motori temporale ed economico e contratti per il lavoro successivo. |
-| `docs/sprint-06.3.md`, `docs/sprint-06.4.md` | Decision Lab (metodi, contratti, limiti) e gestione strategica della vita (storico, indicatori, stagioni, revisioni, diario, contratti per il 06.5). |
+| `docs/sprint-06.3.md` | Decision Lab: dossier versionati, `evaluateDossier`, impatto strategico, metodi. |
+| `docs/sprint-06.4.md`, `docs/sprint-06.5.md`, `docs/sprint-06-summary.md` | Strategic Life Management, JARVIS Strategic Intelligence, sintesi e invarianti dello Sprint 06. |
 
 I nomi sopra sono quelli comunicati durante lo sviluppo; verificare che esistano. Cerca eventuali documenti aggiuntivi pertinenti, senza fare una rilettura indiscriminata dell'intero repository a ogni incarico.
 
@@ -62,7 +63,7 @@ Prima di scrivere, verifica branch, SHA, stato della working tree e presenza di 
 
 THE PLAN non nasce come un'applicazione commerciale, un semplice task manager, un calendario o una dashboard di produttività. È un **sistema operativo personale** che unisce organizzazione, progettazione della vita, risorse, studio, creatività, salute fisica, equilibrio mentale e capacità di decidere.
 
-La motivazione iniziale è arrivare a 30 anni con meno domande irrisolte, avendo provato seriamente a costruire ciò che si desidera, senza comportarsi in anticipo come se si fosse già fallito. L'orizzonte personale iniziale era novembre 2026–novembre 2029; non è una scadenza fissa imposta dall'app. Il proprietario vuole poter evolvere, cambiare direzione e recuperare dopo periodi difficili, non essere giudicato da una macchina.
+La motivazione di prodotto è aiutare il proprietario a costruire ciò che desidera, cambiare direzione e recuperare dopo periodi difficili. Gli orizzonti sono configurabili.
 
 Il progetto è nato dall'esigenza di mettere ordine in molti ambiti della vita, non in molte applicazioni separate. Il piano deve aiutare a scegliere, concentrarsi, agire e rivalutare. Non deve aggiungere ansia, creare dipendenza dal controllo o diventare un obbligo quotidiano di registrare ogni cosa.
 
@@ -131,6 +132,8 @@ Non leggere, copiare, esportare o modificare dati reali, token, segreti, allegat
 ### Strategia Git attuale
 
 La fase precedente utilizzava branch/worktree separati per sviluppi paralleli; ha funzionato ma ha aumentato il costo di integrazione. **La decisione attuale è un solo branch operativo `dev`, un solo assistente in scrittura alla volta.** Non creare nuovi branch/worktree, non effettuare push, non modificare `main`, salvo nuova autorizzazione esplicita. Lasciare gli eventuali branch e tag storici intatti.
+
+Commit locali durante gli incarichi. Alla conclusione di ogni sprint principale, pubblicare un checkpoint remoto solo dopo autorizzazione esplicita, controllo dei segreti e dati personali nella cronologia in uscita e verifica delle divergenze. Nessun force push e nessun merge automatico in `main`.
 
 Codex e Claude si alternano in base alla continuità tecnica. Una nuova AI deve verificare se l'assistente precedente ha finito prima di scrivere. Analisi di documenti già consolidati in sola lettura è possibile, ma non giustifica modifiche concorrenti a sorgenti, migrazioni, lockfile o configurazione.
 
@@ -219,6 +222,8 @@ JARVIS è l'interfaccia intelligente e l'assistente operativo di THE PLAN, ma la
 2. Condivisione di fonti/dati con uno specifico provider/account autorizzata separatamente.
 3. Proposta di modifica, distinta dall'esecuzione; ogni azione significativa richiede conferma esplicita e controllo di versione/precondizioni/idempotenza.
 
+Con il 06.5 i livelli sono quattro: consultazione locale (`read.*`), condivisione con il provider (`share.*`), preparazione di proposte (`propose.*`, ora anche `propose.strategy`) e **approvazione concreta**, riservata al proprietario e mai concedibile. Le categorie includono `strategy` ed `economy`; i dati derivati conservano la categoria della fonte (le parti economiche di scenari, dossier, stagioni e segnali non escono senza `share.economy`). Nel personale tutto è negato per impostazione.
+
 L'accesso locale non equivale al diritto di inviare dati a un modello. La possibilità di proporre modifiche non equivale alla loro autorizzazione. Controllare i permessi anche immediatamente prima della trasmissione/esecuzione, inclusa revoca durante un flusso. In caso di modifica obsoleta, non applicare silenziosamente. Usare limiti di azioni per passo secondo i contratti del runtime (storicamente quattro, un sottoalbero missione può essere una proposta atomica); non indebolirli per comodità.
 
 ### Connessioni AI e consumo
@@ -242,7 +247,7 @@ THE PLAN deve permettere non soltanto di organizzare il presente, ma di capire *
 
 ### Strategic Balance e stagioni
 
-Stagioni con periodo di efficacia, priorità relative, condizioni minime, disponibilità e risorse; modalità Focus, Balance, Growth, Recovery, Transition, Custom. Non esiste un equilibrio universale inteso come distribuire equamente il tempo fra tutte le aree. Si distinguono sempre situazione **desiderata** (configurazione), **pianificata** (calendario e proiezioni) e **osservata** (completato). Attivare una stagione non riscrive mai calendario, missioni, conti o obiettivi: le incompatibilità sono mostrate al proprietario. Dal 06.4 i vincoli possono essere strutturati (tempo, economia, frequenze, confrontati con i motori 06.1/06.2) oltre che qualitativi; le stagioni testuali precedenti restano valide.
+Stagioni con periodo di efficacia, priorità relative, condizioni minime, disponibilità e risorse; modalità Focus, Balance, Growth, Recovery, Transition, Custom. Non esiste un equilibrio universale inteso come distribuire equamente il tempo fra tutte le aree. Distinguere priorità, pianificato, effettivo, disponibilità e frequenze. Attivare una stagione non deve riscrivere automaticamente calendario, missioni o risorse. I vincoli testuali vanno resi espliciti prima di poterli valutare numericamente.
 
 ### Scenario Lab / Intelligence Room / War Room
 
@@ -276,27 +281,15 @@ Contratti comunicati: `EconomicSnapshot`, `EconomicHypotheses`, `EconomicAnalysi
 
 ### 06.3 — Strategic Decision Lab (consegnato)
 
-Modello **ibrido Strategic Decision Dossier**: strumento singolo rapido oppure fascicolo persistente e versionato (problema, contesto, obiettivi, ipotesi, alternative collegate a versioni esatte di scenari, criteri, rischi, evidenze, analisi, conclusione, condizioni di rivalutazione). Nessuna compilazione obbligatoria di tutte le sezioni. La decisione registrata non è un comando di applicazione. Checkpoint `c76d651`, migrazione `0018_decision_lab`, `docs/sprint-06.3.md`.
-
-Metodi disponibili (deterministici e locali, stesso servizio `evaluateDossier` per Quick, Advanced e salvataggio): Strategic Impact Engine (`captureImpactSnapshot`, `evaluateImpact`: solo le dipendenze propagano a cascata), matrice decisionale (scala 0–100, ammissibilità separata, punteggio facoltativo che confronta alternative e non persone), backcasting e percorso critico (solo con durate e prerequisiti sufficienti), albero decisionale (valore atteso solo con probabilità complete), sensibilità (riusa `evaluateTime`/`evaluateEconomy`), rischi con probabilità nota/stimata/sconosciuta, contingency e condizioni (`DecisionCondition`: soddisfatta/non soddisfatta/indeterminata), SWOT, pre-mortem, Red Team manuale, costo opportunità e reversibilità. Limiti: backcasting teorico senza calendario, sensibilità a un asse per volta, fotografia strategica limitata (1.000 entità, 1.500 missioni), collaudo mobile/accessibilità e alto volume non svolti. Non fingere un Red Team AI prima del 06.5.
+Modello approvato: **Strategic Decision Dossier** ibrido (singolo strumento rapido o fascicolo persistente modulare, senza sezioni obbligatorie, collegato al diario senza duplicare). La decisione registrata non è un comando di applicazione. Consegnato: dossier versionati con fonti fissate a revisioni esatte (`strategic_decision_sources`, migrazione `0018`), `evaluateDossier` unico per analisi rapida, avanzata e salvataggio, Strategic Impact Engine (`captureImpactSnapshot`/`evaluateImpact`, cicli, riferimenti fuori fotografia), matrice con pesi facoltativi e vincoli inderogabili, backcasting e percorso critico, albero decisionale, sensibilità sui motori deterministici, rischi strutturati e condizioni `met`/`unmet`/`unknown`. Contratti in `decision-lab.d.ts` e `strategic-impact.d.ts`; dettagli e limiti in `docs/sprint-06.3.md`.
 
 ### 06.4 — Strategic Life Management (consegnato)
 
-Implementato in `docs/sprint-06.4.md`, migrazione `0019_strategic_life`. Decisioni e comportamenti permanenti:
+Obiettivi con data precisa, periodo indicativo (`goals.horizon`: breve/medio/lungo) o senza scadenza; singoli, multi-area o indipendenti; sospensione, archiviazione, riattivazione e cambio di direzione con storico append-only (`strategic_events`). Visione collegata agli obiettivi (`VisionData.goalIds`). Relazioni dipendenza, sinergia, conflitto, risorsa condivisa e conseguenza con modifica, rimozione, cicli e riferimenti obsoleti. Indicatori misti con natura del dato (effettivo, previsto, stima, ipotesi, mancante) e nessuna percentuale inventata. Stagioni Focus/Balance/Growth/Recovery/Transition/Custom con desiderato/pianificato/osservato: attivarle non modifica il piano. Revisioni settimanali…personalizzate e straordinarie, manuali/periodiche/adattive valutate localmente all'accesso con `DecisionCondition`/`evaluateDossier` (segnali persistenti in `strategic_signals`, nessuna AI in background), Review Workspace congelato, diario decisionale collegato a versioni dei dossier. Sette proiezioni nel Command Center. Migrazione `0019`. Recuperato dal checkpoint intermedio `8a835a3` e completato; dettagli in `docs/sprint-06.4.md`.
 
-- **Obiettivi:** sospensione, archiviazione, riattivazione, cambio di data e cambio di direzione sono registrati in uno storico append-only con motivo facoltativo. Cambiare direzione non è un fallimento. Le tre viste di Life Horizon leggono gli stessi dati.
-- **Relazioni:** dipendenza, sinergia, conflitto, risorsa condivisa, conseguenza; modificabili e rimovibili, con storico, controllo di coerenza (riferimenti obsoleti, cicli di dipendenza, prerequisiti in ritardo) e riuso dello Strategic Impact Engine. Modificare una relazione non ha conseguenze automatiche sul piano.
-- **Indicatori misti:** quantitativi, qualitativi, traguardi reali, costanza, con natura (attività/risultato) e qualità del dato (effettivo, pianificato, stima, ipotesi, mancante), soglie, anticipatori e rilevazioni scadute. Completare missioni non equivale a raggiungere un obiettivo; nessun punteggio universale.
-- **Revisioni:** cadenze settimanale…annuale, personalizzata, straordinaria; modalità manuale, periodica e adattiva abilitabili indipendentemente tramite piani di revisione. Le segnalazioni sono calcolate **localmente all'accesso** (nessuna AI o processo in background), deduplicate per chiave, persistenti, rimandabili, con motivo leggibile e checkpoint; le condizioni non valutabili sono riportate a parte. Il Review Workspace conclude con una **fotografia congelata** (obiettivi, tempo, economia, indicatori, stagione, decisioni, dossier, rischi, condizioni, differenze dalla revisione precedente) che non viene riscritta dai cambiamenti successivi.
-- **Diario decisionale:** voci collegate alla versione esatta di un dossier, con condizioni di rivalutazione ed esito atteso/osservato; l'esito archiviato di un dossier è sempre distinto da quello corrente e non viene sovrascritto.
-- **Command Center:** sette proiezioni strategiche (Life Horizon e Obiettivi, Indicatori, Stagioni, Revisioni, Scenario Lab, Decision Lab, Economic Center) nel Window Manager esistente, con le stesse superfici della Strategic Room; layout salvati precedenti restano validi.
-- **Per il 06.5:** contratti `packages/contracts/strategic-life.d.ts` e servizio di sola lettura `readStrategicLife` con sensibilità per sezione e `sharedWithProvider: false`. Nessuno strumento AI è stato aggiunto.
+### 06.5 — JARVIS Strategic Intelligence (integrato localmente)
 
-### 06.5 — JARVIS Strategic Intelligence (prossimo incarico Claude)
-
-Integrare JARVIS Strategic Advisor tramite gateway, context, memory, permission, proposal e ledger canonici. Modalità approvate: Observer, Advisor, Architect, Strategic Guardian (valutazione locale all'accesso, nessuna modifica automatica). Prospettive di ragionamento: Architect, Analyst, Strategist, Red Team, Opportunity Scout, Mediator, Advisor; non sette agenti che fanno automaticamente sette chiamate.
-
-Guided Analysis deve utilizzare i medesimi dossier, strumenti e motori del 06.3. Strumenti di lettura/proposta espliciti e tipizzati; dati economici e personali non condivisi per default. Applicazione totale/parziale degli scenari solo tramite Proposal Engine con approvazione e precondizioni/versione, atomicità, idempotenza, controlli di permesso e gestione dei conflitti. Modalità senza AI e simulatore preservati. Non promettere accesso reale a OpenAI o autorizzare il collaudo live con questo incarico.
+Un solo JARVIS con quattro **modalità** (Observer, Advisor, Architect, Strategic Guardian: solo Architect propone) e sette **prospettive** (Architect, Analyst, Strategist, Red Team, Opportunity Scout, Mediator, Advisor) applicate nella stessa generazione, mai sette chiamate. Strumenti `strategy.*` nel Tool Registry canonico che riusano `TimeSnapshot`/`evaluateTime`, `EconomicSnapshot`/`evaluateEconomy`, `DecisionCondition`/`evaluateDossier` e i segnali del 06.4 in sola lettura. Proposte `kind: "strategy"` nel Proposal Engine canonico: operazioni chiuse sui servizi dell'interfaccia, anteprima con valori precedenti e dipendenze, parti non supportate dichiarate, applicazione totale o parziale chiusa sulle dipendenze, ricontrollo di permessi, versioni dello scenario e revisioni degli obiettivi alla conferma (superata → rivalutare), atomicità e idempotenza; nessuna eliminazione, nessun pagamento, flussi economici solo previsti/stimati. Guided Analysis come terzo modo dello Scenario Lab (record `analysis`, salva/pausa/riprendi, scenari e dossier per versione, la conversazione JARVIS esistente come dialogo). Strategic Advisor locale deterministico. Migrazione `0020`. Dettagli in `docs/sprint-06.5.md`.
 
 ---
 ## 10. Roadmap generale e punto di arrivo
@@ -311,7 +304,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 03 | Universal Task Engine | Base funzionale e iterazioni consegnate; comprende fondazione Personal Worlds. |
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
-| 06 | Strategic Life Planner | 06.0–06.4 consegnati; 06.5 da svolgere. |
+| 06 | Strategic Life Planner | 06.0–06.5 integrati su `dev` locale. Verifiche e stato della pubblicazione in [sprint-06-summary.md](docs/sprint-06-summary.md). |
 | 07 | Personal Worlds | Approfondimento specialistico dei sei mondi; riutilizzare fondazioni 03. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
@@ -332,6 +325,16 @@ Installazione riproducibile, containerizzazione completa dove appropriato, confi
 ### Sprint 10 — THE PLAN 1.0
 
 Consolidamento con test funzionali e di regressione approfonditi, controllo dei rischi per i dati e delle autorizzazioni, stress test, backup/ripristino, accessibilità, browser e dispositivi reali, performance, UX, animazioni, bug residui, packaging e documentazione. Valutazione delle schermate con il proprietario e rifiniture secondo il suo gusto, non secondo una preferenza autonoma dell'assistente.
+
+### Visione futura oltre la 1.0 — Sprint 11–13 (solo visione, NON autorizzati)
+
+Il proprietario ha indicato tre direzioni successive alla 1.0. Sono registrate qui solo come orientamento: non implementarle, non predisporre schema o codice dedicato, non anticiparne parti dentro altri sprint. Perimetro, priorità e sicurezza andranno discussi con lui prima di qualsiasi prompt operativo.
+
+- **Sprint 11 · AI Control Center** — autenticazione persistente di più account, provider, modelli e risorse, con autorizzazioni e controllo dei consumi.
+- **Sprint 12 · Agent Orchestration** — sessioni multiple, comunicazione, delega e coordinamento degli assistenti con approvazioni esplicite.
+- **Sprint 13 · Project Intelligence** — gestione di progetti, repository, documentazione e memoria contestuale.
+
+Restano valide tutte le regole attuali: nessuna chiamata reale, spesa o accesso a dati personali senza consenso specifico.
 
 **Punto di arrivo:** un sistema locale realmente utilizzabile nella vita quotidiana, capace di unire pianificazione, apprendimento, creatività, risorse economiche e strategia, con dati persistenti, interfaccia personale e JARVIS sotto il controllo dell'utente. Una v1.0 non deve fingere di poter fare tutto, né dichiarare superato un collaudo non eseguito. Ogni limite residuo va reso comprensibile e accettato esplicitamente quando significativo.
 
@@ -373,9 +376,11 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 **06.2 — Economic Intelligence (Codex).** Checkpoint `8350eddbbc2fb9621888ceae341011a154e5518a`, checkout pulito, migrazione `0017_economic_foundation`. Economic Center con conti, contanti, rilevazioni saldi, movimenti, budget, debiti, crediti, accantonamenti; trasferimenti atomici e consolidato neutro; riconciliazioni previsione/effettivo. Scenario Lab economico con fotografia, proiezioni in centesimi di EUR, varianti, soglia riserva e confronto con altre dimensioni. Ammortamento teorico, rimborsi extra, estinzione a data di rata e accantonamenti collegabili agli obiettivi. Lint/typecheck/build e 29 test mirati, sette combinazioni; migrazione da zero e da `0016` con conservazione scenario preesistente. Browser: conto sintetico, saldo iniziale 1.000,25 €, proiezione prudente finale 700,10 €, salvataggio, reload, duplicazione e confronto. Questi importi sono test sintetici, non finanze del proprietario. Limiti: 1.830 giorni, 366 con Tempo attivo; tassi variabili, ripartizione contrattuale delle rate effettive e mobile approfondito aperti. DB personale dichiarato intatto. `docs/sprint-06.2.md`.
 
-**06.3 — Strategic Decision Lab (Codex).** Checkpoint `c76d651`, migrazione `0018_decision_lab`. Dossier versionati con fonti fissate, Strategic Impact Engine, matrice, rischi, alberi, sensibilità e metodi qualitativi; 32 test mirati, installazione da zero e upgrade da `0017` verificati, percorso browser fino alla riapertura del dossier. Dettagli in `docs/sprint-06.3.md`.
+**06.3 — Strategic Decision Lab (Codex).** Commit `c76d651` su `dev`, migrazione `0018_decision_lab` verificata da zero e dalla `0017`. Dossier, impatto strategico, matrice, rischi e metodi locali; 32 test pertinenti e percorso browser fino alla riapertura del dossier. `docs/sprint-06.3.md`.
 
-**06.4 — Strategic Life Management (Claude).** Commit locali su `dev` dopo `c76d651`, migrazione `0019_strategic_life`. Storico obiettivi, relazioni modificabili, indicatori misti, stagioni strutturate, revisioni manuali/periodiche/adattive con fotografia congelata, diario collegato ai dossier, sette proiezioni nel Command Center. 171 test API e 92 web, lint/typecheck/build, migrazioni da zero e dalla `0018`, percorso browser obiettivo → revisione adattiva. Dettagli e limiti in `docs/sprint-06.4.md`. Un checkpoint intermedio automatico ("Checkpoint in-progress Sprint 06.4") precede i commit finali.
+**06.4 — Strategic Life Management (Claude).** Avviato in locale e pubblicato dal proprietario come checkpoint intermedio `8a835a3` («Checkpoint in-progress»), poi recuperato da Claude Code Web: stato trovato classificato requisito per requisito, completati periodo indicativo, visione → obiettivi, workspace di revisione e rinvio dei segnali, corretto il test browser che non arrivava mai in fondo. Commit `73453fa`, migrazione `0019_strategic_life` invariata. `docs/sprint-06.4.md`.
+
+**06.5 — JARVIS Strategic Intelligence (Claude).** Commit `9f1c921` (backend) e `8d83cc5` (interfaccia e verifiche), migrazione `0020_jarvis_strategic`. A fine sprint: lint/typecheck/build, 184 test API (1 saltato: DPAPI solo Windows), 93 web, percorsi browser 06.4 e 06.5 con simulatore, migrazioni da zero e da `0003`/`0008`/`0009`/`0013`/`0018`/`0019` con schema identico e dati sintetici conservati. Nessuna AI reale, nessun dato personale. `docs/sprint-06.5.md`, sintesi `docs/sprint-06-summary.md`.
 
 ---
 
@@ -383,13 +388,13 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente (v1.1)
+### Stato corrente v1.2
 
-- Branch operativo: `dev`, commit locali, **nessun push**. Ultima migrazione: `0019_strategic_life`. Checkpoint precedente consolidato `c76d651` (06.3); lo SHA finale del 06.4 è nel rapporto di consegna.
-- Sprint 06.0–06.4 consegnati. Prossimo incarico: **06.5 JARVIS Strategic Intelligence** (Claude), solo su istruzione del proprietario. Codex è fermo; non lavorare in parallelo sul medesimo branch.
-- Nessun blocco aperto. Test OpenAI reale e dati personali restano fuori perimetro finché il proprietario non dà il consenso; il database personale non va letto né migrato.
-- Prova demo: `pnpm demo:start`, `http://127.0.0.1:5174/#/strategy`. Per le funzioni 06.4 vedi «Come provarlo» in `docs/sprint-06.4.md`. Non avviare o resettare ambienti automaticamente solo per leggere questo file.
-- Verifica locale tipica: PostgreSQL isolato (database `audit`), variabili `THE_PLAN_TEST_DATABASE_URL`, `THE_PLAN_STRATEGIC_TEST_DATABASE_URL`, `THE_PLAN_DECISION_TEST_DATABASE_URL`, `THE_PLAN_ECONOMIC_TEST_DATABASE_URL`, `THE_PLAN_LIFE_TEST_DATABASE_URL`; percorsi migrazione con `apps/api/scripts/verify-migration-paths.ts`.
+- Branch operativo `dev`. Merge locale della PR #1 con il commit locale del 06.4 preservato. Pubblicazione sospesa per materiale personale presente nella cronologia remota della PR.
+- Ultima migrazione: `0020_jarvis_strategic` (sul branch di sessione).
+- Prossimo incarico, previa autorizzazione, Sprint 07 · Personal Worlds. Gli Sprint 11–13 restano roadmap successiva alla 1.0.
+- Non verificati: provider AI reali (ChatGPT/OpenAI), Docker live completo, database personale (mai letto né migrato in questo sprint). `holographic-command-center.mjs` richiede un database `audit` senza missioni.
+- Prova: `pnpm demo:start`, `http://127.0.0.1:5174/#/strategy` (Scenario Lab → Analisi guidata) e Command Center → Jarvis → Strategia. Non avviare o resettare ambienti automaticamente solo per leggere questo file.
 
 ### Piano operativo dello Sprint 06 (approvato: opzione B, specializzazione tecnica)
 
@@ -398,11 +403,11 @@ Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se i
 | 06.0 Alignment & Integration | Claude | Consegnato |
 | 06.1 Temporal Intelligence | Codex | Consegnato |
 | 06.2 Economic Intelligence | Codex | Consegnato |
-| 06.3 Strategic Decision Lab | Codex | Consegnato |
-| 06.4 Strategic Life Management | Claude | Consegnato |
-| 06.5 JARVIS Strategic Intelligence | Claude | Prossimo |
+| 06.3 Strategic Decision Lab | Codex | Consegnato (`c76d651`) |
+| 06.4 Strategic Life Management | Claude | Consegnato (`73453fa`, PR verso `dev`) |
+| 06.5 JARVIS Strategic Intelligence | Claude | Integrato in locale (`8d83cc5`, PR #1) |
 
-Non sviluppare insieme sul medesimo branch. Il prompt del 06.5 dovrà usare i contratti e i servizi di sola lettura del 06.4 senza riscrivere i motori.
+La numerazione alternativa suggerita nel rapporto 06.0 non è quella adottata dal proprietario. Non sviluppare insieme sul medesimo branch. Il prossimo prompt operativo (Sprint 07) dovrà partire dallo stato di `dev` dopo il merge della PR dello Sprint 06.
 
 ### Backlog di consolidamento e limiti noti
 
@@ -413,10 +418,11 @@ Non sviluppare insieme sul medesimo branch. Il prompt del 06.5 dovrà usare i co
 | Consultazione documenti, MCP, gestione più ricca delle contraddizioni di memoria | Estensioni aperte, da rivalutare; non improvvisare nuove integrazioni. |
 | Orizzonte temporale 366 giorni, Micro 31 | Limiti dichiarati 06.1; rivalutare supporto pluriennale coerente, senza calcoli inventati. |
 | Griglia simulata con drag/drop | Rinviata dal 06.1; editing funzionale già riportato. |
-| Stagioni e vincoli | Strutturati dal 06.4; restano le condizioni autonome limitate a data, indicatore, stato obiettivo e traguardo, e il limite di 365 giorni di analisi. |
+| Stagioni e vincoli testuali | Regole e condizioni strutturate consegnate nel 06.4; la valutazione considera al massimo 366 giorni. |
 | Economia: tassi variabili e ripartizione contrattuale rate | Aperto 06.2; non fingere precisione contrattuale. |
-| Life Horizon e UI strategica | Modifica per trascinamento assente; dock strategico sovrapposto alle finestre laterali su schermi stretti; collaudo browser di modifica/rimozione relazioni e cadenze periodiche non svolto; rifiniture grafiche allo Sprint 08. |
-| Guided Analysis, permessi strategici e applicazione scenari | Perimetro 06.5; riusare i servizi esistenti (`readStrategicLife`, segnalazioni, `evaluateDossier`). |
+| Relazioni, storico obiettivi, revisioni adattive, diario e Window Manager | Consegnati nel 06.4. Periodo indicativo limitato a breve/medio/lungo termine (un intervallo di date richiederebbe una migrazione). |
+| Guided Analysis, permessi strategici e applicazione scenari | Consegnati nel 06.5. Dallo scenario si applicano solo cambiamenti su obiettivi e relazioni fra obiettivi; il resto è dichiarato non supportato. Riconoscimento economico basato su campi e metriche dei contratti, non su testo libero. Qualità del ragionamento generativo non collaudata con provider reali. |
+| Sensibilità multivariabile, backcasting con disponibilità reale, personalizzazione avanzata | Aperti: i primi due estendono il Decision Lab (oggi una variabile alla volta, backcasting su durate e dipendenze), il terzo è Sprint 08. |
 | Manifesto completo e grafica | Verificare fonti, completare solo con contenuti approvati; valutazione personale del proprietario. |
 | Test mobile/accessibilità completi, browser reali/GPU, grandi dataset, bundle, benchmark | Consolidamento Sprint 10; verifiche mirate di usabilità obbligatorie durante lo sviluppo. |
 | Installazione/backup/ripristino/portabilità | Sprint 09 e collaudo finale; non rinviare difetti concreti che mettono a rischio i dati. |
@@ -451,7 +457,7 @@ Linguaggio di lavoro preferito: italiano, nomi di prodotto/tecnici in inglese do
 
 ### Quando aggiornare
 
-- Alla conclusione di uno sprint o sottosprint significativo (in particolare ciascuna consegna operativa dal 06.5 in poi, poi 07–10 secondo i checkpoint concordati).
+- Alla conclusione di uno sprint o sottosprint significativo (in particolare ciascuna consegna operativa 06.3, 06.4, 06.5, poi 07–10 secondo i checkpoint concordati).
 - Quando cambia una decisione di prodotto, architettura, sicurezza, dati, workflow Git, roadmap o responsabilità fra assistenti.
 - Quando una nuova funzionalità/contratto/migrazione o un limite noto è indispensabile per il prossimo assistente.
 - Quando un problema rilevante viene risolto o modifica il piano successivo.

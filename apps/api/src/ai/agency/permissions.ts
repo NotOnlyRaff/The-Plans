@@ -17,11 +17,13 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "imports", label: "Conversazioni importate", consumers: ["imports.search", "imports.read"] },
   { id: "memory", label: "Memoria personale", consumers: ["Context Engine (solo ricordi confermati e condivisi con la connessione)"] },
   { id: "conversations", label: "Cronologia delle conversazioni", consumers: ["Context Engine (turni recenti della conversazione)"] },
+  { id: "strategy", label: "Strategia (visione, obiettivi, relazioni, indicatori, stagioni, revisioni, scenari, dossier, diario)", consumers: ["strategy.*", "Strategic Advisor locale", "Guided Analysis"] },
+  { id: "economy", label: "Economia (saldi, flussi, proiezioni e parti economiche di scenari, dossier e stagioni)", consumers: ["strategy.simulate (Economia)", "parti economiche di strategy.*"] },
 ];
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -31,7 +33,9 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
   return [key, id === "missions"
     ? "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma)."
-    : "Preparare proposte di pianificazione con lo Smart Planning (nessuna scrittura senza la tua conferma)."];
+    : id === "strategy"
+      ? "Preparare proposte strategiche: obiettivi, relazioni, indicatori, stagioni, revisioni, flussi economici previsti (nessuna scrittura senza la tua conferma)."
+      : "Preparare proposte di pianificazione con lo Smart Planning (nessuna scrittura senza la tua conferma)."];
 })) as Record<AgentPermissionKey, string>;
 
 /** `share.<cat>` è effettivo solo insieme a `read.<cat>`: condividere implica aver potuto consultare. */

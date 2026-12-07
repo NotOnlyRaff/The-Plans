@@ -1,5 +1,5 @@
 import type { AreaId, WorldArea, WorldDetail, WorldEntity, WorldHistory, WorldSearchResult } from "@the-plan/contracts";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { recordKinds } from "./worldKinds.js";
 import { areaIds, WorldError, worldEntities, worldFields, type WorldMutation } from "./worldValidation.js";
 
@@ -222,11 +222,24 @@ function storedTime(value: unknown) {
 
 export async function mutateWorldItem(pool: Pool, area: AreaId, entity: WorldEntity, mutation: WorldMutation, requestedId?: string) {
   const client = await pool.connect();
-  const { columns, archived, lists } = mutation;
-  const { table, scope } = entityConfig[entity];
-
   try {
     await client.query("BEGIN");
+    const row = await mutateWorldItemWith(client, area, entity, mutation, requestedId);
+    await client.query("COMMIT");
+    return row;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Same mutation in a transaction owned by the caller (Sprint 06.5 · strategic proposals create projects and milestones). */
+export async function mutateWorldItemWith(client: PoolClient, area: AreaId, entity: WorldEntity, mutation: WorldMutation, requestedId?: string) {
+  const { columns, archived, lists } = mutation;
+  const { table, scope } = entityConfig[entity];
+  {
     // Serialize topic graph mutations so concurrent reparenting cannot create cycles.
     await client.query("SELECT pg_advisory_xact_lock(309317812)");
     await getArea(client, area);
@@ -271,12 +284,6 @@ export async function mutateWorldItem(pool: Pool, area: AreaId, entity: WorldEnt
     const row = await getWorldItem(client, area, entity, id);
     await client.query(`INSERT INTO the_plan.world_activity_log (area_id, entity, entity_id, action, title) VALUES ($1, $2, $3, $4, $5)`,
       [area, entity, id, event, row.title]);
-    await client.query("COMMIT");
     return row;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
   }
 }

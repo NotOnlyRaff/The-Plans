@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import type { HorizonData, StrategicRecord } from "../../../../packages/contracts/strategic.js";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import type { TimeAnalysis, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
@@ -49,6 +49,16 @@ function formatRange(value: Range | null | undefined, money: boolean) {
   return value.low === value.high ? String(value.expected / divisor) : [value.low, value.expected, value.high].map((n) => n / divisor).join(" / ");
 }
 
+const GuidedAnalysis = lazy(() => import("./GuidedAnalysis").then((module) => ({ default: module.GuidedAnalysis })));
+
+/** Sprint 06.5 · three modes on the same engine: quick and advanced (the scenario form) and guided (with JARVIS). */
+function LabModes({ guided, onChange }: { guided: boolean; onChange: (guided: boolean) => void }) {
+  return <div className="strat-actions" role="group" aria-label="Modalità di analisi">
+    <button type="button" aria-pressed={!guided} onClick={() => onChange(false)}>Analisi rapida o avanzata</button>
+    <button type="button" aria-pressed={guided} onClick={() => onChange(true)}>Analisi guidata</button>
+  </div>;
+}
+
 export function Scenarios({ startWithEconomy = false }: { startWithEconomy?: boolean }) {
   const [offset, setOffset] = useState(0);
   const list = useMissionData<{ items: StrategicRecord<Scenario>[]; fingerprint: string | null; hasMore: boolean }>(`/strategic/records?kind=scenario&offset=${offset}`);
@@ -56,6 +66,7 @@ export function Scenarios({ startWithEconomy = false }: { startWithEconomy?: boo
   const [compared, setCompared] = useState<StrategicRecord<Scenario>[]>([]);
   const [notice, setNotice] = useState("");
   const [formKey, setFormKey] = useState(0);
+  const [guided, setGuided] = useState(false);
   async function save(title: string, data: object) {
     const record = edit?.duplicate ? undefined : edit?.record;
     await missionRequest(record ? `/strategic/records/${record.id}` : "/strategic/records", {
@@ -64,8 +75,14 @@ export function Scenarios({ startWithEconomy = false }: { startWithEconomy?: boo
     setEdit(undefined); setFormKey((key) => key + 1); setOffset(0); setNotice("Scenario salvato.");
     announceMissionChange();
   }
+  if (guided) return <section className="strat-surface">
+    <h2>Scenario Lab</h2>
+    <LabModes guided onChange={setGuided} />
+    <Suspense fallback={<p role="status">Apertura…</p>}><GuidedAnalysis /></Suspense>
+  </section>;
   return <section className="strat-surface">
     <h2>Scenario Lab</h2>
+    <LabModes guided={false} onChange={setGuided} />
     <ScenarioForm key={formKey} initial={edit?.record} startWithEconomy={startWithEconomy} duplicate={edit?.duplicate ?? false} save={save} cancel={() => { setEdit(undefined); setFormKey((key) => key + 1); }} />
     {notice && <p role="status">{notice}</p>}
     {list.error && <p role="alert">{list.error}</p>}

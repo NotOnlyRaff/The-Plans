@@ -4,6 +4,7 @@ import { leaveEditor } from "../../missions/draftGuard";
 import { projectionRouteTask, returnFromProjection, takeProjectionRequest } from "../../missions/navigationContext";
 import { replaceRoute } from "../../missions/useGuardedRoute";
 import { CommandDock } from "./CommandDock";
+import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge";
 import { JarvisConsole } from "./JarvisConsole";
 import { OrbitalField } from "./OrbitalField";
 import { ProjectionContent, ProjectionFrame, projectionMeta, type TimePeriod } from "./Projections";
@@ -80,6 +81,17 @@ export function HolographicCenter({ open, onOpen, onClose, route }: { open: bool
     dispatch({ type: compact && id==="timeline" ? "focus" : mode, id });
     if (moveFocus) focusAfterUpdate(`[data-projection="${id}"]`);
   }
+
+  // Sprint 06.5 · another surface (e.g. a Guided Analysis) asks for the JARVIS console: open the same projection.
+  useEffect(() => {
+    const show = () => { onOpen(); dispatch({ type: "open", id: "jarvis" }); };
+    const listener = (event: Event) => { event.preventDefault(); show(); };
+    window.addEventListener(jarvisRequestEvent, listener);
+    if (hasJarvisRequest()) show();
+    return () => window.removeEventListener(jarvisRequestEvent, listener);
+    // onOpen only expands the workspace; the listener is registered once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Sprint 03.4.4 · opens a mission as a projection, or brings it to the front if it is already there. */
   const openMission = useCallback((taskId: string, origin: ProjectionOrigin | null) => {

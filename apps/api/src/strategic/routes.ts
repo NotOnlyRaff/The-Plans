@@ -25,12 +25,13 @@ import { captureWorkspace, readReview, readReviewPlan, reviewLinks } from "../li
 import { decisionFromDossier, dossierOutcome, readDecision, recordLinks } from "../life/journal.js";
 import { evaluateSignals, listSignals, markReviewed, updateSignal } from "../life/signals.js";
 import { lifeSections, readStrategicLife } from "../life/context.js";
+import { readGuidedAnalysis } from "./guided.js";
 import type { StrategicLifeSection } from "../../../../packages/contracts/strategic-life.js";
 import type { PoolClient } from "pg";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
 const columns2 = columns;
-interface WriteSpec {
+export interface WriteSpec {
   insert?: { kind: StrategicKind; title: string; goalId: string | null };
   update?: { id: string; expected: number; title: string | null; status: string | null };
   prepared: Prepared; pinDossier?: { id: string; version: number }[] | null;
@@ -40,6 +41,18 @@ async function writeRecord(pool: Pool, spec: WriteSpec) {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    const row = await writeRecordWith(client, spec);
+    await client.query("commit");
+    return row;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally { client.release(); }
+}
+
+/** Same write inside a transaction owned by the caller (Sprint 06.5 · confirmation of strategic proposals). */
+export async function writeRecordWith(client: Pick<PoolClient, "query">, spec: WriteSpec) {
+  {
     const { prepared } = spec;
     const written = spec.insert
       ? await client.query<StrategicRecord>(`insert into the_plan.strategic_records(kind,title,data,goal_id,status) values ($1,$2,$3,$4,'active') returning ${columns2}`,
@@ -55,13 +68,9 @@ async function writeRecord(pool: Pool, spec: WriteSpec) {
       select $1,$2,s.id,s.version from jsonb_to_recordset($3::jsonb) as s(id uuid, version integer)`, [row.id, row.version, JSON.stringify(pins)]);
     if (prepared.links.length) await client.query(`insert into the_plan.strategic_links(owner_id,owner_version,target_id,target_version,role)
       select $1,$2,l.id,l.version,l.role from jsonb_to_recordset($3::jsonb) as l(id uuid, version integer, role text) on conflict do nothing`, [row.id, row.version, JSON.stringify(prepared.links)]);
-    await prepared.after?.(client, row);
-    await client.query("commit");
+    await prepared.after?.(client as PoolClient, row);
     return row;
-  } catch (error) {
-    await client.query("rollback").catch(() => undefined);
-    throw error;
-  } finally { client.release(); }
+  }
 }
 
 async function respond(reply: FastifyReply, action: () => Promise<unknown>, code = 200) {
@@ -89,14 +98,21 @@ async function baseline(pool: Pool) {
   return createHash("sha256").update(rows[0]!.fingerprint).digest("hex");
 }
 
-interface Prepared {
+export interface Prepared {
   data: unknown; links: { id: string; version: number; role: string }[];
   after?: (db: PoolClient, record: { id: string; version: number }) => Promise<void>;
 }
 
-async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string, existing?: unknown): Promise<Prepared> {
+export async function normalize(pool: Pool, kind: StrategicKind, input: unknown, recordId?: string, existing?: unknown): Promise<Prepared> {
   if (kind === "dossier") return { data: await evaluateDossier(pool, input), links: [] };
-  if (kind === "vision") return { data: vision(input), links: [] };
+  if (kind === "vision") {
+    const data = vision(input);
+    if (data.goalIds.length) {
+      const found = await pool.query("select id from the_plan.goals where id=any($1::uuid[])", [data.goalIds]);
+      if (found.rowCount !== data.goalIds.length) throw new StrategicError(409, "Un obiettivo collegato alla visione non è più disponibile.");
+    }
+    return { data, links: [] };
+  }
   if (kind === "scenario") {
     const simulated = await analyze(pool, input, recordId);
     return { data: { ...simulated, baseline: await baseline(pool), engineVersion: simulated.strategicAnalysis ? 4 : simulated.economicAnalysis ? 3 : simulated.temporalAnalysis ? 2 : 1 }, links: [] };
@@ -109,6 +125,7 @@ async function normalize(pool: Pool, kind: StrategicKind, input: unknown, record
   }
   if (kind === "review-plan") return { data: readReviewPlan(input), links: [] };
   if (kind === "decision") return readDecision(pool, input);
+  if (kind === "analysis") return readGuidedAnalysis(pool, input);
   const prepared = await readReview(pool, input, (existing ?? null) as ReviewData | null);
   const data = prepared.data;
   if (!prepared.capture) return { data, links: [] };
@@ -121,7 +138,7 @@ async function normalize(pool: Pool, kind: StrategicKind, input: unknown, record
   return { data, links: reviewLinks(data.snapshot), after: (db, record) => markReviewed(db, data.signalKeys, record.id) };
 }
 
-async function analyze(pool: Pool, input: unknown, recordId?: string) {
+export async function analyze(pool: Pool, input: unknown, recordId?: string) {
   const raw = object(input);
   const result: ScenarioData = simulateScenario({
     ...raw,

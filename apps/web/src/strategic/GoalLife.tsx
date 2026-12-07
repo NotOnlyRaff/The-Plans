@@ -23,7 +23,7 @@ export function GoalLife({ item, goals, select, archived }: { item: HorizonEntit
       announceMissionChange();
     } catch (failure) { setError(message(failure)); }
   }
-  const fields = (status: string) => ({ title: item.title, targetDate: item.targetDate, status, areaIds: item.areaIds });
+  const fields = (status: string) => ({ title: item.title, targetDate: item.targetDate, horizon: item.horizon, status, areaIds: item.areaIds });
   return <>
     {error && <p role="alert">{error}</p>}
     <fieldset className="strat-lifecycle"><legend>Percorso dell’obiettivo</legend>
@@ -40,11 +40,22 @@ export function GoalLife({ item, goals, select, archived }: { item: HorizonEntit
       </div>
     </fieldset>
     {showHistory && <GoalHistory goalId={item.id} />}
+    <GoalVision goalId={item.id} />
     {!isArchived && <Relations item={item} goals={goals} select={select} />}
     {archived && isArchived && <p>Un obiettivo archiviato conserva relazioni, indicatori e storico. Ripristinalo per modificarli.</p>}
     <GoalIndicators key={item.id} goalId={item.id} readOnly={isArchived} />
   </>;
 }
+
+/** Vision items (values, directions, aspirations…) that orient this goal: they live in the Vision records and are only referenced here. */
+function GoalVision({ goalId }: { goalId: string }) {
+  const vision = useMissionData<{ items: { id: string; title: string; status: string; data: { category: string } }[] }>(`/strategic/goals/${goalId}/vision`);
+  if (!vision.data?.items.length) return null;
+  return <section aria-label="Visione collegata"><h4>Orientato da</h4>
+    <ul className="strat-list">{vision.data.items.map((row) => <li key={row.id}>{row.title} <small>· {visionCategoryLabels[row.data.category] ?? row.data.category}{row.status === "paused" ? " · sospesa" : ""}</small></li>)}</ul>
+  </section>;
+}
+const visionCategoryLabels: Record<string, string> = { vision: "Visione", value: "Valore", principle: "Principio", aspiration: "Aspirazione", direction: "Direzione", priority: "Priorità", constraint: "Vincolo" };
 
 function GoalHistory({ goalId }: { goalId: string }) {
   const history = useMissionData<StrategicEvent[]>(`/strategic/goals/${goalId}/history`);
@@ -52,13 +63,14 @@ function GoalHistory({ goalId }: { goalId: string }) {
     {history.error && <p role="alert">{history.error}</p>}
     {history.data && !history.data.length && <p>Nessuna variazione registrata.</p>}
     <ol className="strat-history">{history.data?.map((event) => {
-      const detail = event.detail as { reason?: string; before?: { title?: string; status?: string; targetDate?: string | null }; after?: { title?: string; status?: string; targetDate?: string | null }; kind?: string; note?: string; to?: string };
+      const detail = event.detail as { reason?: string; before?: { title?: string; status?: string; targetDate?: string | null; horizon?: string | null }; after?: { title?: string; status?: string; targetDate?: string | null; horizon?: string | null }; kind?: string; note?: string; to?: string };
       const rel = event.subjectKind === "relation";
       return <li key={event.id}><time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>{" "}
         <strong>{rel ? `Relazione ${relationLabels[detail.kind as GoalRelationKind] ?? ""} · ${event.action === "created" ? "creata" : event.action === "removed" ? "rimossa" : "modificata"}` : goalActions[event.action] ?? event.action}</strong>
-        {!rel && detail.before && detail.after && (detail.before.status !== detail.after.status || detail.before.targetDate !== detail.after.targetDate || detail.before.title !== detail.after.title) &&
+        {!rel && detail.before && detail.after && (detail.before.status !== detail.after.status || detail.before.targetDate !== detail.after.targetDate || (detail.before.horizon ?? null) !== (detail.after.horizon ?? null) || detail.before.title !== detail.after.title) &&
           <span> · {detail.before.status !== detail.after.status ? `${goalStates[detail.before.status ?? ""] ?? detail.before.status} → ${goalStates[detail.after.status ?? ""] ?? detail.after.status}` : ""}
             {detail.before.targetDate !== detail.after.targetDate ? ` data ${detail.before.targetDate ?? "senza data"} → ${detail.after.targetDate ?? "senza data"}` : ""}
+            {(detail.before.horizon ?? null) !== (detail.after.horizon ?? null) ? ` periodo ${detail.before.horizon ?? "nessuno"} → ${detail.after.horizon ?? "nessuno"}` : ""}
             {detail.before.title !== detail.after.title ? ` titolo «${detail.before.title}» → «${detail.after.title}»` : ""}</span>}
         {rel && detail.note ? <span> · {detail.note}</span> : null}
         {detail.reason ? <small>Motivo: {detail.reason}</small> : null}

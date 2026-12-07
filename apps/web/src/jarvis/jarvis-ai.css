@@ -145,3 +145,17 @@
 .jv-ai__remember { font-size: 11px; opacity: .8; }
 .jv-ai__remember-form { display: grid; gap: 6px; margin-top: 6px; padding: 6px; border: 1px dashed #7dbcc455; }
 .jv-ai__remember-form label { display: grid; gap: 3px; font-size: 12px; }
+
+/* Sprint 06.5 · strategic mode, local advisor and strategic proposals */
+.jv-strategy__ops { padding-left: 1.2rem; }
+.jv-strategy__ops label { display: flex; gap: .5rem; align-items: flex-start; }
+.jv-strategy__ops input { width: auto; min-height: auto; margin-top: .2rem; }
+.jv-strategic__dims, .jv-strategic__lenses { display: flex; flex-wrap: wrap; gap: .4rem .8rem; }
+.jv-strategic__period { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.jv-strategic__findings { list-style: none; padding: 0; display: grid; gap: .35rem; }
+.jv-strategic__findings li { padding: .35rem .5rem; border-left: 2px solid #86d6de; background: #0e2b3b99; }
+.jv-strategic__findings li[data-basis="missing"] { border-color: #e0b35c; }
+.jv-strategic__findings li[data-basis="hypothesis"] { border-color: #b59be0; }
+.jv-strategic__basis { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; opacity: .85; margin-right: .3rem; }
+.jv-ai__controls > .jv-strategic__lenses, .jv-ai__controls > #jarvis-strategic-hint { grid-column: 1 / -1; margin: 0; }
+.jv-strategic__lenses summary { cursor: pointer; flex-basis: 100%; }

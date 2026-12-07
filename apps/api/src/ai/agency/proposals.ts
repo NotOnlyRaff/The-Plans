@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   AgentOperation, AgentProposal, MissionOperation, PlanningProposalPayload, ProposalApplyResult, ProposalKind, ProposalOrigin,
-  ProposalPreviewLine, ProposalRef, ProposalSourceRef, ProposalStatus,
+  ProposalPreviewLine, ProposalRef, ProposalSourceRef, ProposalStatus, StrategyOperation, StrategyProposalPayload,
 } from "@the-plan/contracts/proposals";
 import type { Pool, PoolClient } from "pg";
 import { MissionError, missionTransaction, type Queryable } from "../../mission/db.js";
@@ -12,8 +12,9 @@ import { calendarBounds, writeTemporal } from "../../mission/temporalStore.js";
 import { temporalInput } from "../../mission/temporalValues.js";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
-import { effectivePermissions, localOwner } from "./permissions.js";
+import { canShare, effectivePermissions, localOwner } from "./permissions.js";
 import { s, SchemaError } from "./schema.js";
+import { applyStrategy, checkSelection, prepareStrategy, scenarioOperations, strategyOperationsSchema } from "./strategicProposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -60,8 +61,10 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function proposalHash(content: { kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null }) {
-  return createHash("sha256").update(stable(content)).digest("hex");
+export function proposalHash(content: { kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy?: StrategyProposalPayload | null }) {
+  // The strategic payload enters the hash only for strategic proposals: hashes of earlier proposals stay identical.
+  const { strategy, ...rest } = content;
+  return createHash("sha256").update(stable(content.kind === "strategy" ? { ...rest, strategy } : rest)).digest("hex");
 }
 
 /** Esecuzione di prova: stessa transazione e stessi servizi canonici dell'applicazione reale, poi rollback. */
@@ -195,7 +198,7 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
 
 interface ProposalRow {
   id: string; environment: AiEnvironment; owner: string; origin: ProposalOrigin; kind: ProposalKind; status: ProposalStatus; title: string; rationale: string;
-  revision: number; hash: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; preview: ProposalPreviewLine[];
+  revision: number; hash: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy: StrategyProposalPayload | null; preview: ProposalPreviewLine[];
   sources: ProposalSourceRef[]; conflicts: string[]; conversation_id: string | null; run_id: string | null; connection_id: string | null;
   expires_at: Date | null; created_at: Date; updated_at: Date; decided_at: Date | null; result: ProposalApplyResult | null; error: { code: string; message: string } | null;
 }
@@ -203,7 +206,7 @@ interface ProposalRow {
 function toProposal(row: ProposalRow): AgentProposal {
   return {
     id: row.id, environment: row.environment, origin: row.origin, kind: row.kind, status: row.status, title: row.title, rationale: row.rationale,
-    revision: row.revision, hash: row.hash, operations: row.operations, planning: row.planning, preview: row.preview, sources: row.sources,
+    revision: row.revision, hash: row.hash, operations: row.operations, planning: row.planning, strategy: row.strategy ?? null, preview: row.preview, sources: row.sources,
     conflicts: row.conflicts, conversationId: row.conversation_id, runId: row.run_id, expiresAt: row.expires_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), decidedAt: row.decided_at?.toISOString() ?? null,
     result: row.result, error: row.error,
@@ -225,19 +228,19 @@ async function expire(db: Db, environment: AiEnvironment) {
 
 async function insertProposal(db: Db, context: ProposalContext, values: {
   kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null;
-  preview: ProposalPreviewLine[]; sources: ProposalSourceRef[]; conflicts: string[]; ttlHours: number;
+  strategy?: StrategyProposalPayload | null; preview: ProposalPreviewLine[]; sources: ProposalSourceRef[]; conflicts: string[]; ttlHours: number;
 }) {
-  const hash = proposalHash({ kind: values.kind, title: values.title, rationale: values.rationale, operations: values.operations, planning: values.planning });
+  const hash = proposalHash({ kind: values.kind, title: values.title, rationale: values.rationale, operations: values.operations, planning: values.planning, strategy: values.strategy ?? null });
   // Stesso contenuto già in attesa (nuovo tentativo, doppio invio): nessuna proposta duplicata.
   const same = await db.query<ProposalRow>("select * from the_plan.ai_proposals where environment=$1 and hash=$2 and status='awaiting_confirmation' limit 1", [context.environment, hash]);
   if (same.rows[0]) return { proposal: toProposal(same.rows[0]), duplicate: true };
   const { rows } = await db.query<ProposalRow>(`insert into the_plan.ai_proposals
-    (environment,owner,origin,kind,status,title,rationale,hash,operations,planning,preview,sources,conflicts,conversation_id,run_id,connection_id,expires_at)
-    values ($1,$2,$3,$4,'awaiting_confirmation',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now() + make_interval(hours => $16)) returning *`,
+    (environment,owner,origin,kind,status,title,rationale,hash,operations,planning,preview,sources,conflicts,conversation_id,run_id,connection_id,expires_at,strategy)
+    values ($1,$2,$3,$4,'awaiting_confirmation',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now() + make_interval(hours => $16),$17) returning *`,
   [context.environment, localOwner, context.origin, values.kind, values.title, values.rationale, hash,
     values.operations ? JSON.stringify(values.operations) : null, values.planning ? JSON.stringify(values.planning) : null,
     JSON.stringify(values.preview), JSON.stringify(values.sources), JSON.stringify(values.conflicts),
-    context.conversationId, context.runId, context.connectionId, values.ttlHours]);
+    context.conversationId, context.runId, context.connectionId, values.ttlHours, values.strategy ? JSON.stringify(values.strategy) : null]);
   return { proposal: toProposal(rows[0]!), duplicate: false };
 }
 
@@ -283,6 +286,51 @@ export async function createPlanningProposal(pool: Pool, context: ProposalContex
   } catch (error) { throw asAiError(error); }
 }
 
+/**
+ * Sprint 06.5 · strategic proposal: explicit operations (JARVIS Architect) or the applicable part of a saved scenario.
+ * Validated against current data and executed once in a rolled-back transaction; nothing canonical is written here.
+ */
+export async function createStrategyProposal(pool: Pool, context: ProposalContext, input: {
+  title: string; rationale: string; operations?: StrategyOperation[]; scenario?: { id: string; version: number; accountId?: string | null } | null;
+  analysisId?: string | null; unsupported?: string[]; sources?: ProposalSourceRef[];
+}) {
+  try {
+    const title = titleSchema.parse(input.title, "title");
+    const rationale = rationaleSchema.parse(input.rationale ?? "", "rationale");
+    const raw: StrategyOperation[] = [];
+    const unsupported = [...(input.unsupported ?? [])].map(String).slice(0, 30);
+    if (input.scenario) {
+      const mapped = await scenarioOperations(pool, input.scenario.id, input.scenario.version, { accountId: input.scenario.accountId ?? null });
+      raw.push(...mapped.operations); unsupported.push(...mapped.unsupported);
+    }
+    if (input.operations !== undefined) raw.push(...strategyOperationsSchema.parse(input.operations, "operations"));
+    if (!raw.length) {
+      throw new AiError("nothing_to_apply", unsupported.length ? `Nessuna parte applicabile. Non supportato: ${unsupported.join(" ")}` : "Nessuna operazione da proporre.", { httpStatus: 422 });
+    }
+    if (raw.length > 25) throw new AiError("invalid_operations", "Troppe operazioni in una proposta (massimo 25).", { httpStatus: 400 });
+    const prepared = await prepareStrategy(pool, raw);
+    if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
+    const payload: StrategyProposalPayload = {
+      operations: prepared.operations, dependencies: prepared.dependencies, unsupported,
+      scenario: input.scenario ? { id: input.scenario.id, version: input.scenario.version } : null, analysisId: input.analysisId ?? null,
+    };
+    await dryRun(pool, (db) => applyStrategy(db, payload, payload.operations.map((_, index) => index)));
+    const sources = [...(input.sources ?? [])];
+    if (input.scenario) sources.push({ kind: "strategic_record", id: input.scenario.id, revision: String(input.scenario.version), title: "Scenario" });
+    if (input.analysisId) sources.push({ kind: "strategic_record", id: input.analysisId, revision: null, title: "Analisi guidata" });
+    return await insertProposal(pool, context, { kind: "strategy", title, rationale, operations: null, planning: null, strategy: payload, preview: prepared.preview, sources, conflicts: [], ttlHours: 24 * 3 });
+  } catch (error) { throw asAiError(error); }
+}
+
+/** A strategic proposal whose scenario has a newer version, or whose goals changed, is stale: re-evaluate instead of applying. */
+async function checkStrategyFreshness(db: Db, payload: StrategyProposalPayload) {
+  if (payload.scenario) {
+    const { rows } = await db.query<{ version: number; status: string }>("select version,status from the_plan.strategic_records where id=$1", [payload.scenario.id]);
+    if (!rows[0] || rows[0].status === "archived") throw new AiError("proposal_stale", "Lo scenario di origine non è più disponibile: rivaluta la proposta.", { httpStatus: 409 });
+    if (rows[0].version !== payload.scenario.version) throw new AiError("proposal_stale", `Lo scenario è passato alla versione ${rows[0].version}: la proposta deriva dalla V${payload.scenario.version}. Rivalutala.`, { httpStatus: 409 });
+  }
+}
+
 export async function getProposal(db: Db, environment: AiEnvironment, id: string) {
   await expire(db, environment);
   const { rows } = await db.query<ProposalRow>("select * from the_plan.ai_proposals where id=$1 and environment=$2", [id, environment]);
@@ -308,15 +356,18 @@ export async function listOperations(db: Db, environment: AiEnvironment, proposa
 const confirmationPattern = /^[A-Za-z0-9_-]{8,100}$/u;
 
 function parseConfirm(body: unknown) {
-  const value = body as { revision?: unknown; hash?: unknown; confirmationKey?: unknown } | null;
+  const value = body as { revision?: unknown; hash?: unknown; confirmationKey?: unknown; selected?: unknown } | null;
   if (!value || typeof value !== "object" || typeof value.revision !== "number" || !Number.isInteger(value.revision) || typeof value.hash !== "string" || !/^[0-9a-f]{64}$/u.test(value.hash)
     || typeof value.confirmationKey !== "string" || !confirmationPattern.test(value.confirmationKey)) {
     throw new AiError("invalid_confirmation", "Conferma non valida: servono revisione, impronta e chiave di conferma.", { httpStatus: 400 });
   }
-  return { revision: value.revision, hash: value.hash, confirmationKey: value.confirmationKey };
+  if (value.selected !== undefined && (!Array.isArray(value.selected) || value.selected.length > 25 || value.selected.some((entry) => !Number.isInteger(entry)))) {
+    throw new AiError("invalid_selection", "Selezione non valida.", { httpStatus: 400 });
+  }
+  return { revision: value.revision, hash: value.hash, confirmationKey: value.confirmationKey, selected: value.selected as number[] | undefined };
 }
 
-const kindPermission = { missions: "propose.missions", planning: "propose.planning" } as const;
+const kindPermission = { missions: "propose.missions", planning: "propose.planning", strategy: "propose.strategy" } as const;
 
 /**
  * Conferma esplicita del proprietario: rivalidazione transazionale, applicazione con i servizi canonici, registrazione dell'esito.
@@ -338,7 +389,7 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
       if (row.status === "applied") throw new AiError("already_applied", "Proposta già applicata.", { httpStatus: 409 });
       if (row.status !== "awaiting_confirmation") throw new AiError(`proposal_${row.status}`, `La proposta non è confermabile (stato: ${row.status}).`, { httpStatus: 409 });
       if (row.revision !== confirm.revision || row.hash !== confirm.hash) throw new AiError("proposal_changed", "La proposta è stata modificata: rileggila e conferma la revisione attuale.", { httpStatus: 409 });
-      const recomputed = proposalHash({ kind: row.kind, title: row.title, rationale: row.rationale, operations: row.operations, planning: row.planning });
+      const recomputed = proposalHash({ kind: row.kind, title: row.title, rationale: row.rationale, operations: row.operations, planning: row.planning, strategy: row.strategy });
       if (recomputed !== row.hash) throw new AiError("proposal_integrity", "Il contenuto registrato non corrisponde all'impronta: la proposta non viene applicata.", { httpStatus: 409 });
       if (row.origin === "agent") {
         const granted = await effectivePermissions(db, environment, row.connection_id);
@@ -346,7 +397,18 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
       }
       if (signal?.aborted) throw new AiError("cancelled", "Conferma annullata prima dell'applicazione.", { httpStatus: 409 });
       let applied: Omit<ProposalApplyResult, "operationId" | "appliedAt">;
-      if (row.kind === "missions") {
+      if (confirm.selected !== undefined && row.kind !== "strategy") throw new AiError("invalid_selection", "L'applicazione parziale vale solo per le proposte strategiche.", { httpStatus: 400 });
+      if (row.kind === "strategy") {
+        const payload = row.strategy!;
+        const selected = checkSelection(payload, confirm.selected);
+        if (row.origin === "agent" && selected.some((index) => payload.operations[index]?.op === "economic.planned-flow")
+          && !canShare(await effectivePermissions(db, environment, row.connection_id), "economy")) {
+          throw new AiError("permission_revoked", "Autorizzazione economia revocata.", { httpStatus: 403 });
+        }
+        await checkStrategyFreshness(db, payload);
+        const done = await applyStrategy(db, payload, selected);
+        applied = { ...emptyResult(), refs: done.refs, created: done.created, updated: done.updated, strategy: { applied: done.applied, skipped: done.skipped, records: done.records } };
+      } else if (row.kind === "missions") {
         // Ricontrollo delle entità e delle versioni attese al momento della conferma.
         await prepareMissionOperations(db, row.operations!);
         applied = await applyMissionOperations(db, row.operations!);
@@ -372,7 +434,7 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
   } catch (error) {
     const aiError = error instanceof AiError ? error : (() => { try { return asAiError(error); } catch { return new AiError("apply_failed", "Applicazione non riuscita: nessuna modifica salvata.", { httpStatus: 503 }); } })();
     // La transazione è stata annullata per intero: nulla di parziale. Un conflitto sui dati rende la proposta non più applicabile.
-    const terminal = row && row.status === "awaiting_confirmation" && row.revision === confirm.revision && ["conflict", "not_found", "invalid_operations", "apply_failed"].includes(aiError.code);
+    const terminal = row && row.status === "awaiting_confirmation" && row.revision === confirm.revision && ["conflict", "not_found", "invalid_operations", "apply_failed", "proposal_stale"].includes(aiError.code);
     if (terminal && row) {
       const failure = { code: aiError.code, message: aiError.message };
       await pool.query(`insert into the_plan.ai_operations(proposal_id,proposal_revision,proposal_hash,environment,confirmation_key,status,error)

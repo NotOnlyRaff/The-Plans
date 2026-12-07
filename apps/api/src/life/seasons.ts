@@ -67,7 +67,7 @@ export async function checkSeasonReferences(pool: Pool, data: SeasonData) {
 }
 
 /** Evaluates a season against the temporal and economic engines. Desired, planned and observed stay separate. */
-export async function seasonSituation(pool: Pool, seasonId: string): Promise<SeasonSituation> {
+export async function seasonSituation(pool: Pool, seasonId: string, includeEconomy = true): Promise<SeasonSituation> {
   const { rows } = await pool.query<{ id: string; version: number; status: string; data: SeasonData }>(
     "select id,version,status,data from the_plan.strategic_records where kind='season' and id=$1", [seasonId]);
   const season = rows[0];
@@ -77,10 +77,8 @@ export async function seasonSituation(pool: Pool, seasonId: string): Promise<Sea
   const unavailable: string[] = [];
   let time: Awaited<ReturnType<typeof timeSituation>> | null = null;
   let economy: Awaited<ReturnType<typeof economicSituation>> | null = null;
-  const needs = (domain: string) => data.rules.some((rule) => rule.domain === domain);
   try { time = await timeSituation(pool, period.from, period.to); } catch { unavailable.push("La situazione temporale non è disponibile per questo periodo."); }
-  void needs;
-  {
+  if (includeEconomy) {
     try { economy = await economicSituation(pool, period.from, period.to); } catch { unavailable.push("La situazione economica non è disponibile per questo periodo."); }
   }
   const frequencies = time?.snapshot.frequencies ?? [];

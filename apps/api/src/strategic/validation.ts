@@ -31,7 +31,7 @@ export function version(value: unknown) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value >= 2147483647) invalid("Versione non valida.");
   return value;
 }
-export const kinds = ["vision", "scenario", "season", "review", "decision", "indicator", "dossier", "review-plan"] as const satisfies readonly StrategicKind[];
+export const kinds = ["vision", "scenario", "season", "review", "decision", "indicator", "dossier", "review-plan", "analysis"] as const satisfies readonly StrategicKind[];
 export const statuses = ["active", "paused", "archived"] as const satisfies readonly StrategicStatus[];
 
 export function indicator(value: unknown) {
@@ -44,6 +44,13 @@ export function indicator(value: unknown) {
     return value;
   }
   return { mode, initial: number(data.initial), current: number(data.current), target: number(data.target), unit: text(data.unit, 30, true) };
+}
+
+/** Sprint 06.4 · goals a vision item orients: canonical references only, at most 20, no duplicates. */
+function visionGoals(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 20) invalid("Collega al massimo 20 obiettivi.");
+  return [...new Set(value.map((entry) => id(text(entry, 36, true)).toLowerCase()))];
 }
 
 export function vision(value: unknown) {
@@ -75,5 +82,6 @@ export function vision(value: unknown) {
   return {
     category: choice(data.category, ["vision", "value", "principle", "aspiration", "direction", "priority", "constraint"]),
     text: text(data.text, 8000), time: normalized,
+    goalIds: visionGoals(data.goalIds),
   };
 }

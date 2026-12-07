@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
 import type { DossierOutcome, ReviewCadence, ReviewData, ReviewDiff, ReviewPlanData, ReviewSnapshot, ReviewWorkspace, SignalEvaluation, StrategicSignal } from "../../../../packages/contracts/strategic-life.js";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
-import { cadences, conditionLabels, dateTime, inDays, message, newId, romeToday } from "./lifeLabels";
+import { cadences, conditionLabels, dateTime, goalStates, inDays, message, newId, romeToday } from "./lifeLabels";
 
 type PlanRecord = StrategicRecord & { data: ReviewPlanData };
 type ReviewRecord = StrategicRecord & { data: ReviewData };
@@ -22,12 +22,12 @@ export function Reviews({ initialRecord }: { initialRecord?: string }) {
   const [planEditor, setPlanEditor] = useState<PlanRecord | "new">();
   const [error, setError] = useState("");
   const evaluation = signals.data;
-  async function act(signal: StrategicSignal, action: "snooze" | "dismiss" | "reopen") {
+  const [snoozing, setSnoozing] = useState<{ id: string; until: string }>();
+  async function act(signal: StrategicSignal, action: "snooze" | "dismiss" | "reopen", until: string | null = null) {
     setError("");
     try {
-      const until = action === "snooze" ? window.prompt("Rimanda fino a (AAAA-MM-GG):", inDays(7)) : null;
-      if (action === "snooze" && !until) return;
       await missionRequest(`/strategic/signals/${signal.id}`, { method: "PATCH", body: JSON.stringify({ action, version: signal.version, until }) });
+      setSnoozing(undefined);
       announceMissionChange();
     } catch (failure) { setError(message(failure)); }
   }
@@ -43,7 +43,10 @@ export function Reviews({ initialRecord }: { initialRecord?: string }) {
         <p>{signal.reason}</p>
         <div className="strat-actions">
           <button type="button" onClick={() => setWorking({ signalKeys: [signal.key], planId: null, origin: signal.origin === "adaptive" ? "adaptive" : "periodic", cadence: "Straordinaria" })}>Avvia revisione</button>
-          <button type="button" onClick={() => void act(signal, "snooze")}>Rimanda</button>
+          {snoozing?.id === signal.id
+            ? <><label>Rimanda fino al<input type="date" value={snoozing.until} min={inDays(1)} onChange={(event) => setSnoozing({ id: signal.id, until: event.target.value })} /></label>
+              <button type="button" disabled={!snoozing.until} onClick={() => void act(signal, "snooze", snoozing.until)}>Conferma rinvio</button></>
+            : <button type="button" onClick={() => setSnoozing({ id: signal.id, until: inDays(7) })}>Rimanda</button>}
           <button type="button" onClick={() => void act(signal, "dismiss")}>Non ora</button>
         </div>
       </li>)}</ul>
@@ -146,10 +149,11 @@ function ReviewHistory({ initialRecord }: { initialRecord?: string }) {
     <ul className="strat-list">{reviews.data?.items.map((entry) => <li key={entry.id}>
       <strong>{entry.title}</strong>
       <small>{entry.data.date ?? ""} · {entry.data.cadence ?? ""} · {entry.data.phase === "draft" ? "Bozza" : "Conclusa"}{entry.data.origin && entry.data.origin !== "manual" ? ` · ${entry.data.origin === "adaptive" ? "adattiva" : "periodica"}` : ""}</small>
+      {entry.data.snapshot && <small>Fotografia congelata il {dateTime(entry.data.snapshot.capturedAt)}</small>}
       <details open={entry.id === initialRecord}><summary>Consulta</summary>
         {([["observations", "Osservazioni"], ["observedResults", "Risultati osservati"], ["reflections", "Riflessioni"], ["desiredChanges", "Cambiamenti desiderati"], ["nextActions", "Prossime azioni"]] as const).map(([key, label]) => entry.data[key] ? <p key={key} className="strat-text"><strong>{label}</strong><br />{entry.data[key]}</p> : null)}
         {entry.data.checkpoints?.map((row) => <p key={row.id}>Checkpoint · {row.date} · {row.title}</p>)}
-        {entry.data.snapshot ? <><p><small>Fotografia congelata il {dateTime(entry.data.snapshot.capturedAt)}. Non cambia se il piano cambia.</small></p><SnapshotView snapshot={entry.data.snapshot} frozen /><DiffView diff={entry.data.diff} /></> : <p><small>Questa revisione non ha una fotografia congelata.</small></p>}
+        {entry.data.snapshot ? <><p><small>La fotografia non cambia se il piano cambia.</small></p><SnapshotView snapshot={entry.data.snapshot} frozen /><DiffView diff={entry.data.diff} /></> : <p><small>Questa revisione non ha una fotografia congelata.</small></p>}
       </details>
       <div className="strat-actions">
         {entry.data.phase === "draft" && <button type="button" onClick={async () => { try { await missionRequest(`/strategic/records/${entry.id}`, { method: "PATCH", body: JSON.stringify({ version: entry.version, data: { ...entry.data, phase: "completed" } }) }); announceMissionChange(); } catch (failure) { setError(message(failure)); } }}>Concludi e congela</button>}
@@ -165,6 +169,8 @@ export function SnapshotView({ snapshot, frozen = false }: { snapshot: ReviewSna
   return <div className="strat-snapshot" aria-label={frozen ? "Fotografia congelata" : "Situazione attuale"}>
     <p><strong>Periodo</strong> {snapshot.period.from} → {snapshot.period.to}</p>
     <p><strong>Obiettivi</strong> {snapshot.goals.length}{snapshot.goalsTruncated ? "+" : ""} · {snapshot.goals.filter((goal) => goal.status === "ACTIVE").length} attivi, {snapshot.goals.filter((goal) => goal.status === "PAUSED").length} sospesi, {snapshot.goals.filter((goal) => goal.status === "COMPLETED").length} raggiunti</p>
+    {!!snapshot.goals.length && <ul className="strat-goal-list">{snapshot.goals.slice(0, 30).map((goal) => <li key={goal.id}>{goal.title} · {goalStates[goal.status] ?? goal.status} · {goal.targetDate ?? "senza data"}</li>)}
+      {snapshot.goals.length > 30 && <li>… altri {snapshot.goals.length - 30}</li>}</ul>}
     {"unavailable" in snapshot.time ? <p><strong>Tempo</strong> {snapshot.time.unavailable}</p> : <p><strong>Tempo</strong> occupato {snapshot.time.occupied} min · residuo {snapshot.time.free === null ? "non calcolabile" : `${snapshot.time.free} min`} · sovrapposizioni {snapshot.time.overlap} min</p>}
     {"unavailable" in snapshot.economy ? <p><strong>Economia</strong> {snapshot.economy.unavailable}</p> : <p><strong>Economia</strong> minimo {money(snapshot.economy.minimumEur)} · finale {money(snapshot.economy.closingEur)}{snapshot.economy.firstBelowReserve ? ` · sotto riserva dal ${snapshot.economy.firstBelowReserve}` : ""}</p>}
     {!!snapshot.indicators.length && <><strong>Indicatori</strong><ul>{snapshot.indicators.map((row) => <li key={row.id}>{row.title} · {row.current !== null ? `${row.current}${row.target !== null ? ` / ${row.target}` : ""} ${row.unit ?? ""}` : row.observation ?? "dato non disponibile"}{row.reached ? " · raggiunto" : ""}</li>)}</ul></>}

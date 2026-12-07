@@ -10,6 +10,7 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * #mock:incomplete, #mock:slow, #mock:fail-after-text.
  * Sprint 05.7 · demo e collaudo dell'interfaccia: #mock:propose <titolo> (proposta di missione con due sottotask, nessuna scrittura)
  * e #mock:search <testo> (lettura missions.search, poi risposta). Sono azioni simulate, chiaramente etichettate.
+ * Sprint 06.5 · #mock:strategy, #mock:economy, #mock:dossier <id>, #mock:strategic-propose <titolo>.
  */
 export class MockProvider implements AiProvider {
   readonly id = "mock" as const;
@@ -119,6 +120,18 @@ ${JSON.stringify({ tool, args })}
       { op: "create", ref: "$m", fields: { title: `Da import: ${title}` } },
       { op: "create", ref: "$a", parentRef: "$m", fields: { title: "Riprendere i punti aperti", estimatedMinutes: 30 } },
       { op: "create", ref: "$b", parentRef: "$m", fields: { title: "Decidere il prossimo passo", estimatedMinutes: 20 } },
+    ] })}`;
+  }
+  // Sprint 06.5 · strategic simulator actions (always the simulator, never a real AI).
+  if (command === "strategy") return `[Simulatore] Leggo il quadro strategico e i segnali del Guardian.${block("strategy.overview", {})}${block("strategy.guardian", {})}`;
+  if (command === "economy") return `[Simulatore] Leggo la situazione economica.${block("strategy.economy", { from: new Date().toISOString().slice(0, 10) })}`;
+  if (command === "dossier") return `[Simulatore] Rivaluto il dossier.${block("strategy.dossier", { id: text.split(/\s+/u)[0] ?? "" })}`;
+  if (command === "strategic-propose") {
+    const title = text || "Obiettivo simulato";
+    return `[Simulatore] Preparo una proposta strategica: nulla verrà scritto senza la tua conferma.${block("proposals.strategy", { title: `Proposta strategica simulata: ${title}`, rationale: "Azione del simulatore (#mock:strategic-propose), nessuna AI reale. Ipotesi, non fatti.", operations: [
+      { op: "goal.create", ref: "$g1", fields: { title, horizon: "MEDIUM" } },
+      { op: "goal.create", ref: "$g2", fields: { title: `${title} · supporto`, status: "PLANNED" } },
+      { op: "relation.create", from: "$g2", to: "$g1", kind: "synergy", note: "Il secondo sostiene il primo." },
     ] })}`;
   }
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;

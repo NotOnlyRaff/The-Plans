@@ -229,4 +229,58 @@ describe.skipIf(!url)("Strategic Life Management · PostgreSQL audit", () => {
       await pool.end();
     }
   }, 120_000);
+
+  it("obiettivi con data precisa, periodo indicativo o senza scadenza; visione collegata senza copie", async () => {
+    if (new URL(url!).pathname !== "/audit") throw new Error("Serve audit.");
+    const pool = new pg.Pool({ connectionString: url });
+    const app = createApp({ pool, environment: "test", ai: { environment: "demo" }, checkDatabase: () => pool.query("select 1") });
+    const goals: string[] = [], records: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const call = async <T = any>(method: "GET" | "POST" | "PATCH", path: string, payload?: object, expected = 200) => {
+      const response = await app.inject({ method, url: path, payload });
+      expect(response.statusCode, `${method} ${path} ${response.body}`).toBe(expected);
+      return response.json<T>();
+    };
+    const revision = async (id: string) => (await pool.query<{ r: string }>("select updated_at::text as r from the_plan.goals where id=$1", [id])).rows[0]!.r;
+    try {
+      const suffix = randomUUID().slice(0, 6);
+      const dated = (await call("POST", "/strategic/goals", { title: "Data " + suffix, status: "ACTIVE", targetDate: day(90), areaIds: ["universita", "lavoro"] }, 201)).id as string;
+      const period = (await call("POST", "/strategic/goals", { title: "Periodo " + suffix, status: "PLANNED", targetDate: null, horizon: "LONG", areaIds: [] }, 201)).id as string;
+      const open = (await call("POST", "/strategic/goals", { title: "Aperto " + suffix, status: "PLANNED", targetDate: null, areaIds: [] }, 201)).id as string;
+      goals.push(dated, period, open);
+      await call("POST", "/strategic/goals", { title: "x", status: "PLANNED", targetDate: null, horizon: "FOREVER", areaIds: [] }, 400);
+      const horizon = await call("GET", "/strategic/horizon");
+      const find = (id: string) => horizon.entities.find((row: { id: string }) => row.id === id);
+      expect(find(dated)).toMatchObject({ targetDate: day(90), horizon: null, areaIds: ["lavoro", "universita"] });
+      expect(find(period)).toMatchObject({ targetDate: null, horizon: "LONG" });
+      expect(find(open)).toMatchObject({ targetDate: null, horizon: null });
+      // One record for a multi-area goal: the three views read the same response, never copies.
+      expect(horizon.entities.filter((row: { id: string }) => row.id === dated)).toHaveLength(1);
+      // A client that does not send `horizon` (older lifecycle buttons) never erases the indicative period.
+      await call("PATCH", `/strategic/goals/${period}`, { title: "Periodo " + suffix, status: "PAUSED", targetDate: null, areaIds: [], revision: await revision(period) });
+      expect((await call("GET", "/strategic/horizon")).entities.find((row: { id: string }) => row.id === period)).toMatchObject({ horizon: "LONG", status: "PAUSED" });
+      await call("PATCH", `/strategic/goals/${period}`, { title: "Periodo " + suffix, status: "PAUSED", targetDate: null, horizon: "MEDIUM", areaIds: [], revision: await revision(period) });
+      const history = await call("GET", `/strategic/goals/${period}/history`);
+      expect(history[0]).toMatchObject({ action: "rescheduled", detail: { before: { horizon: "LONG" }, after: { horizon: "MEDIUM" } } });
+
+      const value = await call("POST", "/strategic/records", { kind: "vision", title: "Valore " + suffix, data: { category: "value", text: "Costanza", time: { kind: "open" }, goalIds: [dated, period] } }, 201);
+      records.push(value.id);
+      expect(value.data.goalIds).toEqual([dated, period]);
+      await call("POST", "/strategic/records", { kind: "vision", title: "Rotto", data: { category: "value", text: "", time: { kind: "open" }, goalIds: [randomUUID()] } }, 409);
+      expect((await call("GET", `/strategic/goals/${dated}/vision`)).items.map((row: { id: string }) => row.id)).toEqual([value.id]);
+      expect((await call("GET", `/strategic/goals/${open}/vision`)).items).toEqual([]);
+      // A vision saved before 06.4 (no goalIds) stays valid.
+      const legacy = await call("POST", "/strategic/records", { kind: "vision", title: "Legacy " + suffix, data: { category: "direction", text: "", time: { kind: "open" } } }, 201);
+      records.push(legacy.id);
+      expect(legacy.data.goalIds).toEqual([]);
+    } finally {
+      await app.close();
+      await pool.query("delete from the_plan.strategic_revisions where record_id=any($1::uuid[])", [records]);
+      await pool.query("delete from the_plan.strategic_records where id=any($1::uuid[])", [records]);
+      await pool.query("delete from the_plan.strategic_events where subject_id=any($1::text[])", [goals]);
+      await pool.query("delete from the_plan.goal_areas where goal_id=any($1::uuid[])", [goals]);
+      await pool.query("delete from the_plan.goals where id=any($1::uuid[])", [goals]);
+      await pool.end();
+    }
+  }, 60_000);
 });

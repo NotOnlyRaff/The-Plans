@@ -6,7 +6,10 @@ import { readSetting, writeSetting } from "../store.js";
 import { listRuns, parseAgentSettings, readAgentSettings } from "./agent.js";
 import { listPermissions, setPermission } from "./permissions.js";
 import { capabilityProfile } from "./protocol.js";
-import { confirmProposal, editProposal, getProposal, listOperations, listProposals, rejectProposal } from "./proposals.js";
+import { confirmProposal, createStrategyProposal, editProposal, getProposal, listOperations, listProposals, rejectProposal } from "./proposals.js";
+import { readDimensions, strategicAdvisor, strategicModes } from "./strategic.js";
+import { effectivePermissions } from "./permissions.js";
+import type { StrategicMode } from "@the-plan/contracts/agent";
 import { toolCatalog } from "./tools.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -53,5 +56,31 @@ export function registerAgencyRoutes(app: FastifyInstance, pool: Pool, runtime: 
     return confirmProposal(pool, env(), parseUuid(request.params.id), request.body);
   }));
   app.post<Params>("/ai/proposals/:id/reject", (request, reply) => respond(reply, async () => { await runtime.ready; return rejectProposal(pool, env(), parseUuid(request.params.id), request.body); }));
+  /**
+   * Sprint 06.5 · local Strategic Advisor: deterministic, no AI call, nothing leaves the computer. It still honours the
+   * owner's local consultation permissions (`read.*`), so a revoked category is not read here either.
+   */
+  app.get<Params>("/ai/strategic/advisor", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    const mode = (request.query.mode ?? "advisor") as StrategicMode;
+    if (!strategicModes.includes(mode)) throw new AiError("invalid_strategic", "Modalità strategica non valida.", { httpStatus: 400 });
+    const day = /^\d{4}-\d{2}-\d{2}$/u;
+    const from = request.query.from ?? new Date().toISOString().slice(0, 10);
+    const to = request.query.to ?? new Date(Date.parse(from + "T00:00:00Z") + 30 * 86400000).toISOString().slice(0, 10);
+    if (!day.test(from) || !day.test(to) || to <= from) throw new AiError("invalid_period", "Periodo non valido.", { httpStatus: 400 });
+    const permissions = await effectivePermissions(pool, env(), null);
+    return strategicAdvisor(pool, permissions, { mode, dimensions: readDimensions(request.query.dimensions), from, to });
+  }));
+  /** Owner-initiated strategic proposal (e.g. "apply this scenario"): same validation, preview and confirmation as JARVIS proposals. */
+  app.post("/ai/strategic/proposals", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    const body = (request.body ?? {}) as { title?: unknown; rationale?: unknown; operations?: unknown; scenario?: { id?: unknown; version?: unknown; accountId?: unknown } | null; analysisId?: unknown };
+    const scenario = body.scenario ? { id: parseUuid(body.scenario.id, "Scenario"), version: Number(body.scenario.version), accountId: body.scenario.accountId ? parseUuid(body.scenario.accountId, "Conto") : null } : null;
+    if (scenario && (!Number.isInteger(scenario.version) || scenario.version < 1)) throw new AiError("invalid_scenario", "Versione dello scenario non valida.", { httpStatus: 400 });
+    return createStrategyProposal(pool, { environment: env(), origin: "owner", conversationId: null, runId: null, connectionId: null }, {
+      title: typeof body.title === "string" ? body.title : "", rationale: typeof body.rationale === "string" ? body.rationale : "",
+      operations: body.operations as never, scenario, analysisId: body.analysisId ? parseUuid(body.analysisId, "Analisi") : null,
+    });
+  }, 201));
   app.get<Params>("/ai/operations", (request, reply) => respond(reply, async () => { await runtime.ready; return listOperations(pool, env(), optionalUuid(request.query.proposalId)); }));
 }

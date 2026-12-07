@@ -11,7 +11,8 @@ import { assertWithinLimits, estimateCost, recordUsage } from "../usage.js";
 import { readSettings } from "../store.js";
 import { fallbackContext } from "./context.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
-import type { AgentDataCategory, AgentPermissionKey } from "@the-plan/contracts/agent";
+import type { AgentDataCategory, AgentPermissionKey, StrategicRunOptions } from "@the-plan/contracts/agent";
+import { strategicInstructions, toolsForMode } from "./strategic.js";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
 import { availableTools, invokeTool, type ToolResult } from "./tools.js";
 
@@ -95,6 +96,8 @@ export interface AgentRunInput {
   userMessage: AiMessage;
   assistantMessage: AiMessage;
   controller: AbortController;
+  /** Sprint 06.5 · strategic mode/perspectives: filters propose tools and adds reasoning lenses. Never raises limits or permissions. */
+  strategic?: StrategicRunOptions | null;
 }
 
 const today = () => new Intl.DateTimeFormat("it-IT", { weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Rome" }).format(new Date());
@@ -151,10 +154,19 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     // Sprint 05.7 · cronologia e memoria entrano nel contesto solo con le autorizzazioni persistenti del proprietario
     // (lettura + condivisione per questa connessione), mai per impostazione fissa nel codice.
     const initial = await effectivePermissions(pool, environment, connection.id);
+    const historyFlags = (await pool.query<{ sensitive: boolean }>(`
+      select exists(select 1 from the_plan.ai_tool_invocations i
+        join the_plan.ai_agent_runs r on r.id=i.run_id
+        where r.conversation_id=$1 and r.environment=$2 and r.id<>$3 and i.status='completed'
+          and (i.tool like 'strategy.%' or i.tool='proposals.strategy')) as sensitive`,
+    [conversationId, environment, runId])).rows[0]!;
+    const historyAllowed = (permissions: Set<AgentPermissionKey>) =>
+      canShare(permissions, "conversations") && (!historyFlags.sensitive ||
+        canShare(permissions, "strategy") && canShare(permissions, "economy"));
     const contextInput = {
       environment, localOwnerId: localOwner, conversationId, conversationRevision: userMessage.id, currentMessage: userMessage.content,
       currentMessageId: userMessage.id, connectionId: connection.id,
-      allowConversation: canShare(initial, "conversations"), allowPersonalMemories: canShare(initial, "memory"), maxInputTokens: 8_000,
+      allowConversation: historyAllowed(initial), allowPersonalMemories: canShare(initial, "memory"), maxInputTokens: 8_000,
     };
     const context = await composer(contextInput, signal);
     const turns: ChatTurn[] = context.turns.map((turn) => ({ role: turn.role, content: turn.content }));
@@ -164,7 +176,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     // Categorie di dati già presenti nei turni da inviare: ogni invio successivo le ricontrolla.
     const sentCategories = new Set<AgentDataCategory>();
     for (const ref of context.sharedSources) {
-      if (ref.kind === "conversation_message") sentCategories.add("conversations");
+      if (ref.kind === "conversation_message") {
+        sentCategories.add("conversations");
+        if (historyFlags.sensitive) { sentCategories.add("strategy"); sentCategories.add("economy"); }
+      }
       else if (ref.kind === "personal_memory") sentCategories.add("memory");
     }
     /**
@@ -183,7 +198,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       const granted = await effectivePermissions(pool, environment, connection.id);
       const revoked = [...sentCategories].filter((category) => !canShare(granted, category));
       if (revoked.length) throw new AiError("permission_revoked", `Autorizzazione revocata durante l'esecuzione (${revoked.join(", ")}): nessun ulteriore invio al modello.`, { httpStatus: 403 });
-      await composer.authorizeForEgress?.({ ...contextInput, allowConversation: canShare(granted, "conversations"), allowPersonalMemories: canShare(granted, "memory") }, context, signal)
+      await composer.authorizeForEgress?.({ ...contextInput, allowConversation: historyAllowed(granted), allowPersonalMemories: canShare(granted, "memory") }, context, signal)
         .catch((error: unknown) => { throw new AiError("source_revoked", `Una fonte del contesto è stata revocata o modificata: nessun ulteriore invio (${error instanceof Error ? error.message : "verifica non riuscita"}).`, { httpStatus: 409 }); });
       if (signal.aborted) throw new AiError("cancelled", "Generazione annullata.", { httpStatus: 499 });
       return granted;
@@ -200,8 +215,8 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       connection = await getConnection(pool, connection.id);
       await assertWithinLimits(pool, connection);
       if (limits.maxRunEstimatedCostUsd !== null && connection.provider === "openai-api" && runCost >= limits.maxRunEstimatedCostUsd) { status = "limit_reached"; stopReason = "run_budget"; break; }
-      const tools = availableTools(permissions);
-      const instructions = agentInstructions(persona.instructions, tools, today());
+      const tools = toolsForMode(availableTools(permissions), input.strategic ?? null);
+      const instructions = agentInstructions(persona.instructions, tools, today()) + strategicInstructions(input.strategic ?? null);
 
       yield { type: "activity", v: 1, runId, kind: "generation", status: "started", label: generativeCalls ? "Nuovo passaggio del modello" : "Generazione" };
       const filter = new ActionStreamFilter();
@@ -256,7 +271,11 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         yield { type: "activity", v: 1, runId, kind: "tool", status: "started", label: `Strumento ${label}`, tool: label };
         // Autorizzazioni rilette subito prima dell'esecuzione: una revoca durante la generazione ha effetto immediato.
         const current = await effectivePermissions(pool, environment, connection.id);
-        const result = await invokeTool({ pool, environment, permissions: current, conversationId, runId, connectionId: connection.id, signal }, action.tool, action.args);
+        // A mode without proposals cannot reach propose tools even if the model asks for them.
+        const allowed = toolsForMode(availableTools(current), input.strategic ?? null).some((tool) => tool.name === action.tool) || !availableTools(current).some((tool) => tool.name === action.tool);
+        const result = allowed
+          ? await invokeTool({ pool, environment, permissions: current, conversationId, runId, connectionId: connection.id, signal }, action.tool, action.args)
+          : { tool: String(action.tool), categories: [], category: "propose" as const, status: "denied" as const, errorCode: "mode_denied", message: "Questa modalità strategica non prepara proposte: passa ad Architect.", output: null, args: null };
         await recordInvocation(result, started);
         yield { type: "activity", v: 1, runId, kind: "tool", status: result.status === "completed" ? "completed" : result.status === "denied" ? "denied" : "failed", label: result.status === "completed" ? `Strumento ${result.tool} completato` : `Strumento ${result.tool}: ${result.message ?? result.status}`, tool: result.tool };
         if (result.output?.sources.length) sharedSources.push(...result.output.sources);

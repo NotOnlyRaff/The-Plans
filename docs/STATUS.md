@@ -1,24 +1,16 @@
 # Stato di THE PLAN
 
+## Sprint 06 · sintesi
+
+06.0–06.5 integrati e collaudati in locale su `dev`. Migrazioni fino alla `0020`. La pubblicazione è sospesa perché la cronologia della PR contiene un dettaglio personale. Sprint 07 da avviare solo su incarico. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
+
+## Sprint 06.5 · JARVIS Strategic Intelligence
+
+Modalità Observer, Advisor, Architect e Strategic Guardian dello stesso JARVIS, sette prospettive in una sola risposta, strumenti strategici nel Tool Registry, protezione dei dati derivati, proposte con applicazione parziale e controllo di versione, Strategic Advisor locale e Guided Analysis. Migrazione `0020` verificata da zero e da `0018`/`0019`. Su Windows sono passati tutti i 185 test API, incluso DPAPI, e i 93 web. [Uso, contratti, verifiche e limiti](sprint-06.5.md).
+
 ## Sprint 06.4 · Strategic Life Management
 
-Su `dev` (commit locali, nessun push): storico e ciclo di vita degli obiettivi, relazioni modificabili, indicatori misti, stagioni strutturate, revisioni manuali/periodiche/adattive con fotografia congelata, diario collegato ai dossier e sette proiezioni nel Command Center. Migrazione `0019`. [Uso, contratti per il 06.5, verifiche e limiti](sprint-06.4.md).
-
-**Verificata**
-- Backend: 171 test API su PostgreSQL isolato (obiettivi, relazioni, indicatori, stagioni, segnalazioni, revisioni, diario, reload, regressioni 06.1–06.3). Migrazione `0019` da zero e dalla `0018`.
-- Browser: obiettivo → indicatore → stagione con condizione → piano adattivo → segnale dopo reload → revisione congelata → proiezioni del Command Center. Lint, typecheck, build, 92 test web.
-
-**Implementata ma non verificata**
-- Modifica e rimozione delle relazioni, archiviazione e ripristino dalla UI (coperte solo dai test API); cadenze periodiche e checkpoint dal browser; esito archiviato/attuale dei dossier dalla UI; mobile e accessibilità.
-
-**Parziale/difettosa**
-- Condizioni autonome limitate a data, indicatore, stato obiettivo e traguardo; Life Horizon senza modifica per trascinamento; dock strategico sovrapposto alle finestre laterali su schermi stretti; bundle iniziale oltre 500 kB.
-
-**Mancante**
-- JARVIS Strategic Advisor, permessi strategici e applicazione degli scenari (06.5).
-
-**Bloccata**
-- Collaudo reale OpenAI (consenso di Raffaele); database personale non letto né migrato.
+Recuperato dal checkpoint intermedio `8a835a3` e completato: periodo indicativo degli obiettivi, legame visione → obiettivi, workspace di revisione con elenco obiettivi, rinvio dei segnali in pagina. Migrazione `0019`. Test API pertinenti e percorso browser obiettivo → revisione congelata → Command Center superati su PostgreSQL isolato. [Recovery, contratti e limiti](sprint-06.4.md).
 
 ## Sprint 06.3 · Strategic Decision Lab
 

@@ -2,6 +2,7 @@ import type { AiConnection, AiMessage, AiMode, AiModel, AiSendRequest } from "@t
 import type { Pool } from "pg";
 import { AiError } from "./errors.js";
 import { runAgent, type AgentEvent } from "./agency/agent.js";
+import { readStrategicOptions } from "./agency/strategic.js";
 import type { AiRuntime } from "./runtime.js";
 import {
   aiModes, defaultTitle, getConnection, getConversation, listConnections, readSettings, setStatus, toMessage, toRecord,
@@ -63,6 +64,8 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   if (!body || typeof body.content !== "string" || !body.content.trim()) throw new AiError("invalid_content", "Scrivi un messaggio.", { httpStatus: 400 });
   if (body.content.length > maxContent) throw new AiError("invalid_content", "Messaggio troppo lungo (massimo 20.000 caratteri).", { httpStatus: 400 });
   if (typeof body.idempotencyKey !== "string" || !keyPattern.test(body.idempotencyKey)) throw new AiError("invalid_key", "Chiave di idempotenza non valida.", { httpStatus: 400 });
+  // Sprint 06.5 · strategic mode and perspectives of the same JARVIS (validated before anything is stored).
+  const strategic = readStrategicOptions(body.strategic);
   const mode: AiMode = body.mode ?? "bilanciata";
   if (!aiModes.includes(mode)) throw new AiError("invalid_mode", "Modalità non valida.", { httpStatus: 400 });
   const conversation = await getConversation(pool, conversationId);
@@ -130,7 +133,7 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   // (o fallback del contratto), strumenti autorizzati e proposte. Lo stream resta registrato finché l'esecuzione non termina.
   async function* run(): AsyncGenerator<GatewayEvent> {
     try {
-      yield* runAgent({ pool, runtime, connection, provider: provider!, model: binding.model!, effort, settings, conversationId, userMessage, assistantMessage, controller });
+      yield* runAgent({ pool, runtime, connection, provider: provider!, model: binding.model!, effort, settings, conversationId, userMessage, assistantMessage, controller, strategic });
     } finally {
       runtime.streams.delete(conversationId);
     }

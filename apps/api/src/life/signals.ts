@@ -42,7 +42,7 @@ function conditionCandidates(subjectKind: string, owner: { id: string; title: st
 }
 
 /** Gathers what deserves a second look right now. Reads only: nothing here modifies the plan. */
-export async function collectCandidates(pool: Pool, now = today()): Promise<Collected> {
+export async function collectCandidates(pool: Pool, now = today(), includeEconomy = true): Promise<Collected> {
   const out: Collected = { candidates: [], groups: new Set(), unevaluable: [], skipped: [] };
   const run = async (group: string, work: () => Promise<void>, label: string) => {
     try { const before = out.candidates.length; await work(); void before; out.groups.add(group); }
@@ -89,7 +89,10 @@ export async function collectCandidates(pool: Pool, now = today()): Promise<Coll
     for (const dossier of await records<DecisionDossier>(pool, "dossier", 30)) {
       if (!dossier.data.conditions?.length) continue;
       try {
-        const current = await evaluateDossier(pool, dossier.data);
+        const conditions = includeEconomy ? dossier.data.conditions : dossier.data.conditions.filter((condition) => !condition.source.startsWith("economic-"));
+        const current = await evaluateDossier(pool, includeEconomy ? dossier.data : {
+          ...dossier.data, conditions, alternatives: dossier.data.alternatives.map((alternative) => ({ ...alternative, scenario: null })), sensitivity: null,
+        });
         conditionCandidates("dossier", dossier, current.result.conditions.map((entry) => ({
           condition: dossier.data.conditions.find((item) => item.id === entry.id)!, status: entry.status, observed: entry.observed })), out);
         for (const risk of dossier.data.risks ?? []) if (risk.status !== "closed" && risk.checkpoint && risk.checkpoint <= now) out.candidates.push({
@@ -142,7 +145,7 @@ export async function collectCandidates(pool: Pool, now = today()): Promise<Coll
       if (season.data.to < now) out.candidates.push({ key: `season:${season.id}:ended`, origin: "adaptive", subjectKind: "season", subjectId: season.id,
         title: `Stagione conclusa: ${season.title}`, reason: `Il periodo della stagione si è concluso il ${season.data.to} e la stagione è ancora attiva.`, evidence: { to: season.data.to } });
       else if (season.data.from <= now && season.data.rules?.length) {
-        const situation = await seasonSituation(pool, season.id);
+        const situation = await seasonSituation(pool, season.id, includeEconomy);
         for (const result of situation.rules) if (result.status === "unmet") out.candidates.push({
           key: `season:${season.id}:rule:${result.rule.id}`, origin: "adaptive", subjectKind: "season", subjectId: season.id,
           title: `Regola della stagione non rispettata: ${result.rule.title}`,
@@ -167,7 +170,7 @@ export async function collectCandidates(pool: Pool, now = today()): Promise<Coll
       const changed: string[] = [];
       try {
         if (time && (await captureTimeSnapshot(pool, time.from, time.to, time.selection)).fingerprint !== time.fingerprint) changed.push("tempo");
-        if (economy && (await captureEconomicSnapshot(pool, economy.from, economy.to, economy.selection)).fingerprint !== economy.fingerprint) changed.push("economia");
+        if (includeEconomy && economy && (await captureEconomicSnapshot(pool, economy.from, economy.to, economy.selection)).fingerprint !== economy.fingerprint) changed.push("economia");
         if (strategy) { impact ??= (await captureImpactSnapshot(pool)).fingerprint; if (impact !== strategy.fingerprint) changed.push("strategia"); }
       } catch { out.unevaluable.push({ source: `scenario:${scenario.title}`, title: scenario.title, reason: "Non è stato possibile confrontare la fotografia con i dati correnti." }); }
       if (changed.length) out.candidates.push({ key: `source:${scenario.id}:snapshot:${scenario.current}`, origin: "adaptive", subjectKind: "scenario", subjectId: scenario.id,
@@ -175,7 +178,7 @@ export async function collectCandidates(pool: Pool, now = today()): Promise<Coll
     }
   }, "Fotografie degli scenari");
 
-  await run("economy", async () => {
+  if (includeEconomy) await run("economy", async () => {
     const economy = await economicSituation(pool, now, plusDay(now, 90));
     if (economy.original.firstBelowReserve) out.candidates.push({ key: `economy:reserve:${economy.original.firstBelowReserve}`, origin: "adaptive", subjectKind: "economy", subjectId: null,
       title: "La riserva economica viene superata", reason: `Con i movimenti registrati la liquidità scende sotto la riserva dichiarata dal ${economy.original.firstBelowReserve}.`,
