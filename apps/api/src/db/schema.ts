@@ -10,3 +10,5 @@ export * from "./memory-schema.js";
 export * from "./agency-schema.js";
 export * from "./strategic-schema.js";
 export * from "./economic-schema.js";
+export * from "./body-schema.js";
+export * from "./academy-schema.js";

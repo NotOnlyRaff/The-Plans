@@ -15,6 +15,7 @@ import { enterInitialRoute, enterRoute } from "./missions/navigationContext";
 import type { AreaTaskStats, EnvironmentResponse, GlobalTaskStats } from "@the-plan/contracts";
 import "./cosmic/cosmic.css";
 
+const WorldHost = lazy(() => import("./worlds/WorldHost").then((module) => ({ default: module.WorldHost })));
 const StrategicRoom = lazy(() => import("./strategic/StrategicRoom").then((module) => ({ default: module.StrategicRoom })));
 
 export function App() {
@@ -27,7 +28,9 @@ export function App() {
   const isMatrix = route.startsWith("#/tasks");
   const isNewMission = route.startsWith("#/mission/new");
   const taskId = /^#\/task\/([0-9a-f-]{36})$/i.exec(route)?.[1];
-  const isHome = !sector && !isStatus && !isStrategic && !isMatrix && !isCalendar && !isNewMission && !taskId;
+  // Sprint 07 · Personal Worlds: `#/mondo/<id>/…`, resolved by the world registry (src/worlds).
+  const isWorld = route.startsWith("#/mondo/");
+  const isHome = !sector && !isStatus && !isStrategic && !isMatrix && !isCalendar && !isNewMission && !taskId && !isWorld;
   const areaStats = useMissionData<Record<string, AreaTaskStats>>(isHome ? "/areas/stats" : null);
   const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
   const [selectedId, setSelectedId] = useState<string>();
@@ -73,6 +76,7 @@ export function App() {
       <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
         areaStats={areaStats.data} globalStats={globalStats.data}
         dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
+      {isWorld && <Suspense fallback={<p role="status">Apertura del mondo…</p>}><WorldHost route={route} /></Suspense>}
       {isStrategic && <Suspense fallback={<p role="status">Apertura stanza strategica…</p>}><StrategicRoom key={route} route={route} /></Suspense>}
       {isCalendar ? <main className="mission-page temporal-page"><h1 id="page-title" tabIndex={-1}>Temporal Command</h1><Calendar key={new URLSearchParams(route.split("?")[1]).get("task")??"all"} taskId={new URLSearchParams(route.split("?")[1]).get("task")??undefined} /></main> : sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}
         areaId={new URLSearchParams(route.split("?")[1] ?? "").get("area")}

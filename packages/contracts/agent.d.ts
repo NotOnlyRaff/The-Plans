@@ -9,7 +9,9 @@ import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
  * Sprint 05.7 · categorie di dati su cui il proprietario concede autorizzazioni persistenti.
  * I risultati degli strumenti e i frammenti del Context Engine seguono la categoria dei dati che contengono.
  */
-export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations" | "strategy" | "economy";
+export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations" | "strategy" | "economy"
+  /** Sprint 07 · Personal Worlds (see docs/sprint-07-parallel-contract.md). `health` is the sensitive part of THE BODY. */
+  | "body" | "health" | "academy";
 
 /**
  * Sprint 05.7 · tre livelli distinti (personale: tutti disattivati di default; demo e test: attivi, dati fittizi e solo simulatore).
@@ -23,7 +25,10 @@ export type AgentPermissionKey =
   | `share.${AgentDataCategory}`
   | "propose.missions"
   | "propose.planning"
-  | "propose.strategy";
+  | "propose.strategy"
+  /** Sprint 07 · world proposals (kind `world`), one key per world. */
+  | "propose.body"
+  | "propose.academy";
 
 /**
  * Sprint 06.5 · behaviours of the same JARVIS (not four agents). Observer, Advisor and Strategic Guardian never propose changes;

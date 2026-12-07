@@ -1,0 +1,87 @@
+/* Sprint 07 · shared world shell. Tokens every world may use; the Living Universe background stays visible behind. */
+.world-shell {
+  --world-accent: #61dcbc;
+  --world-ink: #e8f1f8;
+  --world-muted: #9fb3c6;
+  --world-line: color-mix(in srgb, var(--world-accent), transparent 72%);
+  --world-panel: rgb(8 18 32 / 78%);
+  --world-panel-strong: rgb(8 16 28 / 92%);
+  --world-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --world-radius: 14px;
+  position: relative;
+  z-index: 1;
+  min-height: calc(100dvh - 5rem);
+  color: var(--world-ink);
+}
+
+.world-shell__bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.6rem, 2vw, 1.6rem);
+  width: min(100% - 2rem, 84rem);
+  margin: 0 auto;
+  padding: 0.55rem 0.2rem;
+  border-bottom: 1px solid var(--world-line);
+  backdrop-filter: blur(10px);
+}
+
+.world-shell__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--world-ink);
+  font: 600 0.82rem/1 var(--world-serif);
+  letter-spacing: 0.32em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.world-shell__sigil {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid var(--world-accent);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px rgb(5 12 22), inset 0 0 0 4px color-mix(in srgb, var(--world-accent), transparent 40%);
+}
+
+.world-shell__bar ul {
+  display: flex;
+  flex: 1;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.world-shell__bar ul a,
+.world-shell__area {
+  display: block;
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  color: var(--world-muted);
+  font-size: 0.86rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.world-shell__bar a:hover,
+.world-shell__bar a:focus-visible { color: var(--world-ink); background: rgb(255 255 255 / 6%); }
+.world-shell__bar ul a[aria-current="page"] { color: var(--world-ink); box-shadow: inset 0 -2px 0 var(--world-accent); border-radius: 0; }
+
+.world-shell__state {
+  display: grid;
+  place-items: center;
+  gap: 0.8rem;
+  min-height: 40vh;
+  color: var(--world-muted);
+}
+
+@media (max-width: 720px) {
+  .world-shell__area { display: none; }
+  .world-shell__brand { letter-spacing: 0.2em; }
+}

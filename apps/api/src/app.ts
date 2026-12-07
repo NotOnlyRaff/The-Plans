@@ -14,6 +14,7 @@ import { registerAiRoutes } from "./ai/routes.js";
 import type { AiRuntime, AiRuntimeOptions } from "./ai/runtime.js";
 import { configuredOrigins, createLocalRequestGuard } from "./ai/agency/guard.js";
 import { attachmentStorageKind, environmentLabels } from "./environment.js";
+import { registerWorldModules, worldBinaryRoutes } from "./worlds/registry.js";
 
 interface AppOptions {
   checkDatabase: () => Promise<unknown>;
@@ -37,7 +38,7 @@ export function createApp({ checkDatabase, logger = false, pool, environment, da
   app.addHook("onResponse", async (request) => { if (request.method !== "GET" && request.method !== "HEAD") resetSignalCache(); });
   app.addHook("onRequest", createLocalRequestGuard({
     allowedOrigins: allowedOrigins ?? configuredOrigins(),
-    binaryRoutes: [/^\/tasks\/[0-9a-f-]{36}\/attachments$/iu],
+    binaryRoutes: [/^\/tasks\/[0-9a-f-]{36}\/attachments$/iu, ...worldBinaryRoutes()],
   }));
 
   app.get<{ Reply: HealthResponse }>("/health", async () => ({ status: "ok" }));
@@ -75,6 +76,8 @@ export function createApp({ checkDatabase, logger = false, pool, environment, da
     registerStrategicRoutes(app, pool);
     registerEconomicRoutes(app, pool);
     registerAttachmentRoutes(app, pool);
+    // Sprint 07 · Personal Worlds: each world owns /world/<id>/* (docs/sprint-07-parallel-contract.md).
+    registerWorldModules(app, pool);
     runtime = registerAiRoutes(app, pool, ai ?? { environment });
   }
 

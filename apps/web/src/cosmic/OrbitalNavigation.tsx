@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { placeSatelliteExpansion } from "./satelliteGeometry";
 import { sectorHref, sectors } from "./sectors";
+import { worldForArea, worldHref } from "../worlds/registry";
 import type { Sector, SectorTaskStats } from "./sectors";
 import type { TaskSummary } from "@the-plan/contracts";
 import { useMissionData } from "../missions/missionClient";
@@ -168,8 +169,9 @@ function Satellite({ sector, index, expanded, placement, selected, stats, dataSt
     <div className="satellite" data-sector={sector.id} data-selected={selected} data-expanded={expanded} style={style}>
       <a
         className="satellite__link"
-        href={sectorHref(sector)}
-        aria-label={`Apri ${sector.title}`}
+        // Sprint 07 · a sphere with a specialised world opens it; the area page stays one link away inside the world.
+        href={worldForArea(sector.id) ? worldHref(worldForArea(sector.id)!.id) : sectorHref(sector)}
+        aria-label={`Apri ${worldForArea(sector.id)?.title ?? sector.title}`}
         aria-expanded={expanded}
         aria-describedby={expanded ? statsId : undefined}
         onPointerEnter={(event) => {
