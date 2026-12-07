@@ -1,6 +1,6 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.2.0 · 7 dicembre 2026
+**Versione:** 1.2.1 · 7 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
 **Checkpoint di origine:** PR #1 da `100585f` e checkpoint locale `1b63272`, integrati su `dev`. Lo SHA finale è nel rapporto.
 **Lavoro successivo:** Sprint 07 · Personal Worlds, **non avviato e non autorizzato** finché il proprietario non lo assegna.
@@ -81,14 +81,7 @@ Il progetto è nato dall'esigenza di mettere ordine in molti ambiti della vita, 
 
 ### Manifesto e motivazione
 
-Il manifesto deve essere breve, incisivo e composto da frasi-concetto autentiche. Non trasformarlo in un manuale motivazionale generico o in un sistema di notifiche pressanti. Frasi emerse nelle conversazioni:
-
-- «Non devo necessariamente credere che ce la farò. Devo smettere di comportarmi come se avessi già fallito.»
-- «Non fidarti di nessuno se non di te stesso, e dubita anche di quello.»
-- Il primo mattone del recupero: ritrovare uno spazio in cui prendersi cura del proprio corpo e costruire.
-- Il principio dell'equilibrio: non ogni pensiero o input merita una reazione; distinguere ciò che si pensa da ciò che è realtà e dare agli eventi il peso appropriato. Non è necessario ragionare su tutto.
-
-Le ultime due formulazioni sono sintesi di concetti, non trascrizioni canoniche complete del manifesto. Il testo completo non è ricostruibile con certezza da questo prompt. Consultare le fonti effettivamente presenti nel repository; non inventare i principi mancanti e non presentare una proposta come frase approvata. In una fase precedente era stata rilevata solo una parte del manifesto nell'app, non l'intera raccolta immaginata: verificare lo stato corrente prima di intervenire.
+Il manifesto del Reattore usa le fonti canoniche approvate. Privilegiare formulazioni brevi e preservare il testo approvato. Verificare la copertura effettiva nel repository prima di intervenire.
 
 ## 3. Le sei aree permanenti
 
@@ -304,7 +297,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 03 | Universal Task Engine | Base funzionale e iterazioni consegnate; comprende fondazione Personal Worlds. |
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
-| 06 | Strategic Life Planner | 06.0–06.5 integrati su `dev` locale. Verifiche e stato della pubblicazione in [sprint-06-summary.md](docs/sprint-06-summary.md). |
+| 06 | Strategic Life Planner | 06.0–06.5 integrati e collaudati. Chiusura e verifiche in [sprint-06-summary.md](docs/sprint-06-summary.md). |
 | 07 | Personal Worlds | Approfondimento specialistico dei sei mondi; riutilizzare fondazioni 03. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
@@ -388,10 +381,10 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.2
+### Stato corrente v1.2.1
 
-- Branch operativo `dev`. Merge locale della PR #1 con il commit locale del 06.4 preservato. Pubblicazione sospesa per materiale personale presente nella cronologia remota della PR.
-- Ultima migrazione: `0020_jarvis_strategic` (sul branch di sessione).
+- Branch operativo `dev`. Sprint 06 concluso con l'integrazione della PR #1 in `d056751`: 185 test API, incluso DPAPI su Windows, e 93 test web. I dettagli della verifica sono nel rapporto dello sprint.
+- Ultima migrazione canonica `0020_jarvis_strategic`.
 - Prossimo incarico, previa autorizzazione, Sprint 07 · Personal Worlds. Gli Sprint 11–13 restano roadmap successiva alla 1.0.
 - Non verificati: provider AI reali (ChatGPT/OpenAI), Docker live completo, database personale (mai letto né migrato in questo sprint). `holographic-command-center.mjs` richiede un database `audit` senza missioni.
 - Prova: `pnpm demo:start`, `http://127.0.0.1:5174/#/strategy` (Scenario Lab → Analisi guidata) e Command Center → Jarvis → Strategia. Non avviare o resettare ambienti automaticamente solo per leggere questo file.
@@ -480,7 +473,7 @@ Convenzione proposta per questo file: versione maggiore quando cambia sostanzial
 
 Conservare queste sezioni logiche anche se vengono riorganizzate: istruzioni di ingresso, fonti, visione/principi, domini e architettura, UX, roadmap, storico consolidato, stato corrente/backlog, metodo e manutenzione. Una breve nota in `AGENTS.md` può rimandare a `AI_CONTEXT.md` se compatibile con le istruzioni già presenti e autorizzata nel task; non duplicare il documento in AGENTS.md.
 
-Non inserire segreti, dettagli sanitari/finanziari personali, conversazioni private integrali, credenziali, indirizzi o dati reali dell'utente. Conservare solo il contesto di prodotto necessario. Non inviare il file a servizi esterni automaticamente: è il proprietario a scegliere quando e a quale account trasferirlo.
+Conservare esclusivamente il contesto tecnico, funzionale e progettuale. Tenere i dati personali reali, le conversazioni private e le credenziali separati dal repository. La pubblicazione richiede l'autorizzazione del proprietario.
 
 ### Controllo di consegna del contesto
 

@@ -2,7 +2,7 @@
 
 ## Sprint 06 · sintesi
 
-06.0–06.5 integrati e collaudati in locale su `dev`. Migrazioni fino alla `0020`. La pubblicazione è sospesa perché la cronologia della PR contiene un dettaglio personale. Sprint 07 da avviare solo su incarico. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
+Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. Sprint 07 da avviare solo su incarico. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
 
 ## Sprint 06.5 · JARVIS Strategic Intelligence
 

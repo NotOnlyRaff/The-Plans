@@ -31,6 +31,6 @@ Integrazione locale del 7 dicembre 2026. Dettagli, contratti e limiti nei docume
 
 ## Pubblicazione e prossimo passo
 
-**BLOCKED per la pubblicazione.** Un dettaglio personale è presente nella cronologia già pubblicata della PR #1. È stato rimosso dalla versione corrente di `AI_CONTEXT.md`, aggiornata alla 1.2.0. La rimozione dal file corrente lascia intatta la cronologia. Prima della pubblicazione occorre concordare come gestire il dato già remoto e riesaminare i commit in uscita. Il merge locale è collaudato. La PR remota resta aperta.
+**Sprint 06 concluso.** Il proprietario ha autorizzato la pubblicazione ordinaria di `dev` e la conservazione della cronologia per il solo riferimento già esaminato. Il checkpoint del codice è `d056751`. `AI_CONTEXT.md` 1.2.1 conserva il contesto tecnico, funzionale e progettuale. Il collaudo di integrazione resta quello documentato sopra, perché il commit di chiusura modifica soltanto la documentazione.
 
 Sprint 07 · Personal Worlds richiede un incarico esplicito. Ripartire dai componenti e dai contratti di missioni, aree, Orizzonte e indicatori esistenti. Per provare lo Sprint 06 dalla radice usare `pnpm demo:start` quando la porta della propria demo è disponibile, poi [aprire Strategia](http://127.0.0.1:5174/#/strategy). Per il percorso Guidato e le autorizzazioni seguire [la guida 06.5](sprint-06.5.md).
