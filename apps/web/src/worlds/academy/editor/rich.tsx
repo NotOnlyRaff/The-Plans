@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * Sprint 07 · lazy chunks of the knowledge editor: KaTeX (formulas) and highlight.js core with a few grammars (code).
+ * Sprint 07 · lazy chunks of the knowledge editor: KaTeX (formulas) and highlight.js core plus one grammar per language used (code).
  * Each is downloaded only the first time a page really contains a formula or a code block; until then the source is shown.
  * KaTeX runs with `trust: false` (no \href, \url, \includegraphics or HTML extensions); highlight.js escapes its input.
  */
@@ -18,19 +18,35 @@ export function loadKatex() {
   return katexLoad;
 }
 
-export function loadHighlight() {
-  hljsLoad ??= Promise.all([
-    import("highlight.js/lib/core"), import("highlight.js/lib/languages/c"), import("highlight.js/lib/languages/cpp"), import("highlight.js/lib/languages/java"),
-    import("highlight.js/lib/languages/python"), import("highlight.js/lib/languages/javascript"), import("highlight.js/lib/languages/typescript"),
-    import("highlight.js/lib/languages/sql"), import("highlight.js/lib/languages/bash"), import("highlight.js/lib/languages/json"), import("highlight.js/lib/languages/haskell"),
-  ]).then(([core, c, cpp, java, python, javascript, typescript, sql, bash, json, haskell]) => {
-    const h = core.default;
-    for (const [name, lang] of [["c", c], ["cpp", cpp], ["java", java], ["python", python], ["javascript", javascript], ["typescript", typescript], ["sql", sql], ["bash", bash], ["json", json], ["haskell", haskell]] as const) {
-      h.registerLanguage(name, lang.default);
-    }
-    return (hljsReady = h);
-  });
-  return hljsLoad;
+/** One grammar per chunk: a page with a C block downloads the highlight.js core and the C grammar, nothing else. */
+const grammars = {
+  c: () => import("highlight.js/lib/languages/c"),
+  cpp: () => import("highlight.js/lib/languages/cpp"),
+  java: () => import("highlight.js/lib/languages/java"),
+  python: () => import("highlight.js/lib/languages/python"),
+  javascript: () => import("highlight.js/lib/languages/javascript"),
+  typescript: () => import("highlight.js/lib/languages/typescript"),
+  sql: () => import("highlight.js/lib/languages/sql"),
+  bash: () => import("highlight.js/lib/languages/bash"),
+  json: () => import("highlight.js/lib/languages/json"),
+  haskell: () => import("highlight.js/lib/languages/haskell"),
+} as const;
+const grammarLoads = new Map<string, Promise<Hljs>>();
+
+const highlightable = (language: string): language is keyof typeof grammars => Object.hasOwn(grammars, language);
+
+export function loadHighlight(language: string) {
+  if (!highlightable(language)) return Promise.reject(new Error(`Linguaggio senza evidenziazione: ${language}`));
+  hljsLoad ??= import("highlight.js/lib/core").then((core) => (hljsReady = core.default));
+  let load = grammarLoads.get(language);
+  if (!load) {
+    load = Promise.all([hljsLoad, grammars[language]()]).then(([h, grammar]) => {
+      if (!h.getLanguage(language)) h.registerLanguage(language, grammar.default);
+      return h;
+    });
+    grammarLoads.set(language, load);
+  }
+  return load;
 }
 
 function useLoaded<T>(load: () => Promise<T>, ready: T | null, needed: boolean) {
@@ -54,11 +70,18 @@ export function Tex({ tex, display = false }: { tex: string; display?: boolean }
 }
 
 export function Code({ code, language }: { code: string; language: string }) {
-  const known = language !== "plain" && language !== "pseudocode";
-  const hljs = useLoaded(loadHighlight, hljsReady, known);
+  const known = highlightable(language);
+  const ready = known && hljsReady?.getLanguage(language) ? hljsReady : null;
+  const [, setLoaded] = useState(0);
+  useEffect(() => {
+    if (!known || ready) return;
+    let active = true;
+    void loadHighlight(language).then(() => { if (active) setLoaded((n) => n + 1); }, () => undefined);
+    return () => { active = false; };
+  }, [known, ready, language]);
   const label = language === "plain" ? "testo" : language;
-  if (!known || !hljs || !hljs.getLanguage(language)) return <pre className="code" data-lang={label}><code>{code}</code></pre>;
-  const html = hljs.highlight(code, { language, ignoreIllegals: true }).value;
+  if (!ready) return <pre className="code" data-lang={label}><code>{code}</code></pre>;
+  const html = ready.highlight(code, { language, ignoreIllegals: true }).value;
   // highlight.js escapes the source and only adds <span class="hljs-…">.
   return <pre className="code" data-lang={label}><code className={`hljs language-${language}`} dangerouslySetInnerHTML={{ __html: html }} /></pre>;
 }

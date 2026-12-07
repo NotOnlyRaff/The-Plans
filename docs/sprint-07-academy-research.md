@@ -2,15 +2,15 @@
 
 Consultazione: 7 dicembre 2026. Strumenti realmente disponibili in questo ambiente: ricerca web e lettura di pagine pubbliche, GitHub (`gh api`), Playwright con Chromium headless (SwiftShader), PostgreSQL 16 isolato. Notion **non** è stato interrogato: nessuna pagina dedicata a THE ACADEMY è stata indicata e il prompt chiede di non esplorare il workspace personale; l'importatore è stato sviluppato su fixture sintetiche. Nessun servizio a pagamento, nessuna chiamata AI reale.
 
-Questa nota conserva solo ciò che ha cambiato una decisione. Le applicazioni citate sono state studiate come riferimento di flusso, non copiate (né interfacce, né testi, né asset).
+Questa nota conserva solo ciò che ha cambiato una decisione. Le applicazioni citate sono state studiate come riferimento di flusso, non copiate (né interfacce, né testi, né asset). I documenti di ateneo consultati sono pubblici, ma qui non sono nominati: il repository è pubblico e non deve ricondurre al percorso di studi del proprietario.
 
 ## 1. Organizzazione universitaria (Research Job A)
 
 | Fonte | Cosa conta per THE ACADEMY |
 |---|---|
 | [MyStudyLife, tour](https://mystudylife.com/tour/) | Corsi con data di inizio e fine, aula/docente/link online, orari a rotazione, periodi e vacanze, esami con conto alla rovescia e attività di ripasso collegate all'esame, avviso di conflitto lezione/esame, un solo calendario per lezioni, compiti ed esami. |
-| [Guida triennale Informatica Federico II 2026/27](https://informatica.dieti.unina.it/images/guide-studenti/GuidaTriennaleInformatica-26-27_v1.pdf) | Esempio reale di manifesto: 3 anni, 2 semestri, 180 CFU; insegnamenti da 6/9/12 CFU; idoneità senza voto (lingua inglese); tirocinio e prova finale in CFU; cinque sessioni ordinarie e due di recupero; propedeuticità («un esame non può essere registrato senza le propedeuticità superate»). |
-| [Regolamento didattico L-31 Federico II](https://informatica.dieti.unina.it/images/regolamenti/N86-Regolamento-24-25.pdf) (consultato come indice) | Il regolamento è la fonte ufficiale; l'app non deve dedurne le regole ma documentarle. |
+| Guida pubblica di un corso triennale di Informatica (a.a. 2026/27) | Esempio reale di manifesto: 3 anni, 2 semestri, 180 CFU; insegnamenti da 6/9/12 CFU; idoneità senza voto (lingua inglese); tirocinio e prova finale in CFU; cinque sessioni ordinarie e due di recupero; propedeuticità («un esame non può essere registrato senza le propedeuticità superate»). |
+| Regolamento didattico pubblico di un corso della classe L-31 (consultato come indice) | Il regolamento è la fonte ufficiale; l'app non deve dedurne le regole ma documentarle. |
 
 Decisioni:
 
@@ -18,7 +18,7 @@ Decisioni:
 - **Idoneità**: un esame può essere `pass_fail` (nessun voto, nessun effetto sulla media).
 - **Propedeuticità**: si registrano come relazioni documentate con la loro nota di fonte; l'app le mostra, non le impone.
 - **Lezioni**: serie settimanali con periodo di validità; le modifiche future chiudono la serie e ne aprono un'altra (lo storico resta), le eccezioni riguardano singole occorrenze. Ogni occorrenza è un evento del calendario canonico, così conflitti, disponibilità e riposo protetto restano quelli di Temporal Command. La frequenza non si presume: `attendance` resta vuota finché l'utente non la indica.
-- **Nessun piano di studi precompilato**: gli esempi della Federico II servono solo a verificare che il modello copra casi reali (CFU 6/9/12, idoneità, propedeuticità, sessioni).
+- **Nessun piano di studi precompilato**: i manifesti consultati servono solo a verificare che il modello copra casi reali (CFU 6/9/12, idoneità, propedeuticità, sessioni).
 
 ## 2. Organizzazione della conoscenza (Research Job B)
 
@@ -43,7 +43,7 @@ Non adottati: database configurabili stile Notion, grafo visuale, plugin, sincro
 | **Editor a blocchi proprio** | — | Formato JSON versionato (`academy-blocks/1`), un `textarea` per blocco in modifica, rendering React senza `innerHTML` (tranne l'output KaTeX con `trust: false`), undo/redo a livello di documento, zero dipendenze. Copre paragrafi, titoli, liste, checklist, citazioni, tabelle, immagini, formule, codice, link, allegati, callout didattici. | **Scelto.** |
 
 - **Formule**: [KaTeX](https://npmjs.com/package/katex) (MIT) invece di MathJax: rendering sincrono, nessun DOM interno da osservare, output HTML statico. Caricato in un chunk separato solo quando una pagina contiene formule; i font si scaricano solo se usati.
-- **Codice**: highlight.js core (BSD-3) con poche grammatiche registrate a mano (C, C++, Java, Python, JavaScript/TypeScript, SQL, Bash, JSON), caricato in un chunk separato solo con blocchi di codice. Shiki usa grammatiche TextMate e un motore più costoso ([TanStack Highlight, confronto](https://tanstack.com/highlight/latest/docs/comparison)); Prism richiede plugin per lo stesso risultato. Nessuna esecuzione di codice.
+- **Codice**: highlight.js core (BSD-3) con poche grammatiche registrate a mano (C, C++, Java, Python, JavaScript, TypeScript, SQL, Bash, JSON, Haskell), caricato in un chunk separato solo con blocchi di codice; ogni grammatica è un chunk a sé e si scarica solo per il linguaggio usato. Shiki usa grammatiche TextMate e un motore più costoso ([TanStack Highlight, confronto](https://tanstack.com/highlight/latest/docs/comparison)); Prism richiede plugin per lo stesso risultato. Nessuna esecuzione di codice.
 - **PDF**: visualizzatore nativo del browser (`<iframe>` sul file servito `inline` con `#page=N`), nessuna dipendenza. PDF.js aggiungerebbe un worker di grandi dimensioni per un bisogno (leggere, saltare a pagina) che i browser desktop coprono già. Su browser senza visualizzatore integrato resta il link «Apri / Scarica»: non si simula un supporto inesistente.
 - **Formati Office** (docx, pptx): non caricati come file (la verifica dei magic byte canonica ammette PDF, PNG, JPEG); si archiviano come riferimento/URL. Le slide vanno esportate in PDF.
 
@@ -84,7 +84,7 @@ Riferimenti visivi consultati solo come ispirazione: legature in pelle con impre
 - **Rendering**: trasformazioni CSS 3D con prospettiva e una sola «foglia» animata durante lo sfogliamento (`rotateY` attorno al dorso, ombre a gradiente sulle due facce). Three.js/React Three Fiber scartati: un libro è un oggetto quasi planare e il 3D completo non aggiunge realismo proporzionato al costo; THE BODY usa già `three` per l'anatomia, ma solo nel suo chunk.
 - **StPageFlip** ([README](https://cdn.jsdelivr.net/npm/page-flip@2.0.7/README.md)) scartato: gestisce le pagine come DOM o canvas propri fuori da React, il che renderebbe difficili editor, focus e stato delle bozze dentro le pagine.
 - **Spessore**: il blocco delle pagine cresce con il numero di capitoli e pagine reali (il libro «cresce con le conoscenze»).
-- **Segnalibri**: tre materiali (nastro di gros-grain con coda a coda di rondine, cartoncino avorio con fascia colorata, linguetta in pelle impunturata). Sporgono dal taglio superiore del blocco pagine; quelli dei capitoli già superati stanno sulla pila sinistra, gli altri a destra, come in un libro reale. Etichetta breve (max 4 caratteri) e simbolo; nome completo in tooltip, indice e lettore di schermo.
+- **Segnalibri**: tre materiali, ognuno nel punto in cui un segnalibro reale di quel tipo sporge da un libro: il **cartoncino** avorio con fascia colorata esce dal taglio di testa, il **nastro** di gros-grain con coda a coda di rondine pende dal taglio di piede, la **linguetta in pelle** impunturata sporge dal taglio esterno (davanti). Quelli dei capitoli già superati stanno dal lato sinistro, gli altri a destra, come in un libro reale; il segnalibro del capitolo aperto non sporge: è il nastro adagiato nella piega centrale, tra le due pagine. Etichetta breve (max 4 caratteri) e simbolo; nome completo in tooltip, nell'indice e per il lettore di schermo.
 
 ## 8. Disposizione (Research Job H)
 
