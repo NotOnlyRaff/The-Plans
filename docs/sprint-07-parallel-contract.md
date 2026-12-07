@@ -1,6 +1,6 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.0.0 · 7 dicembre 2026
+**Versione del contratto:** 1.1.0 · 7 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
 **Mondi coperti:** THE BODY (area `allenamento-fisico`) e THE ACADEMY (area `universita`, non ancora avviato).
 
@@ -149,3 +149,7 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 - **SHA da usare per THE ACADEMY: `31f3113cf1be22ed3f397480b27371dbbefc0560`** («Sprint 07.0: Personal Worlds parallel contract and shared foundations»), figlio diretto di `8203a8a` su `dev`.
 - Viene pubblicato con il ramo di lavoro di THE BODY (`claude/project-thread-vux9vd` nell'ambiente cloud; `feature/world-body` in locale). Usare lo SHA, non la punta del ramo, che contiene anche il lavoro specialistico di THE BODY.
 - Fondamenta verificate su PostgreSQL 16 isolato: migrazione `0021` applicata, 184 test API (1 saltato, DPAPI) e 95 test web superati, lint e typecheck puliti.
+
+## Modifiche del contratto
+
+- **1.1.0** (ramo di THE BODY): `WorldErrorBody` in `world-registry.d.ts` usa `message` invece di `error`, come già inviato da `worldRoute`. `attachmentName` viene esportata da `mission/attachmentRoutes.ts` per il riuso. Il blocco ESLint per `tools/**/*.mjs` resta comune. THE ACADEMY, partito dalla 1.0.0, si allinea leggendo `message` negli errori. I dettagli sono in [sprint-07-body-summary.md](sprint-07-body-summary.md) §6.

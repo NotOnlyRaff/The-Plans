@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { BodyExerciseSummary, BodyPlanBlock, BodyPlanDay, BodyPlanExercise, BodyPlanPhase, BodyPlanSession, BodyPlanWeek, BodyPrescription, BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts/world-body";
-import { RequestError, versionConflict } from "../../missions/missionClient";
+import { RequestError, useMissionData, versionConflict } from "../../missions/missionClient";
 import { worldHref } from "../registry";
 import { bodySend, formatDate, patternLabel, useBody } from "./api";
 
@@ -106,6 +106,7 @@ function ProgramView({ id, navigate }: { id: string; navigate: (path: string, pa
         </div>
       </header>
       {p.notes && <p className="lead">{p.notes}</p>}
+      {p.goalId && <p className="body-note">Collegata a un obiettivo dell’area Allenamento Fisico · <a href="#/settori/allenamento-fisico">apri l’area</a></p>}
       <section className="versions" aria-label="Versioni">
         <label>Versione <select value={version ?? p.currentVersion} onChange={(e) => setVersion(Number(e.target.value))}>
           {p.versions.map((v) => <option key={v.number} value={v.number}>v{v.number} · {formatDate(v.createdAt)}{v.note ? ` · ${v.note}` : ""}{v.number === p.currentVersion ? " (corrente)" : ""}</option>)}
@@ -189,6 +190,8 @@ function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | n
   const [title, setTitle] = useState(program?.title ?? "");
   const [kind, setKind] = useState<BodyProgramInput["kind"]>(program?.kind ?? "weekly");
   const [notes, setNotes] = useState(program?.notes ?? "");
+  const [goalId, setGoalId] = useState(program?.goalId ?? "");
+  const area = useMissionData<{ goals: { id: string; title: string; status?: string }[] }>("/worlds/allenamento-fisico");
   const [structure, setStructure] = useState<BodyProgramStructure>(program?.structure ?? templateStructure("weekly"));
   const [versionNote, setVersionNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +204,7 @@ function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | n
 
   const save = async () => {
     setError(null);
-    const body: BodyProgramInput = { title, kind, notes, structure, versionNote, ...(program ? { version: program.version } : {}) };
+    const body: BodyProgramInput = { title, kind, notes, goalId: goalId || null, taskId: program?.taskId ?? null, structure, versionNote, ...(program ? { version: program.version } : {}) };
     try {
       if (program) { await bodySend(`/programs/${program.id}`, "PUT", body); onDone?.(); }
       else { const r = await bodySend<{ id: string }>("/programs", "POST", body); navigate(`schede/${r.id}`); }
@@ -227,6 +230,10 @@ function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | n
           </select></label>
         </div>
         <label>Note<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} /></label>
+        <label>Obiettivo collegato (facoltativo)<select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+          <option value="">Nessuno</option>
+          {(area.data?.goals ?? []).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+        </select></label>
         {program && <label>Nota di versione<input value={versionNote} maxLength={300} onChange={(e) => setVersionNote(e.target.value)} placeholder="Cosa cambia in questa versione" /></label>}
       </div>
       {error && <p className="body-error" role="alert">{error}</p>}
