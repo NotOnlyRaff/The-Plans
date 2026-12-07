@@ -19,7 +19,7 @@ export function attachmentType(data: Buffer) {
   throw new MissionError(415, "Formato non supportato. Usa un PDF, PNG o JPEG valido.");
 }
 
-function attachmentName(header: unknown) {
+export function attachmentName(header: unknown) {
   if (typeof header !== "string") invalid("Nome allegato mancante.");
   let name: string;
   try { name = decodeURIComponent(header).normalize("NFC").trim(); }

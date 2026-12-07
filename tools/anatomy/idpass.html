@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0"><script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"; import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+THREE.ColorManagement.enabled=false; const W=500,H=1000; const r=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true}); r.setPixelRatio(1); r.outputColorSpace=THREE.LinearSRGBColorSpace; r.setSize(W,H); document.body.appendChild(r.domElement);
+const l=new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
+l.load('out/body.glb',g=>{ const root=g.scene; const add=[]; const ids=[];
+ const mat=(i)=>new THREE.MeshBasicMaterial({color:new THREE.Color(((i>>16)&255)/255,((i>>8)&255)/255,(i&255)/255)});
+ root.updateMatrixWorld(true);
+ const meshes=[]; root.traverse(o=>{ if(o.isMesh) meshes.push(o); });
+ for(const o of meshes){ ids.push({id:o.name,side:o.userData.side==='right'?'r':'m',kind:o.userData.kind}); o.material=mat(ids.length); o.material.side=THREE.DoubleSide;
+  if(o.userData.side==='right'){ const m=o.clone(); ids.push({id:o.name,side:'l',kind:o.userData.kind}); m.material=mat(ids.length); m.material.side=THREE.DoubleSide; const gr=new THREE.Group(); gr.scale.x=-1; gr.add(m); add.push(gr);} }
+ add.forEach(m=>root.add(m)); const s=new THREE.Scene(); s.add(root);
+ const out={ids,views:{}}; 
+ for(const v of ['front','back']){ const c=new THREE.OrthographicCamera(-0.5,0.5,1.0,-1.0,0.01,10); c.position.set(0,0,v==='front'?3:-3); c.lookAt(0,0,0); r.setClearColor(0x000000,1); r.render(s,c);
+  const gl=r.getContext(); const px=new Uint8Array(W*H*4); gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,px);
+  const lab=new Uint16Array(W*H); for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=((H-1-y)*W+x)*4; lab[y*W+x]=(px[i]<<16)|(px[i+1]<<8)|px[i+2];}
+  out.views[v]=Array.from(lab); }
+ window.__out=out; document.title='done'; });
+</script></body></html>

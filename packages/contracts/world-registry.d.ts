@@ -22,7 +22,7 @@ export interface WorldDescriptor {
 
 /** Error body of every world route (same shape as the mission routes). */
 export interface WorldErrorBody {
-  error: string;
+  message: string;
   /** Present on 409: the current version, so the client can keep its draft and compare. */
   current?: unknown;
 }

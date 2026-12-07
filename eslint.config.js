@@ -7,6 +7,11 @@ export default tseslint.config(
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {
+    // Sprint 07 · offline anatomy pipeline (Node scripts + one page rendered in headless Chromium).
+    files: ["tools/**/*.mjs"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly", Buffer: "readonly", document: "readonly", window: "readonly" } },
+  },
+  {
     ...reactHooks.configs.flat.recommended,
     files: ["apps/web/src/**/*.{ts,tsx}"],
   },
