@@ -9,7 +9,7 @@ import { createExercise, setExerciseArchived, updateExercise, writeNotes } from 
 import { deleteFile, fileRow, fileStream, storeFile } from "./files.js";
 import * as health from "./health.js";
 import { applyImport, cancelImport, parseFiles, previewImport } from "./notion.js";
-import { exerciseHistory, overview, trainedExercises } from "./performance.js";
+import { exerciseHistory, overview, trainedExercises, trainingMap } from "./performance.js";
 import { compareVersions, createProgram, duplicateProgram, listPrograms, parseProgram, planSession, programDetail, setProgramStatus, updateProgram } from "./programs.js";
 import * as sessions from "./sessions.js";
 import { text } from "./validate.js";
@@ -78,6 +78,7 @@ export function registerBodyRoutes(app: FastifyInstance, pool: Pool) {
 
   // ── Performance history ─────────────────────────────────────────────────
   get("/overview", async () => overview(pool));
+  get("/training-map", async (r) => trainingMap(pool, Math.min(3650, Math.max(1, Number(r.query.days) || 28))));
   get("/history/exercises", async () => ({ items: await trainedExercises(pool) }));
   get("/history/exercises/:id", async (r) => exerciseHistory(pool, stringValue(r.params.id, "esercizio", 80, true)));
 

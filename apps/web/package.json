@@ -14,13 +14,15 @@
     "@the-plan/contracts": "workspace:*",
     "motion": "^12.23.25",
     "react": "^19.2.1",
-    "react-dom": "^19.2.1"
+    "react-dom": "^19.2.1",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.17",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.0.0",
     "tailwindcss": "^4.1.17",
     "vite": "^8.0.0",

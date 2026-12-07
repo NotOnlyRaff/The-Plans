@@ -100,6 +100,8 @@ export interface BodyExercise extends BodyExerciseSummary {
   version: number;
   /** Catalog alternatives with the same pattern and overlapping primary muscles. */
   alternatives: { id: string; nameIt: string; shared: string[] }[];
+  /** Italian names of the ids in regressions/progressions (an id missing here is shown as is). */
+  variantNames: Record<string, string>;
 }
 
 export interface BodyExerciseInput {

@@ -25,7 +25,7 @@ function structureList(raw: unknown) {
 }
 
 export async function listInjuries(db: Queryable, archived: boolean): Promise<BodyInjurySummary[]> {
-  return (await db.query<BodyInjurySummary>(`select i.id,i.title,i.side,i.status,i.onset_on as "onsetOn",i.onset_precision as "onsetPrecision",
+  return (await db.query<BodyInjurySummary>(`select i.id,i.title,i.side,i.status,i.onset_on::text as "onsetOn",i.onset_precision as "onsetPrecision",
       coalesce((select array_agg(s.structure_id order by s.structure_id) from the_plan.body_injury_structures s where s.injury_id=i.id), '{}') as structures,
       (select count(*)::int from the_plan.body_injury_events e where e.injury_id=i.id) as events, i.archived_at is not null as archived, i.version
     from the_plan.body_injuries i where ($1 or i.archived_at is null) order by i.archived_at nulls first, i.onset_on desc nulls last, i.created_at desc`, [archived])).rows;
@@ -85,7 +85,7 @@ export async function injuryDetail(db: Queryable, id: string): Promise<BodyInjur
   const notes = (await db.query("select notes from the_plan.body_injuries where id=$1", [id])).rows[0].notes as string;
   const files = (await db.query(`select id,owner_id as "ownerId",title,mime,author,license,source_url as "sourceUrl",origin from the_plan.body_files where owner_kind='injury_event' and deleted_at is null
     and owner_id in (select id::text from the_plan.body_injury_events where injury_id=$1)`, [id])).rows;
-  const timeline = (await db.query<BodyInjuryEvent>(`select e.id,e.kind,e.title,e.occurred_on as "occurredOn",e.precision,e.side,e.details,e.professional,e.supersedes,
+  const timeline = (await db.query<BodyInjuryEvent>(`select e.id,e.kind,e.title,e.occurred_on::text as "occurredOn",e.precision,e.side,e.details,e.professional,e.supersedes,
       (select n.id from the_plan.body_injury_events n where n.supersedes=e.id) as "supersededBy",e.created_at as "createdAt"
     from the_plan.body_injury_events e where e.injury_id=$1 order by e.occurred_on nulls last, e.created_at`, [id])).rows
     .map((e) => ({ ...e, files: files.filter((f) => f.ownerId === e.id).map((f) => ({ ...f, ownerId: undefined, url: `/world/body/files/${f.id}` })) }));
@@ -95,13 +95,13 @@ export async function injuryDetail(db: Queryable, id: string): Promise<BodyInjur
 }
 
 async function journeysOf(db: Queryable, injuryId: string): Promise<BodyJourney[]> {
-  const journeys = (await db.query(`select id,injury_id as "injuryId",title,status,indicated_by as "indicatedBy",started_on as "startedOn",notes,version
+  const journeys = (await db.query(`select id,injury_id as "injuryId",title,status,indicated_by as "indicatedBy",started_on::text as "startedOn",notes,version
     from the_plan.body_recovery_journeys where injury_id=$1 order by created_at`, [injuryId])).rows;
   const out: BodyJourney[] = [];
   for (const j of journeys) {
-    const phases = (await db.query(`select id,position,title,goals,criteria,status,started_on as "startedOn",ended_on as "endedOn",version from the_plan.body_recovery_phases where journey_id=$1 order by position`, [j.id])).rows;
+    const phases = (await db.query(`select id,position,title,goals,criteria,status,started_on::text as "startedOn",ended_on::text as "endedOn",version from the_plan.body_recovery_phases where journey_id=$1 order by position`, [j.id])).rows;
     const restrictions = (await db.query(`select id,phase_id as "phaseId",description,structure_id as "structureId",movement_id as "movementId",exercise_id as "exerciseId",limit_text as "limitText",
-      valid_from as "validFrom",valid_to as "validTo",source,lifted_at as "liftedAt" from the_plan.body_restrictions where journey_id=$1 order by created_at`, [j.id])).rows;
+      valid_from::text as "validFrom",valid_to::text as "validTo",source,lifted_at as "liftedAt" from the_plan.body_restrictions where journey_id=$1 order by created_at`, [j.id])).rows;
     out.push({ ...j, phases, restrictions });
   }
   return out;
@@ -173,7 +173,7 @@ export async function liftRestriction(db: Queryable, id: string) {
 }
 
 export async function listMeasurements(db: Queryable, injuryId: string | null): Promise<BodyMeasurement[]> {
-  return (await db.query(`select m.id,m.injury_id as "injuryId",m.measured_on as "measuredOn",m.kind,m.label,m.side,m.value::float8 as value,m.unit,m.method,m.source,m.context,m.supersedes,
+  return (await db.query(`select m.id,m.injury_id as "injuryId",m.measured_on::text as "measuredOn",m.kind,m.label,m.side,m.value::float8 as value,m.unit,m.method,m.source,m.context,m.supersedes,
       (select n.id from the_plan.body_measurements n where n.supersedes=m.id) as "supersededBy"
     from the_plan.body_measurements m where ($1::uuid is null or m.injury_id=$1) order by m.measured_on, m.created_at`, [injuryId])).rows;
 }
@@ -194,7 +194,7 @@ export async function addMeasurement(db: Queryable, raw: unknown) {
 }
 
 export async function listJournal(db: Queryable, injuryId: string | null): Promise<BodyJournalEntry[]> {
-  return (await db.query(`select id,injury_id as "injuryId",entry_on as "entryOn",pain,swelling,sleep,notes,version from the_plan.body_journal
+  return (await db.query(`select id,injury_id as "injuryId",entry_on::text as "entryOn",pain,swelling,sleep,notes,version from the_plan.body_journal
     where ($1::uuid is null or injury_id=$1) order by entry_on desc, created_at desc limit 365`, [injuryId])).rows;
 }
 

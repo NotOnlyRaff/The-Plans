@@ -5,7 +5,7 @@ import { ancestors } from "./content/index.js";
 import { assertExercises, history } from "./programs.js";
 import { num, prescription, side, text } from "./validate.js";
 
-const summaryColumns = `s.id,s.title,s.status,s.program_id as "programId",s.program_version as "programVersion",s.planned_for as "plannedFor",
+const summaryColumns = `s.id,s.title,s.status,s.program_id as "programId",s.program_version as "programVersion",s.planned_for::text as "plannedFor",
   s.calendar_event_id as "calendarEventId",s.started_at as "startedAt",s.ended_at as "endedAt",
   (s.active_seconds + coalesce(extract(epoch from now()-s.running_since)::int,0)) as "activeSeconds",s.version`;
 

@@ -11,7 +11,7 @@ const regionOf = (id: string) => [id, ...ancestors(id)].find((s) => structures.f
 export async function overview(db: Queryable): Promise<BodyOverview> {
   const counts = (await db.query<{ status: string; n: number }>("select status,count(*)::int as n from the_plan.body_sessions group by status")).rows;
   const n = (s: string) => counts.find((c) => c.status === s)?.n ?? 0;
-  const nextSessions = (await db.query(`select s.id,s.title,s.status,s.program_id as "programId",s.program_version as "programVersion",s.planned_for as "plannedFor",
+  const nextSessions = (await db.query(`select s.id,s.title,s.status,s.program_id as "programId",s.program_version as "programVersion",s.planned_for::text as "plannedFor",
       s.calendar_event_id as "calendarEventId",s.started_at as "startedAt",s.ended_at as "endedAt",s.active_seconds as "activeSeconds",s.version
     from the_plan.body_sessions s where s.status='planned' and (s.planned_for is null or s.planned_for>=current_date) order by s.planned_for nulls last, s.created_at limit 5`)).rows;
   const weeks = (await db.query<{ week: string; sessions: number; sets: number }>(`select to_char(date_trunc('week', s.ended_at),'YYYY-MM-DD') as week, count(distinct s.id)::int as sessions,
@@ -67,4 +67,14 @@ export async function trainedExercises(db: Queryable) {
   return (await db.query<{ id: string; nameIt: string; sessions: number; last: string }>(`select e.id, e.name_it as "nameIt", count(distinct s.id)::int as sessions, max(to_char(s.started_at,'YYYY-MM-DD')) as last
     from the_plan.body_set_logs l join the_plan.body_session_exercises x on x.id=l.session_exercise_id join the_plan.body_sessions s on s.id=x.session_id join the_plan.body_exercises e on e.id=x.exercise_id
     where l.deleted_at is null group by e.id order by max(s.started_at) desc`)).rows;
+}
+
+/** Real work sets per trained structure (primary muscles of logged exercises) in the last `days` days: drives the Training/Performance body maps. */
+export async function trainingMap(db: Queryable, days: number) {
+  const rows = (await db.query<{ data: { primary?: string[] }; sets: number }>(`select e.data, count(l.id)::int as sets from the_plan.body_set_logs l
+    join the_plan.body_session_exercises x on x.id=l.session_exercise_id join the_plan.body_sessions s on s.id=x.session_id join the_plan.body_exercises e on e.id=x.exercise_id
+    where l.deleted_at is null and l.kind<>'warmup' and s.status in ('completed','in_progress','paused') and l.logged_at >= now() - make_interval(days => $1) group by e.id, e.data`, [days])).rows;
+  const sets: Record<string, number> = {};
+  for (const row of rows) for (const id of row.data.primary ?? []) sets[id] = (sets[id] ?? 0) + row.sets;
+  return { days, sets };
 }

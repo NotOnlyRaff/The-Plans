@@ -146,7 +146,7 @@ export function registerBodyAgent() {
     parameters: {},
     async run({ pool }) {
       const injuries = await readOnly(pool, (db) => listInjuries(db, false));
-      const restrictions = await readOnly(pool, async (db) => (await db.query(`select r.description,r.limit_text as "limitText",r.source,r.valid_to as "validTo" from the_plan.body_restrictions r
+      const restrictions = await readOnly(pool, async (db) => (await db.query(`select r.description,r.limit_text as "limitText",r.source,r.valid_to::text as "validTo" from the_plan.body_restrictions r
         join the_plan.body_recovery_journeys j on j.id=r.journey_id where r.lifted_at is null and j.status in ('active','paused')`)).rows);
       return {
         data: { injuries, restrictions, note: "Dati sanitari del proprietario: non valutare idoneità, non suggerire diagnosi o terapie; rimanda sempre al professionista che lo segue." },

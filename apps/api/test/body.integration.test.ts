@@ -117,6 +117,7 @@ describe.skipIf(!url)("THE BODY · API on disposable PostgreSQL (synthetic data,
     expect(legs.items.map((e: Json) => e.id)).toContain("romanian-deadlift");
     expect(legs.items.every((e: Json) => e.pattern === "hinge")).toBe(true);
     const detail = await req("GET", "/world/body/exercises/back-squat");
+    expect(detail.variantNames["goblet-squat"]).toBe("Goblet squat");
     expect(detail.alternatives.length).toBeGreaterThan(0);
     expect(detail.media).toEqual([]);
     await req("PUT", "/world/body/exercises/back-squat", { nameIt: "x", pattern: "squat", primary: ["quadriceps"] }, 403);
@@ -142,6 +143,7 @@ describe.skipIf(!url)("THE BODY · API on disposable PostgreSQL (synthetic data,
     const diff = await req("GET", `/world/body/programs/${created.id}/compare?from=1&to=2`);
     expect(diff.changes.some((c: Json) => c.kind === "changed" && c.before.includes("back-squat") && c.after.includes("front-squat"))).toBe(true);
     const session = await req("GET", `/world/body/sessions/${planned.id}`);
+    expect(session.plannedFor).toBe("2030-01-07");
     expect(session.programVersion).toBe(1);
     expect(session.exercises[0].exerciseId).toBe("back-squat");
     expect(session.calendarEventId).toBeTruthy();
@@ -154,6 +156,8 @@ describe.skipIf(!url)("THE BODY · API on disposable PostgreSQL (synthetic data,
   });
 
   it("runs a Live Workout with pause/resume, real sets, substitution and history that template edits never change (paths J–M)", async () => {
+    // The disposable database may hold a live session from manual checks: one live session at a time is the rule under test.
+    await pool.query("update the_plan.body_sessions set status='abandoned', running_since=null, ended_at=now() where status in ('in_progress','paused')");
     const created = await req("POST", "/world/body/programs", program(`Live ${tag}`), 201);
     const planned = await req("POST", `/world/body/programs/${created.id}/schedule`, { path: "base/w1/d3/s1" }, 201);
     let s = await req("POST", `/world/body/sessions/${planned.id}/transition`, { action: "start" });
@@ -201,6 +205,8 @@ describe.skipIf(!url)("THE BODY · API on disposable PostgreSQL (synthetic data,
     await req("POST", "/world/body/measurements", { injuryId: injury.id, measuredOn: "2020-05-01", kind: "rom", label: "Flessione ginocchio", side: "left", value: 95, unit: "°", method: "goniometro", source: "professional" }, 201);
     const detail = await req("GET", `/world/body/injuries/${injury.id}`);
     expect(detail.onsetPrecision).toBe("month");
+    // Calendar dates travel as plain YYYY-MM-DD strings, never as timestamps shifted by the server time zone.
+    expect(detail.onsetOn).toBe("2020-03-01");
     expect(detail.timeline).toHaveLength(3);
     const original = detail.timeline.find((e: Json) => e.id === first.id);
     expect(original.supersededBy).toBeTruthy();

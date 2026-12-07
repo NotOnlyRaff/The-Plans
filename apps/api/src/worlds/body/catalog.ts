@@ -147,12 +147,14 @@ export async function exerciseDetail(db: Queryable, id: string): Promise<BodyExe
   const primaryFamilies = new Set(primary.flatMap((p) => [p, ...ancestors(p).slice(0, 1)]));
   const alternatives = others.map((o) => ({ id: o.id, nameIt: o.name_it, shared: list(o.data.primary).filter((p) => primaryFamilies.has(p) || ancestors(p).slice(0, 1).some((a) => primaryFamilies.has(a))) }))
     .filter((o) => o.shared.length > 0).sort((a, b) => b.shared.length - a.shared.length || a.nameIt.localeCompare(b.nameIt, "it")).slice(0, 8);
+  const variantIds = [...list(d.regressions), ...list(d.progressions)];
+  const variantNames: Record<string, string> = Object.fromEntries((await db.query<{ id: string; name_it: string }>("select id,name_it from the_plan.body_exercises where id = any($1::text[])", [variantIds])).rows.map((v) => [v.id, v.name_it]));
   return {
     ...toSummary(row), aliases: list(d.aliases), secondary: list(d.secondary), stabilizers: list(d.stabilizers), movements: list(d.movements),
     summary: String(d.summary ?? ""), setup: String(d.setup ?? ""), execution: list(d.execution), cues: list(d.cues), errors: list(d.errors),
     regressions: list(d.regressions), progressions: list(d.progressions), ...(typeof d.note === "string" ? { note: d.note } : {}),
     ...(personalNotes ? { personalNotes } : {}),
-    media, version: row.version, alternatives,
+    media, version: row.version, alternatives, variantNames,
   };
 }
 
