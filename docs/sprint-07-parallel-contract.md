@@ -4,6 +4,8 @@
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
 **Mondi coperti:** THE BODY (area `allenamento-fisico`) e THE ACADEMY (area `universita`, non ancora avviato).
 
+> **Aggiornamento del 7 dicembre 2026.** Il proprietario ha sospeso lo sviluppo parallelo: THE ACADEMY è stato sviluppato da un solo assistente, in sequenza dopo THE BODY. Quindi la migrazione è direttamente la `0023_world_academy` (nessuna rigenerazione all'integrazione), il ramo è quello di sessione `claude/project-thread-4wevh7` invece di `feature/world-academy`, e l'unico file di THE BODY toccato è `body/notion.ts`, per spostare il parser CSV in `apps/api/src/worlds/csv.ts`, condiviso dai due import. Vedi la [sintesi di THE ACADEMY](sprint-07-academy-summary.md). Le regole di proprietà qui sotto restano valide per un'eventuale ripresa dello sviluppo parallelo.
+
 Questo documento è il passaggio di consegne per sviluppare due mondi specialistici in parallelo senza toccare gli stessi file. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
 
 ## 1. Checkpoint

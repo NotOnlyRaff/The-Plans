@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.2.1 · 7 dicembre 2026
+**Versione:** 1.3.0 · 7 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** PR #1 da `100585f` e checkpoint locale `1b63272`, integrati su `dev`. Lo SHA finale è nel rapporto.
-**Lavoro successivo:** Sprint 07 · Personal Worlds, **non avviato e non autorizzato** finché il proprietario non lo assegna.
+**Checkpoint di origine:** `dev` a `3a9b99e` (Sprint 07.0 e THE BODY, PR #2) più THE ACADEMY in commit locali sul ramo `claude/project-thread-4wevh7`, non ancora pubblicati. Lo SHA finale è nel rapporto.
+**Lavoro successivo:** revisione di THE ACADEMY con il proprietario, poi push e PR verso `dev` solo su sua autorizzazione. Gli altri quattro mondi dello Sprint 07 **non sono avviati né autorizzati** finché il proprietario non li assegna.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -126,6 +126,8 @@ Non leggere, copiare, esportare o modificare dati reali, token, segreti, allegat
 
 La fase precedente utilizzava branch/worktree separati per sviluppi paralleli; ha funzionato ma ha aumentato il costo di integrazione. **La decisione attuale è un solo branch operativo `dev`, un solo assistente in scrittura alla volta.** Non creare nuovi branch/worktree, non effettuare push, non modificare `main`, salvo nuova autorizzazione esplicita. Lasciare gli eventuali branch e tag storici intatti.
 
+Nello Sprint 07 l'ambiente remoto impone un ramo di sessione per incarico (`claude/…`): il lavoro arriva su `dev` tramite PR, solo dopo l'autorizzazione del proprietario (THE BODY: PR #2, unita). Lo sviluppo parallelo Codex/Claude del contratto 07 è sospeso: un solo assistente in scrittura.
+
 Commit locali durante gli incarichi. Alla conclusione di ogni sprint principale, pubblicare un checkpoint remoto solo dopo autorizzazione esplicita, controllo dei segreti e dati personali nella cronologia in uscita e verifica delle divergenze. Nessun force push e nessun merge automatico in `main`.
 
 Codex e Claude si alternano in base alla continuità tecnica. Una nuova AI deve verificare se l'assistente precedente ha finito prima di scrivere. Analisi di documenti già consolidati in sola lettura è possibile, ma non giustifica modifiche concorrenti a sorgenti, migrazioni, lockfile o configurazione.
@@ -177,7 +179,7 @@ La missione, il task e il sottotask sono la stessa entità con uguali capacità.
 
 Mission Architect: editor modulare e gerarchico, non un form monolitico; struttura padre/figli visibile, creazione inline, proprietà essenziali immediatamente accessibili, dettagli avanzati progressivi. Mission Tree e Task Matrix riusano lo stesso modello. L'editor pagina/proiezione è condiviso. Apertura e ritorno devono preservare filtri, ricerca confermata e contesto dove supportato. Le proiezioni sono indipendenti nelle bozze, ma devono rispettare l'identità/versione canonica e i conflitti di scrittura. Non reintrodurre limiti silenziosi nei risultati o conteggi parziali.
 
-I mondi personali hanno già una base di contenuti specialistici (obiettivi, progetti, milestone, argomenti, risorse e registrazioni). Lo Sprint 07 li approfondirà: non ripartire da zero o creare sei database e sei task engine. Vedi sezione roadmap.
+I mondi personali hanno già una base di contenuti specialistici (obiettivi, progetti, milestone, argomenti, risorse e registrazioni). Lo Sprint 07 li approfondisce senza ripartire da zero e senza sei database o sei task engine: un framework comune dei mondi (07.0: registro web/API, `WorldShell`/`WorldHost`, permessi e proposte di mondo, migrazione `0021`) e un mondo per area che estende le entità canoniche (`topics`, `resources`, `calendar_events` tramite Temporal Command, `tasks`) invece di duplicarle. Vedi sezione roadmap.
 
 ## 7. Temporal Command (Sprint 04)
 
@@ -298,7 +300,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
 | 06 | Strategic Life Planner | 06.0–06.5 integrati e collaudati. Chiusura e verifiche in [sprint-06-summary.md](docs/sprint-06-summary.md). |
-| 07 | Personal Worlds | Approfondimento specialistico dei sei mondi; riutilizzare fondazioni 03. |
+| 07 | Personal Worlds | 07.0 e THE BODY su `dev` (PR #2). THE ACADEMY completato su ramo di sessione, in attesa di revisione e PR. Altri quattro mondi non avviati. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
 | 10 | THE PLAN 1.0 | Consolidamento, verifiche profonde, UX approvata, ottimizzazioni e documentazione finale. |
@@ -306,6 +308,12 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 ### Sprint 07 — Personal Worlds
 
 I sei mondi devono diventare ambienti realmente utili, specializzati senza perdere l'universalità del Task Engine. Riutilizzare obiettivi, progetti, argomenti, risorse, note e registrazioni già implementati. Possibili approfondimenti coerenti con le conversazioni (la specifica esatta di ciascun mondo andrà discussa con il proprietario prima dei prompt): percorsi universitari/esami/lingue, carriera e progetti/competenze, teoria musicale/pratica/produzione, testi/rime/freestyle/cultura, sessioni e recupero fisico, diario/equilibrio/comunicazione. Non introdurre prescrizioni mediche, classifiche personali, contenuti inventati come dati dell'utente o sei sistemi di pianificazione indipendenti. La base non è da ricostruire; fare un controllo mirato di cosa manca.
+
+Stato al 7 dicembre 2026:
+
+- **THE BODY** (area `allenamento-fisico`, migrazione `0022`): su `dev`. [Sintesi](docs/sprint-07-body-summary.md).
+- **THE ACADEMY** (area `universita`, migrazione `0023`, 32 tabelle `academy_*`): il Libro della Conoscenza. Libro in CSS 3D con copertina, sfoglio e tre materiali di segnalibro; pagine fisse (frontespizio, indice, Study Planner, orario, Exam Planner, segnalibri, carriera, archivio); capitoli dinamici con moduli; editor a blocchi con formule KaTeX e codice highlight.js caricati in lazy; biblioteca con PDF locali; esercizi con tentativi immutabili ed Error Journal; flashcard con scatole di Leitner documentate; Exam Lab con provenienza obbligatoria; Live Study con timer del server; panoramiche senza punteggi; JARVIS Tutor solo in modalità B (proposte confermate). Lezioni, appelli e sessioni sono eventi del calendario canonico; il piano di preparazione è una missione. [Sintesi](docs/sprint-07-academy-summary.md), [architettura](docs/sprint-07-academy-architecture.md).
+- Regole confermate per i prossimi mondi: nessuna percentuale o previsione inventata, pianificato e svolto separati, JARVIS mai in scrittura diretta, fixture sintetiche, nessun dato personale nel repository pubblico.
 
 ### Sprint 08 — Personalization Experience
 
