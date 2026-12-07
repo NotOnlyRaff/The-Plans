@@ -10,5 +10,6 @@ export type * from "./recurrence.js";
 export type * from "./worlds.js";
 export type * from "./temporal.js";
 export type * from "./ai.js";
+export type * from "./world-registry.js";
 
 export * from "./planning.js";

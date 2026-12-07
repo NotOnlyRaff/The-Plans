@@ -1,0 +1,19 @@
+{
+  "name": "the-plan-anatomy-pipeline",
+  "private": true,
+  "type": "module",
+  "description": "Offline pipeline that turns BodyParts3D STL files (CC BY-SA 2.1 JP) into the THE BODY 3D model and 2D atlas. Not part of the pnpm workspace or of the app build.",
+  "scripts": {
+    "build:model": "node build.mjs parts.tsv stl out/body.glb out/manifest.json",
+    "build:atlas": "node atlas.mjs && node trace.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "d3-contour": "4.0.3",
+    "meshoptimizer": "0.22.0",
+    "playwright-core": "1.65.2",
+    "three": "0.187.0"
+  }
+}

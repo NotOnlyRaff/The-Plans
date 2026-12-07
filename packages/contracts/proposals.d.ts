@@ -7,7 +7,19 @@
 /** Stati condivisi con il branch Mind (contratto parallelo dello Sprint 05). */
 export type ProposalStatus = "draft" | "awaiting_confirmation" | "applied" | "rejected" | "expired" | "failed";
 
-export type ProposalKind = "missions" | "planning" | "strategy";
+export type ProposalKind = "missions" | "planning" | "strategy" | "world";
+
+/**
+ * Sprint 07 · proposal of a Personal World (contract: docs/sprint-07-parallel-contract.md).
+ * The world module owns the operation schema, the preview and the apply step; the Proposal Engine owns hashing,
+ * confirmation, idempotency, permission re-checks and the transaction.
+ */
+export interface WorldProposalPayload {
+  worldId: string;
+  operations: { op: string; [key: string]: unknown }[];
+  /** Parts of the request that this world cannot apply, stated explicitly. */
+  unsupported: string[];
+}
 
 /** Chi ha costruito la proposta. Il modello non può approvarla, qualunque sia l'origine. */
 export type ProposalOrigin = "agent" | "suggestion" | "owner";
@@ -101,7 +113,7 @@ export interface PlanningProposalPayload {
 
 /** Fonte di una proposta: entità realmente lette o sorgenti importate. */
 export interface ProposalSourceRef {
-  kind: "task" | "calendar" | "import_item" | "conversation_message" | "situation" | "strategic_record" | "goal";
+  kind: "task" | "calendar" | "import_item" | "conversation_message" | "situation" | "strategic_record" | "goal" | "world_record";
   id: string;
   revision: string | null;
   title: string | null;
@@ -110,7 +122,7 @@ export interface ProposalSourceRef {
 export interface ProposalPreviewLine {
   /** Operazione leggibile, già risolta: «Crea “Ripasso analisi” sotto “Esame”». */
   text: string;
-  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic";
+  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic" | "world";
   /** Sprint 06.5 · value before the change, when the entity exists. */
   before?: string | null;
   targetId: string | null;
@@ -132,6 +144,8 @@ export interface AgentProposal {
   operations: MissionOperation[] | null;
   planning: PlanningProposalPayload | null;
   strategy: StrategyProposalPayload | null;
+  /** Sprint 07 · Personal World proposal payload (kind `world`). */
+  world: WorldProposalPayload | null;
   preview: ProposalPreviewLine[];
   sources: ProposalSourceRef[];
   conflicts: string[];
@@ -166,6 +180,8 @@ export interface ProposalApplyResult {
   schedules: { id: string; version: number }[];
   /** Sprint 06.5 · strategic proposals: what was really applied and what was left out by the owner's selection. */
   strategy?: { applied: number[]; skipped: number[]; records: { op: string; id: string }[] };
+  /** Sprint 07 · world proposals: records written by the world module. */
+  world?: { worldId: string; records: { op: string; id: string }[] };
   /** Annullamento: non esiste un undo universale; le modifiche si correggono con le funzioni ordinarie. */
   undo: "not_supported";
 }

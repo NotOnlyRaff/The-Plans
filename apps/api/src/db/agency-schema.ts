@@ -22,7 +22,7 @@ export const aiAgentPermissions = thePlan.table("ai_agent_permissions", {
 }, (t) => [
   check("ai_agent_permission_env", sql`${t.environment} in ${environments}`),
   // Sprint 05.7 · tre livelli: lettura locale (read.*), condivisione con il modello (share.*), proposte (propose.*).
-  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy')`),
+  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy','read.body','share.body','read.health','share.health','propose.body','read.academy','share.academy','propose.academy')`),
   uniqueIndex("ai_agent_permission_unique").on(t.environment, t.permission, t.connectionScope),
 ]);
 
@@ -84,6 +84,8 @@ export const aiProposals = thePlan.table("ai_proposals", {
   planning: jsonb(),
   /** Sprint 06.5 · strategic proposal payload (goals, relations, indicators, seasons, review plans, planned flows, missions). */
   strategy: jsonb(),
+  /** Sprint 07 · Personal World proposal payload ({ worldId, operations, unsupported }). */
+  world: jsonb(),
   preview: jsonb().notNull().default(sql`'[]'::jsonb`),
   sources: jsonb().notNull().default(sql`'[]'::jsonb`),
   conflicts: jsonb().notNull().default(sql`'[]'::jsonb`),
@@ -99,10 +101,10 @@ export const aiProposals = thePlan.table("ai_proposals", {
 }, (t) => [
   check("ai_proposal_env", sql`${t.environment} in ${environments}`),
   check("ai_proposal_origin", sql`${t.origin} in ('agent','suggestion','owner')`),
-  check("ai_proposal_kind", sql`${t.kind} in ('missions','planning','strategy')`),
+  check("ai_proposal_kind", sql`${t.kind} in ('missions','planning','strategy','world')`),
   check("ai_proposal_status", sql`${t.status} in ('draft','awaiting_confirmation','applied','rejected','expired','failed')`),
   check("ai_proposal_title", sql`length(${t.title}) between 1 and 200`),
-  check("ai_proposal_payload", sql`(${t.kind} = 'missions' and ${t.operations} is not null) or (${t.kind} = 'planning' and ${t.planning} is not null) or (${t.kind} = 'strategy' and ${t.strategy} is not null)`),
+  check("ai_proposal_payload", sql`(${t.kind} = 'missions' and ${t.operations} is not null) or (${t.kind} = 'planning' and ${t.planning} is not null) or (${t.kind} = 'strategy' and ${t.strategy} is not null) or (${t.kind} = 'world' and ${t.world} is not null)`),
   index("ai_proposal_status_idx").on(t.environment, t.status, t.createdAt),
 ]);
 

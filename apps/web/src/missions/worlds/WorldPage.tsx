@@ -10,6 +10,7 @@ import { TaskQuickForm, WorldHistoryList, WorldItems, type SelectedEditor, type 
 import { notifyWorldDataChanged, useWorldRequest } from "./worldData";
 import { worldProfile } from "./worldProfiles";
 import "./worlds.css";
+import { worldForArea, worldHref } from "../../worlds/registry";
 
 type Panel = "overview" | "tasks" | "records" | "notes" | "history" | "principles" | Exclude<WorldCollection, "records">;
 
@@ -93,6 +94,7 @@ function WorldOverview({ sector, world, active, onNavigate }: WorldOverviewProps
 
 export function WorldPage({ sector, hash }: { sector: Sector; hash: string }) {
   const profile = worldProfile(sector.id);
+  const specialised = worldForArea(sector.id);
   const params = new URLSearchParams(hash.split("?")[1]);
   const entity = params.get("entity");
   const selectedId = params.get("id") ?? undefined;
@@ -206,6 +208,7 @@ export function WorldPage({ sector, hash }: { sector: Sector; hash: string }) {
         </div>
         <p className="world-hero__description">{profile.description}</p>
         <a className="world-link world-hero__schedule" href={`#/calendar?area=${sector.id}`}>Pianificazione temporale ↗</a>
+        {specialised && <a className="world-link world-hero__schedule" href={worldHref(specialised.id)}>Entra in {specialised.title} ↗</a>}
       </header>
       {world && (
         <nav className="world-nav" aria-label="Sezioni dell’area">

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type {
   AgentOperation, AgentProposal, MissionOperation, PlanningProposalPayload, ProposalApplyResult, ProposalKind, ProposalOrigin,
-  ProposalPreviewLine, ProposalRef, ProposalSourceRef, ProposalStatus, StrategyOperation, StrategyProposalPayload,
+  ProposalPreviewLine, ProposalRef, ProposalSourceRef, ProposalStatus, StrategyOperation, StrategyProposalPayload, WorldProposalPayload,
 } from "@the-plan/contracts/proposals";
 import type { Pool, PoolClient } from "pg";
 import { MissionError, missionTransaction, type Queryable } from "../../mission/db.js";
@@ -14,6 +14,7 @@ import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
 import { s, SchemaError } from "./schema.js";
+import { worldProposalHandler } from "../../worlds/proposals.js";
 import { applyStrategy, checkSelection, prepareStrategy, scenarioOperations, strategyOperationsSchema } from "./strategicProposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
@@ -61,10 +62,11 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function proposalHash(content: { kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy?: StrategyProposalPayload | null }) {
+export function proposalHash(content: { kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy?: StrategyProposalPayload | null; world?: WorldProposalPayload | null }) {
   // The strategic payload enters the hash only for strategic proposals: hashes of earlier proposals stay identical.
-  const { strategy, ...rest } = content;
-  return createHash("sha256").update(stable(content.kind === "strategy" ? { ...rest, strategy } : rest)).digest("hex");
+  // Sprint 07 · same rule for world payloads.
+  const { strategy, world, ...rest } = content;
+  return createHash("sha256").update(stable(content.kind === "strategy" ? { ...rest, strategy } : content.kind === "world" ? { ...rest, world } : rest)).digest("hex");
 }
 
 /** Esecuzione di prova: stessa transazione e stessi servizi canonici dell'applicazione reale, poi rollback. */
@@ -198,7 +200,7 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
 
 interface ProposalRow {
   id: string; environment: AiEnvironment; owner: string; origin: ProposalOrigin; kind: ProposalKind; status: ProposalStatus; title: string; rationale: string;
-  revision: number; hash: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy: StrategyProposalPayload | null; preview: ProposalPreviewLine[];
+  revision: number; hash: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy: StrategyProposalPayload | null; world: WorldProposalPayload | null; preview: ProposalPreviewLine[];
   sources: ProposalSourceRef[]; conflicts: string[]; conversation_id: string | null; run_id: string | null; connection_id: string | null;
   expires_at: Date | null; created_at: Date; updated_at: Date; decided_at: Date | null; result: ProposalApplyResult | null; error: { code: string; message: string } | null;
 }
@@ -206,7 +208,7 @@ interface ProposalRow {
 function toProposal(row: ProposalRow): AgentProposal {
   return {
     id: row.id, environment: row.environment, origin: row.origin, kind: row.kind, status: row.status, title: row.title, rationale: row.rationale,
-    revision: row.revision, hash: row.hash, operations: row.operations, planning: row.planning, strategy: row.strategy ?? null, preview: row.preview, sources: row.sources,
+    revision: row.revision, hash: row.hash, operations: row.operations, planning: row.planning, strategy: row.strategy ?? null, world: row.world ?? null, preview: row.preview, sources: row.sources,
     conflicts: row.conflicts, conversationId: row.conversation_id, runId: row.run_id, expiresAt: row.expires_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), decidedAt: row.decided_at?.toISOString() ?? null,
     result: row.result, error: row.error,
@@ -228,19 +230,19 @@ async function expire(db: Db, environment: AiEnvironment) {
 
 async function insertProposal(db: Db, context: ProposalContext, values: {
   kind: ProposalKind; title: string; rationale: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null;
-  strategy?: StrategyProposalPayload | null; preview: ProposalPreviewLine[]; sources: ProposalSourceRef[]; conflicts: string[]; ttlHours: number;
+  strategy?: StrategyProposalPayload | null; world?: WorldProposalPayload | null; preview: ProposalPreviewLine[]; sources: ProposalSourceRef[]; conflicts: string[]; ttlHours: number;
 }) {
-  const hash = proposalHash({ kind: values.kind, title: values.title, rationale: values.rationale, operations: values.operations, planning: values.planning, strategy: values.strategy ?? null });
+  const hash = proposalHash({ kind: values.kind, title: values.title, rationale: values.rationale, operations: values.operations, planning: values.planning, strategy: values.strategy ?? null, world: values.world ?? null });
   // Stesso contenuto già in attesa (nuovo tentativo, doppio invio): nessuna proposta duplicata.
   const same = await db.query<ProposalRow>("select * from the_plan.ai_proposals where environment=$1 and hash=$2 and status='awaiting_confirmation' limit 1", [context.environment, hash]);
   if (same.rows[0]) return { proposal: toProposal(same.rows[0]), duplicate: true };
   const { rows } = await db.query<ProposalRow>(`insert into the_plan.ai_proposals
-    (environment,owner,origin,kind,status,title,rationale,hash,operations,planning,preview,sources,conflicts,conversation_id,run_id,connection_id,expires_at,strategy)
-    values ($1,$2,$3,$4,'awaiting_confirmation',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now() + make_interval(hours => $16),$17) returning *`,
+    (environment,owner,origin,kind,status,title,rationale,hash,operations,planning,preview,sources,conflicts,conversation_id,run_id,connection_id,expires_at,strategy,world)
+    values ($1,$2,$3,$4,'awaiting_confirmation',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now() + make_interval(hours => $16),$17,$18) returning *`,
   [context.environment, localOwner, context.origin, values.kind, values.title, values.rationale, hash,
     values.operations ? JSON.stringify(values.operations) : null, values.planning ? JSON.stringify(values.planning) : null,
     JSON.stringify(values.preview), JSON.stringify(values.sources), JSON.stringify(values.conflicts),
-    context.conversationId, context.runId, context.connectionId, values.ttlHours, values.strategy ? JSON.stringify(values.strategy) : null]);
+    context.conversationId, context.runId, context.connectionId, values.ttlHours, values.strategy ? JSON.stringify(values.strategy) : null, values.world ? JSON.stringify(values.world) : null]);
   return { proposal: toProposal(rows[0]!), duplicate: false };
 }
 
@@ -322,6 +324,29 @@ export async function createStrategyProposal(pool: Pool, context: ProposalContex
   } catch (error) { throw asAiError(error); }
 }
 
+/**
+ * Sprint 07 · Personal World proposal: the world's handler validates and previews, then the operations run once
+ * in a rolled-back transaction. Nothing canonical is written here.
+ */
+export async function createWorldProposal(pool: Pool, context: ProposalContext, input: {
+  worldId: string; title: string; rationale: string; operations: unknown; unsupported?: string[]; sources?: ProposalSourceRef[];
+}) {
+  try {
+    const handler = worldProposalHandler(input.worldId);
+    if (!handler) throw new AiError("invalid_operations", "Mondo sconosciuto.", { httpStatus: 400 });
+    const title = titleSchema.parse(input.title, "title");
+    const rationale = rationaleSchema.parse(input.rationale ?? "", "rationale");
+    const operations = handler.parse(input.operations);
+    if (!operations.length) throw new AiError("nothing_to_apply", "Nessuna operazione da proporre.", { httpStatus: 422 });
+    if (operations.length > 25) throw new AiError("invalid_operations", "Troppe operazioni in una proposta (massimo 25).", { httpStatus: 400 });
+    const prepared = await handler.prepare(pool, operations);
+    if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
+    const payload: WorldProposalPayload = { worldId: handler.worldId, operations, unsupported: (input.unsupported ?? []).map(String).slice(0, 30) };
+    await dryRun(pool, (db) => handler.apply(db as PoolClient, operations));
+    return await insertProposal(pool, context, { kind: "world", title, rationale, operations: null, planning: null, world: payload, preview: prepared.preview, sources: [...(input.sources ?? []), ...prepared.sources], conflicts: [], ttlHours: 24 * 3 });
+  } catch (error) { throw asAiError(error); }
+}
+
 /** A strategic proposal whose scenario has a newer version, or whose goals changed, is stale: re-evaluate instead of applying. */
 async function checkStrategyFreshness(db: Db, payload: StrategyProposalPayload) {
   if (payload.scenario) {
@@ -368,6 +393,8 @@ function parseConfirm(body: unknown) {
 }
 
 const kindPermission = { missions: "propose.missions", planning: "propose.planning", strategy: "propose.strategy" } as const;
+const permissionFor = (row: { kind: ProposalKind; world: WorldProposalPayload | null }) => row.kind === "world"
+  ? worldProposalHandler(row.world?.worldId ?? "")?.permission ?? null : kindPermission[row.kind];
 
 /**
  * Conferma esplicita del proprietario: rivalidazione transazionale, applicazione con i servizi canonici, registrazione dell'esito.
@@ -389,11 +416,12 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
       if (row.status === "applied") throw new AiError("already_applied", "Proposta già applicata.", { httpStatus: 409 });
       if (row.status !== "awaiting_confirmation") throw new AiError(`proposal_${row.status}`, `La proposta non è confermabile (stato: ${row.status}).`, { httpStatus: 409 });
       if (row.revision !== confirm.revision || row.hash !== confirm.hash) throw new AiError("proposal_changed", "La proposta è stata modificata: rileggila e conferma la revisione attuale.", { httpStatus: 409 });
-      const recomputed = proposalHash({ kind: row.kind, title: row.title, rationale: row.rationale, operations: row.operations, planning: row.planning, strategy: row.strategy });
+      const recomputed = proposalHash({ kind: row.kind, title: row.title, rationale: row.rationale, operations: row.operations, planning: row.planning, strategy: row.strategy, world: row.world });
       if (recomputed !== row.hash) throw new AiError("proposal_integrity", "Il contenuto registrato non corrisponde all'impronta: la proposta non viene applicata.", { httpStatus: 409 });
       if (row.origin === "agent") {
         const granted = await effectivePermissions(db, environment, row.connection_id);
-        if (!granted.has(kindPermission[row.kind])) throw new AiError("permission_revoked", "Autorizzazione revocata: questa proposta non può essere applicata.", { httpStatus: 403 });
+        const needed = permissionFor(row);
+        if (!needed || !granted.has(needed)) throw new AiError("permission_revoked", "Autorizzazione revocata: questa proposta non può essere applicata.", { httpStatus: 403 });
       }
       if (signal?.aborted) throw new AiError("cancelled", "Conferma annullata prima dell'applicazione.", { httpStatus: 409 });
       let applied: Omit<ProposalApplyResult, "operationId" | "appliedAt">;
@@ -408,6 +436,19 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
         await checkStrategyFreshness(db, payload);
         const done = await applyStrategy(db, payload, selected);
         applied = { ...emptyResult(), refs: done.refs, created: done.created, updated: done.updated, strategy: { applied: done.applied, skipped: done.skipped, records: done.records } };
+      } else if (row.kind === "world") {
+        const handler = worldProposalHandler(row.world!.worldId);
+        if (!handler) throw new AiError("apply_failed", "Il mondo di questa proposta non è disponibile.", { httpStatus: 409 });
+        // Re-check at confirmation: current data and every data category the operations touch (e.g. `health` for limitations).
+        const prepared = await handler.prepare(db, row.world!.operations);
+        if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
+        if (row.origin === "agent") {
+          const granted = await effectivePermissions(db, environment, row.connection_id);
+          const missing = prepared.categories.filter((category) => !granted.has(`read.${category}`));
+          if (missing.length) throw new AiError("permission_revoked", `Autorizzazione revocata: ${missing.join(", ")}.`, { httpStatus: 403 });
+        }
+        const done = await handler.apply(db as PoolClient, row.world!.operations);
+        applied = { ...emptyResult(), created: done.created, updated: done.updated, world: { worldId: handler.worldId, records: done.records } };
       } else if (row.kind === "missions") {
         // Ricontrollo delle entità e delle versioni attese al momento della conferma.
         await prepareMissionOperations(db, row.operations!);

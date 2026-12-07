@@ -19,11 +19,15 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "conversations", label: "Cronologia delle conversazioni", consumers: ["Context Engine (turni recenti della conversazione)"] },
   { id: "strategy", label: "Strategia (visione, obiettivi, relazioni, indicatori, stagioni, revisioni, scenari, dossier, diario)", consumers: ["strategy.*", "Strategic Advisor locale", "Guided Analysis"] },
   { id: "economy", label: "Economia (saldi, flussi, proiezioni e parti economiche di scenari, dossier e stagioni)", consumers: ["strategy.simulate (Economia)", "parti economiche di strategy.*"] },
+  // Sprint 07 · Personal Worlds. `health` is separate from `body`: injuries, recovery, measurements, clinical documents and every summary derived from them.
+  { id: "body", label: "THE BODY: allenamento (schede, sessioni, serie, storico e preferiti; il catalogo anatomico ed esercizi è pubblico)", consumers: ["body.*"] },
+  { id: "health", label: "THE BODY: salute (infortuni, interventi, percorsi di recupero, limitazioni, misurazioni, documenti clinici e riepiloghi derivati)", consumers: ["body.recovery.*", "limitazioni nelle proposte di THE BODY"] },
+  { id: "academy", label: "THE ACADEMY: studio (riservato, Sprint 07)", consumers: ["academy.*"] },
 ];
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -31,6 +35,8 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   const label = dataCategories.find((category) => category.id === id)?.label.toLowerCase();
   if (tier === "read") return [key, `Consultare localmente: ${label}. Nessun invio al modello.`];
   if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
+  if (id === "body") return [key, "Preparare proposte per THE BODY: schede, sessioni pianificate e loro collocazione nel calendario (nessuna scrittura senza la tua conferma, nessuna indicazione clinica)."];
+  if (id === "academy") return [key, "Preparare proposte per THE ACADEMY (nessuna scrittura senza la tua conferma)."];
   return [key, id === "missions"
     ? "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma)."
     : id === "strategy"
