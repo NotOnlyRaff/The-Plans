@@ -1,8 +1,8 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.5.0 · 8 dicembre 2026
+**Versione:** 1.5.1 · 8 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** `dev` con THE BODY (PR #2) e THE ACADEMY ([PR #3](https://github.com/NotOnlyRaff/The-Plans/pull/3), merge `693fc2d`), più THE BRIEFCASE dal checkpoint `9b3f0f4` e THE CYPHER ([PR #4](https://github.com/NotOnlyRaff/The-Plans/pull/4), ramo `claude/project-thread-6bvs5r` partito da `105616b`). Ultima migrazione canonica `0026_world_cypher`.
+**Checkpoint di origine:** `dev` con THE BODY (PR #2), THE ACADEMY ([PR #3](https://github.com/NotOnlyRaff/The-Plans/pull/3), merge `693fc2d`), THE BRIEFCASE (`9b3f0f4`), THE CYPHER ([PR #4](https://github.com/NotOnlyRaff/The-Plans/pull/4), `86ae920`) e **HOTFIX INFRA-01** (`fix/infrastructure-reliability`). Ultima migrazione canonica `0026_world_cypher`.
 **Lavoro successivo:** attendere un incarico del proprietario. THE BREAK è in sviluppo da Codex su un ramo separato: la sua integrazione con THE CYPHER si affronta quando Codex avrà finito. Resta fuori da questo checkpoint anche l'ultimo mondo dell'area `lavoro-mentale`. Collaudi approfonditi, ottimizzazioni e nuove funzionalità richiedono un incarico separato.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
@@ -392,9 +392,9 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.5.0
+### Stato corrente v1.5.1
 
-- `dev` contiene THE BODY, THE ACADEMY, THE BRIEFCASE e THE CYPHER. Il registro comune risolve le quattro aree e i mondi usano i motori canonici per missioni, calendario e JARVIS.
+- `dev` contiene THE BODY, THE ACADEMY, THE BRIEFCASE e THE CYPHER, oltre al consolidamento infrastrutturale **HOTFIX INFRA-01** (`pnpm doctor`, Smart Startup `pnpm dev`/`demo:start`/`live:start`, Migration Guard su `/ready`, resilienza pool e gate `pnpm check:infra`). Il registro comune risolve le quattro aree e i mondi usano i motori canonici per missioni, calendario e JARVIS.
 - Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher` (aggiunge anche `read/share/propose.cypher` al vincolo `ai_agent_permission_key`).
 - THE CYPHER, verifiche sul ramo: lint, typecheck, test (web 161, API 228 + 1 saltato), build (bundle principale +0,7 kB), migrazione da zero e da `0025`, percorso browser con microfono finto. Limiti: nessuna prova con microfono reale, Safari/Firefox o dispositivi reali; corpus di base piccolo; beat di THE BREAK non collegati.
 - **Riconciliazione con THE BREAK (in attesa):** se il ramo di Codex contiene anch'esso una `0026`, va rigenerata come `0027` dopo `0026_world_cypher`, e il vincolo dei permessi deve includere le chiavi di entrambi i mondi (contratto parallelo 1.3.0). I beat si collegheranno tramite `BeatSource` di THE CYPHER. Il trigger differito di Briefcase protegge le attribuzioni anche contro modifiche nel registro economico canonico.

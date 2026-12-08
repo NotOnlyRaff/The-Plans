@@ -7,9 +7,9 @@ import { evaluateMigrationRows, MigrationManifestError, readJournalManifest } fr
 describe("HOTFIX INFRA-01 · protezione migrazioni e integrità journal", () => {
   it("verifica l'integrità del journal Drizzle canonico del repository", () => {
     const entries = readJournalManifest();
-    expect(entries.length).toBeGreaterThanOrEqual(23);
+    expect(entries.length).toBeGreaterThanOrEqual(27);
     expect(entries[0]?.tag).toBe("0000_foundation");
-    expect(entries.at(-1)?.tag).toBe("0022_world_body");
+    expect(entries.some((entry) => entry.tag === "0026_world_cypher")).toBe(true);
     for (let i = 0; i < entries.length; i += 1) {
       expect(entries[i]!.idx).toBe(i);
       expect(entries[i]!.hash).toMatch(/^[a-f0-9]{64}$/u);

@@ -56,6 +56,7 @@ jobs:
           THE_PLAN_DECISION_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
           THE_PLAN_LIFE_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
           THE_PLAN_STRATEGIC_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_BRIEFCASE_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
         run: |
           pnpm --filter @the-plan/api exec tsx scripts/migrate.ts
           pnpm test

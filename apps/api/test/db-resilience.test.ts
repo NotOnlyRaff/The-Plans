@@ -107,7 +107,17 @@ describe("HOTFIX INFRA-01 · resilienza database e classificazione errori", () =
 
     const app = createApp({ checkDatabase: async () => undefined, pool: brokenPool, environment: "test" });
     try {
-      for (const url of ["/tasks", "/strategic/horizon", "/economic/overview", "/memory", "/areas", "/world/body/overview"]) {
+      for (const url of [
+        "/tasks",
+        "/strategic/horizon",
+        "/economic/overview",
+        "/memory",
+        "/areas",
+        "/world/body/overview",
+        "/world/academy/overview",
+        "/world/briefcase/career/timeline",
+        "/world/cypher/dashboard",
+      ]) {
         const res = await app.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
         expect(res.statusCode).toBe(503);
         expect(res.json<{ code: string }>().code).toBe("db_unavailable");

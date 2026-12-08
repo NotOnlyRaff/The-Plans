@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## HOTFIX INFRA-01 · Affidabilità infrastrutturale e resilienza database
+
+Consolidamento trasversale su `fix/infrastructure-reliability`: validazione preventiva configurazioni e isolamento ambienti (`auditSetup.ts`, worktree-safe), Smart Startup unificato (`pnpm dev`, `pnpm demo:start`, `pnpm live:start`) e diagnostica `pnpm doctor`, resilienza pool PostgreSQL (`keepAlive`, `pool.on("error")`, `dbTransaction`, retry limitato solo su letture idempotenti, classificazione errori `28P01`/`3D000`/`42P01`/`57*`), Migration Guard (`meta/_journal.json` + `/ready`), proxy Vite `503 api_unreachable`, pagina `Stato dei servizi` con auto-ripristino e pipeline CI (`.github/workflows/ci.yml`). [Guida e contratto infrastrutturale](INFRASTRUCTURE.md).
+
 ## Sprint 07 · THE CYPHER
 
 Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](sprint-07-cypher-summary.md).

@@ -34,7 +34,15 @@ export interface MigrationCheckResult {
 
 export class MigrationManifestError extends Error {}
 
-const CORE_TABLES = ["tasks", "ai_connections", "strategic_records", "body_programs"] as const;
+const CORE_TABLES = [
+  "tasks",
+  "ai_connections",
+  "strategic_records",
+  "body_programs",
+  "academy_subjects",
+  "briefcase_records",
+  "cypher_texts",
+] as const;
 
 export function readJournalManifest(migrationsFolder = defaultMigrationsFolder): JournalEntry[] {
   const journalPath = join(migrationsFolder, "meta", "_journal.json");
