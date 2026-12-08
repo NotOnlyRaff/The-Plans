@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 07 · THE CYPHER
+
+Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](sprint-07-cypher-summary.md).
+
 ## Sprint 07 · Integrazione dei primi tre Personal Worlds
 
 THE BODY, THE ACADEMY e THE BRIEFCASE sono su `dev`. Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase` e `0025_briefcase_tooling_links`. Verificati lint, typecheck, build e registro web. Il controllo congiunto su PostgreSQL 17 isolato ha confermato API, strumenti e permessi JARVIS dei tre mondi. L’upgrade da `0023` ha preservato i dati sintetici di Academy e Body e ha prodotto lo stesso schema dell’installazione da zero.

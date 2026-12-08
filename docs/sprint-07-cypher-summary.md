@@ -1,6 +1,6 @@
 # Sprint 07.E · THE CYPHER — consegna e passaggio di consegne
 
-**Esito:** completato con limiti dichiarati, su ramo di lavoro, non integrato su `dev`.
+**Esito:** completato con limiti dichiarati; integrato su `dev` con la PR #4 dopo autorizzazione esplicita.
 **Data di verifica:** 8 dicembre 2026
 **Base:** `105616b` (`origin/dev`, «Integrate The Briefcase with the first three Personal Worlds»), che contiene THE BODY (PR #2), THE ACADEMY (PR #3, `693fc2d`) e THE BRIEFCASE.
 **Branch:** `claude/project-thread-6bvs5r` (vincolo della sessione cloud; `feature/world-cypher` creato localmente come equivalente). Nessun push, nessun merge, `main` e il ramo di THE BREAK non toccati.
