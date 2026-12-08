@@ -5,6 +5,7 @@ import { academyWorld } from "./academy/index.js";
 import { bodyWorld } from "./body/index.js";
 import { briefcaseWorld } from "./briefcase/index.js";
 import { cypherWorld } from "./cypher/index.js";
+import { mindWorld } from "./mind/index.js";
 
 /**
  * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/sprint-07-parallel-contract.md).
@@ -19,7 +20,7 @@ export interface WorldApiModule {
   register(app: FastifyInstance, pool: Pool): void;
 }
 
-export const worldModules: readonly WorldApiModule[] = [bodyWorld, academyWorld, briefcaseWorld, cypherWorld].filter((world): world is WorldApiModule => world !== null);
+export const worldModules: readonly WorldApiModule[] = [bodyWorld, academyWorld, briefcaseWorld, cypherWorld, mindWorld].filter((world): world is WorldApiModule => world !== null);
 
 export function worldBinaryRoutes() {
   return worldModules.flatMap((world) => world.binaryRoutes ?? []);
