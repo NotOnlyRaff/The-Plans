@@ -17,12 +17,14 @@ Remove-Variable thePlanPassword
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm db:up
+pnpm doctor
 pnpm db:migrate
 pnpm dev
 ```
 
-Apri `http://127.0.0.1:5173`. La Home funziona anche avviando solo Vite con `pnpm --filter @the-plan/web dev`. Per verificare direttamente l'API da un secondo terminale, esegui `Invoke-RestMethod http://127.0.0.1:3001/health` e `Invoke-RestMethod http://127.0.0.1:3001/ready`. Usa `Ctrl+C` nel terminale di sviluppo e `pnpm db:stop` per fermare i servizi. Il volume PostgreSQL conserva i dati tra gli avvii.
+`pnpm doctor` verifica prerequisiti, porte, Docker/PostgreSQL e migrazioni senza modificare nulla. `pnpm dev` avvia PostgreSQL Compose (se configurato in `.env` e non già attivo), verifica che le migrazioni siano allineate (senza mai migrare automaticamente il database personale), attende `/ready` dell'API e apre il frontend. Per avviare manualmente i servizi senza orchestratore è disponibile `pnpm dev:raw`.
+
+Apri `http://127.0.0.1:5173`. La Home funziona anche avviando solo Vite con `pnpm --filter @the-plan/web dev`. Per verificare direttamente l'API da un secondo terminale, esegui `Invoke-RestMethod http://127.0.0.1:3001/health` e `Invoke-RestMethod http://127.0.0.1:3001/ready`. Usa `Ctrl+C` nel terminale di sviluppo e `pnpm db:stop` per fermare i servizi. Il volume PostgreSQL conserva i dati tra gli avvii. Guida operativa completa in [Infrastruttura e resilienza](docs/INFRASTRUCTURE.md).
 
 Per il centro operativo seleziona **Apri reattore** nella sfera. Su desktop trascina dalla cornice HUD e ridimensiona dall'angolo inferiore destro. Il dock apre e recupera le proiezioni. Il layout viene salvato nel browser e **Reset** chiede conferma prima di ripristinarlo. Digita `help` in Jarvis per vedere i comandi locali disponibili.
 

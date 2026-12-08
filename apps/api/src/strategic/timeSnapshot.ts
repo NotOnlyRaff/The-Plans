@@ -1,4 +1,5 @@
 
+import { safeRelease, safeRollback } from "../db/errors.js";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { TimeEntry, TimeSelection, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
@@ -19,6 +20,7 @@ function stableJson(value: unknown): string {
 export async function captureTimeSnapshot(pool: Pool, from: string, to: string, selection: TimeSelection): Promise<TimeSnapshot> {
   const end = plusDay(to, 1);
   const client = await pool.connect();
+  let failure: unknown;
   try {
     await client.query("begin isolation level repeatable read read only");
     const calendar = selection.calendar || selection.recurrences ? await calendarRows(client, from, end, null) : null;
@@ -83,7 +85,10 @@ export async function captureTimeSnapshot(pool: Pool, from: string, to: string, 
     await client.query("commit");
     return { ...content, fingerprint, capturedAt: new Date().toISOString() };
   } catch (error) {
-    await client.query("rollback");
+    failure = error;
+    await safeRollback(client);
     throw error;
-  } finally { client.release(); }
+  } finally {
+    safeRelease(client, failure);
+  }
 }

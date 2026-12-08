@@ -1,6 +1,7 @@
 
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { safeRelease, safeRollback } from "../db/errors.js";
 import type { EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition, EconomicSelection, EconomicSnapshot } from "../../../../packages/contracts/economic.js";
 import { invalid } from "../strategic/validation.js";
 import { occurrences } from "./dates.js";
@@ -85,6 +86,7 @@ export function materialize(rows: EconomicEntry[], from: string, to: string, acc
 
 export async function captureEconomicSnapshot(pool: Pool, from: string, to: string, selection: EconomicSelection): Promise<EconomicSnapshot> {
   const db = await pool.connect();
+  let failure: unknown;
   try {
     await db.query("begin isolation level repeatable read read only");
     const accounts = selection.ledger ? await accountsAt(db, from, selection.accountIds) : [];
@@ -110,9 +112,12 @@ export async function captureEconomicSnapshot(pool: Pool, from: string, to: stri
     await db.query("commit");
     return { ...data, fingerprint, capturedAt: new Date().toISOString() };
   } catch (reason) {
-    await db.query("rollback");
+    failure = reason;
+    await safeRollback(db);
     throw reason;
-  } finally { db.release(); }
+  } finally {
+    safeRelease(db, failure);
+  }
 }
 
 export async function listEconomicRecords<K extends "accounts" | "positions">(pool: Pool, entity: K, limit: number, offset: number) {

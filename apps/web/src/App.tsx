@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useGuardedRoute } from "./missions/useGuardedRoute";
 import { CommandCenter } from "./cosmic/CommandCenter";
 import { GraphicsQuality, useGraphicsQuality } from "./cosmic/GraphicsQuality";
@@ -7,10 +7,11 @@ import { SectorPage } from "./cosmic/SectorPage";
 import { StarField } from "./cosmic/StarField";
 import { sectorHref, sectors } from "./cosmic/sectors";
 import { SystemStatusPage } from "./SystemStatusPage";
+import { readSystemDiagnostics, type SystemDiagnostics } from "./status";
 import { Calendar } from "./temporal/Calendar";
 import { TaskMatrix } from "./missions/TaskMatrix";
 import { MissionArchitectNew, TaskDetail } from "./missions/TaskDetail";
-import { useMissionData } from "./missions/missionClient";
+import { announceServiceRecovery, useMissionData } from "./missions/missionClient";
 import { enterInitialRoute, enterRoute } from "./missions/navigationContext";
 import type { AreaTaskStats, EnvironmentResponse, GlobalTaskStats } from "@the-plan/contracts";
 import "./cosmic/cosmic.css";
@@ -51,6 +52,37 @@ export function App() {
     }
   }, [route]);
 
+  const isDegraded = Boolean(environment.error || areaStats.error || globalStats.error || environment.data?.databaseState && environment.data.databaseState !== "ready");
+  const [serviceDiag, setServiceDiag] = useState<SystemDiagnostics | null>(null);
+
+  useEffect(() => {
+    if (!isDegraded || isStatus) {
+      return;
+    }
+    const controller = new AbortController();
+    let timer: number | undefined;
+
+    async function pollRecovery() {
+      const diag = await readSystemDiagnostics(controller.signal);
+      if (controller.signal.aborted) return;
+      if (diag.api === "available" && diag.database === "available") {
+        setServiceDiag(null);
+        announceServiceRecovery();
+        return;
+      }
+      setServiceDiag(diag);
+      if (diag.api === "unavailable" || diag.databaseState === "unreachable" || diag.databaseState === "initializing") {
+        timer = window.setTimeout(() => void pollRecovery(), 5_000);
+      }
+    }
+
+    void pollRecovery();
+    return () => {
+      controller.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [isDegraded, isStatus]);
+
   return (
     <div className="site-shell" data-home={isHome} data-demo={isDemo || undefined} data-env={marked}>
       <StarField quality={quality} />
@@ -64,6 +96,16 @@ export function App() {
             title={`${environment.data.label}. Database ${environment.data.database ?? "non disponibile"}; ${environment.data.ai.realProviders ? "provider AI reali disponibili solo con il tuo consenso" : "solo simulatore, nessuna AI reale"}.`}>
             {{ demo: "Ambiente demo · dati fittizi", test: "Ambiente di test · simulatore", live: "Collaudo live · dati di prova" }[marked]}
           </span>
+        )}
+        {!isStatus && isDegraded && serviceDiag && (serviceDiag.api !== "available" || serviceDiag.database !== "available") && (
+          <a
+            href="#/stato"
+            role="status"
+            className="demo-badge"
+            title={serviceDiag.message ?? "Servizi dati non disponibili"}
+          >
+            {serviceDiag.api === "unavailable" ? "API non raggiungibile · Dettagli" : "Database non pronto · Dettagli"}
+          </a>
         )}
         <div className="site-tools">
           <a className="site-status" href="#/strategy" aria-current={isStrategic ? "page" : undefined}>Strategia</a>

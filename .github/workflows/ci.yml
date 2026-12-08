@@ -1,0 +1,62 @@
+name: Infrastructure & Regression CI
+
+on:
+  push:
+    branches: [dev, "fix/**"]
+  pull_request:
+    branches: [dev]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: audit
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: audit_ci_password
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres -d audit"
+          --health-interval=3s
+          --health-timeout=3s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm check:infra
+
+      - name: Verify migration paths from zero and checkpoints
+        env:
+          THE_PLAN_MIGRATION_ADMIN_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/postgres
+        run: pnpm verify:migrations
+
+      - name: Run full API + Web test suites against isolated audit DB
+        env:
+          THE_PLAN_ENV: test
+          DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_ECONOMIC_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_DECISION_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_LIFE_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_STRATEGIC_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_BRIEFCASE_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+        run: |
+          pnpm --filter @the-plan/api exec tsx scripts/migrate.ts
+          pnpm test

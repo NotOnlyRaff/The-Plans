@@ -1,5 +1,6 @@
 import type { AreaId, WorldArea, WorldDetail, WorldEntity, WorldHistory, WorldSearchResult } from "@the-plan/contracts";
 import type { Pool, PoolClient } from "pg";
+import { safeRelease, safeRollback } from "../db/errors.js";
 import { recordKinds } from "./worldKinds.js";
 import { areaIds, WorldError, worldEntities, worldFields, type WorldMutation } from "./worldValidation.js";
 
@@ -222,16 +223,18 @@ function storedTime(value: unknown) {
 
 export async function mutateWorldItem(pool: Pool, area: AreaId, entity: WorldEntity, mutation: WorldMutation, requestedId?: string) {
   const client = await pool.connect();
+  let failure: unknown;
   try {
     await client.query("BEGIN");
     const row = await mutateWorldItemWith(client, area, entity, mutation, requestedId);
     await client.query("COMMIT");
     return row;
   } catch (error) {
-    await client.query("ROLLBACK");
+    failure = error;
+    await safeRollback(client);
     throw error;
   } finally {
-    client.release();
+    safeRelease(client, failure);
   }
 }
 

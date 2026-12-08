@@ -1,6 +1,7 @@
 import type { AreaId, WorldEntity } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
+import { httpDatabaseFailure } from "../db/errors.js";
 import { getArea, getWorld, getWorldItem, listAreas, listWorldItems, mutateWorldItem, searchWorlds, worldHistory } from "./worldStore.js";
 import { areaIds, validUuid, validateWorldBody, WorldError, worldEntities } from "./worldValidation.js";
 
@@ -29,14 +30,10 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, stat
     return reply.code(status).send(await action());
   } catch (error) {
     if (error instanceof WorldError) return reply.code(error.status).send({ message: error.message });
-    const code = error && typeof error === "object" && "code" in error ? error.code : "";
-    if (code === "23503" || code === "23505" || code === "23514") {
-      return reply.code(409).send({ message: "I dati o i collegamenti del contenuto sono cambiati. Aggiorna la vista e riprova." });
-    }
-    if (typeof code === "string" && (/^(08|57)/u.test(code) || ["42P01", "ECONNREFUSED", "ETIMEDOUT"].includes(code))) {
-      return reply.code(503).send({ message: "Dati delle aree non disponibili. Verifica PostgreSQL e le migrazioni locali." });
-    }
-    return reply.code(500).send({ message: "Errore durante l'accesso ai contenuti dell'area." });
+    return httpDatabaseFailure(reply, error, {
+      label: "Accesso ai contenuti dell'area",
+      conflictMessage: "I dati o i collegamenti del contenuto sono cambiati. Aggiorna la vista e riprova.",
+    });
   }
 }
 

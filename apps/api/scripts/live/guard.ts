@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import pg from "pg";
+import { readPersonalEnvSummary } from "../../src/config.js";
 
 export const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 export const liveEnvPath = resolve(repoRoot, "infra/live/live.env");
@@ -35,7 +36,7 @@ export function liveConfig(): LiveConfig {
   if (database !== LIVE_DATABASE) fail(`il database di collaudo deve chiamarsi ${LIVE_DATABASE}.`);
   if (!Number.isInteger(port) || RESERVED_PORTS.has(port)) fail(`la porta ${env.POSTGRES_PORT} è riservata al personale o alla demo.`);
   if (!env.POSTGRES_USER || !env.POSTGRES_PASSWORD) fail("utente o password mancanti in infra/live/live.env.");
-  const personal = readEnvFile(resolve(repoRoot, ".env"));
+  const personal = readPersonalEnvSummary();
   if (personal.POSTGRES_DB === database || Number(personal.POSTGRES_PORT || 5433) === port) fail("la configurazione coincide con quella personale (.env).");
   if (personal.DATABASE_URL) {
     const url = URL.parse(personal.DATABASE_URL);
@@ -76,7 +77,19 @@ export async function writeLiveMarker(pool: pg.Pool) {
     insert into live_meta.environment (key, value) values ('environment', 'live') on conflict (key) do update set value = excluded.value, updated_at = now();`);
 }
 
-export const connectLive = (config: LiveConfig) => new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 4_000, max: 4 });
+export const connectLive = (config: LiveConfig) => {
+  const pool = new pg.Pool({
+    connectionString: config.databaseUrl,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 30_000,
+    keepAlive: true,
+    max: 4,
+  });
+  pool.on("error", (error) => {
+    console.warn(`[live] Connessione PostgreSQL interrotta: ${error.message}`);
+  });
+  return pool;
+};
 
 /** Variabili d'ambiente con cui l'API del collaudo live deve partire (verificate di nuovo da src/environment.ts). */
 export function liveProcessEnv(config: LiveConfig) {
