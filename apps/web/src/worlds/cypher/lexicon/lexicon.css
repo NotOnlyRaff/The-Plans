@@ -1,0 +1,14 @@
+.cy-lexicon { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.cy-lexicon a { display: grid; gap: .25rem; height: 100%; padding: .75rem .9rem; border: 1px solid var(--world-line); border-radius: var(--world-radius); background: var(--world-panel); color: var(--world-ink); text-decoration: none; }
+.cy-lexicon a:hover, .cy-lexicon a:focus-visible { border-color: var(--cy-magenta-soft); }
+.cy-lexicon strong { font: 600 1.05rem/1.2 var(--world-serif); color: var(--cy-paper); }
+.cy-big { display: flex; gap: .25rem; margin: .2rem 0; font: 600 1.8rem/1.2 var(--world-serif); }
+.cy-big span { padding: 0 .2rem; border-bottom: 2px solid transparent; }
+.cy-big .is-stress { border-color: var(--cy-magenta-soft); color: var(--cy-magenta-soft); }
+.cy-rhymes h3 { margin-top: 1rem; }
+.cy-rhymes ul, .cy-inline { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.cypher .cy-rhymes button { min-height: 2rem; padding: .2rem .65rem; font: 400 .95rem/1 var(--world-serif); }
+.cy-rhymes button small, .cy-inline small { margin-left: .3rem; color: var(--world-muted); font: .68rem var(--cy-mono); }
+.cy-rhymes button[aria-pressed="true"] { border-color: var(--cy-magenta); background: rgb(135 55 93 / 45%); }
+.cy-inline li { padding: .15rem .5rem; border: 1px solid var(--world-line); border-radius: 999px; }
+.cy-filters legend { color: var(--world-muted); font-size: .8rem; }

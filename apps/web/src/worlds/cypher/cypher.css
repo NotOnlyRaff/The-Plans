@@ -1,0 +1,86 @@
+/* THE CYPHER · identità del mondo, solo dentro [data-world="cypher"]: la palette globale di THE PLAN non cambia. */
+[data-world="cypher"] {
+  --cy-black: #141216;
+  --cy-anthracite: #25232a;
+  --cy-bordeaux: #61263d;
+  --cy-magenta: #87375d;
+  --cy-magenta-soft: #d17ba0;
+  --cy-silver: #a8a5ad;
+  --cy-paper: #e8dece;
+  --cy-ink: #2a2428;
+  --cy-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --world-panel: rgb(20 18 22 / 84%);
+  --world-panel-strong: rgb(20 18 22 / 95%);
+  --world-line: rgb(168 165 173 / 22%);
+}
+.cypher { width: min(100% - 2rem, 84rem); margin: 0 auto; padding: 1.2rem 0 3rem; }
+.cypher input, .cypher select, .cypher textarea, .cy-portal input {
+  box-sizing: border-box; min-height: 2.25rem; padding: .4rem .6rem; border: 1px solid var(--world-line); border-radius: 8px;
+  background: rgb(10 9 12 / 70%); color: var(--world-ink); font: inherit;
+}
+.cypher textarea { min-height: 5rem; resize: vertical; line-height: 1.5; }
+.cypher input:focus-visible, .cypher select:focus-visible, .cypher textarea:focus-visible, .cy-portal input:focus-visible { outline: 2px solid var(--cy-magenta-soft); outline-offset: 1px; }
+.cypher button, .cy-portal button, .cy-button {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 2.25rem; padding: .35rem .8rem; border: 1px solid var(--world-line); border-radius: 999px;
+  background: rgb(37 35 42 / 85%); color: var(--world-ink); font-family: inherit; font-size: .86rem; font-weight: 500; line-height: 1; text-decoration: none; cursor: pointer;
+}
+.cypher button:hover, .cy-portal button:hover, .cy-button:hover { border-color: var(--cy-magenta-soft); }
+.cypher button.cy-primary, .cy-button { border-color: var(--cy-magenta); background: linear-gradient(180deg, #87375d, #61263d); color: #fff; }
+.cypher button:disabled { opacity: .5; cursor: not-allowed; }
+.cypher button.cy-link, .cy-portal button.cy-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--cy-magenta-soft); text-decoration: underline; border-radius: 0; }
+.cypher a, .cy-portal a { color: var(--cy-magenta-soft); }
+.cypher label { display: grid; gap: .25rem; color: var(--world-muted); font-size: .8rem; }
+.cy-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.2rem; }
+.cy-heading h1 { margin: 0; font: 700 clamp(1.6rem, 3vw, 2.3rem)/1.1 var(--world-serif); letter-spacing: .04em; color: var(--cy-paper); }
+.cy-heading p { max-width: 44rem; margin: .4rem 0 0; color: var(--world-muted); }
+.cy-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.cy-panel { margin-bottom: 1rem; padding: 1rem 1.1rem; border: 1px solid var(--world-line); border-radius: var(--world-radius); background: var(--world-panel); backdrop-filter: blur(8px); }
+.cy-panel__head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+.cy-panel h2 { margin: 0; font: 600 1.02rem/1.2 var(--world-serif); letter-spacing: .06em; color: var(--cy-paper); }
+.cy-panel h3 { margin: .8rem 0 .3rem; font: 600 .9rem/1.2 var(--world-serif); color: var(--cy-paper); }
+.cy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.cy-grid > .cy-panel { margin: 0; }
+.cy-rows { display: grid; gap: .1rem; margin: 0; padding: 0; list-style: none; }
+.cy-rows li { display: flex; justify-content: space-between; gap: .8rem; padding: .45rem 0; border-bottom: 1px solid rgb(168 165 173 / 10%); }
+.cy-rows li > span, .cy-meta { color: var(--world-muted); font-size: .8rem; }
+.cy-state { color: var(--world-muted); }
+.cy-error { color: #ff9fb6; }
+.cy-done { color: #9fe3c4; }
+.cy-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0; padding: 0; list-style: none; }
+.cy-tags li { padding: .1rem .5rem; border: 1px solid var(--world-line); border-radius: 999px; color: var(--world-muted); font-size: .74rem; }
+.cy-form { display: grid; gap: .7rem; }
+.cy-form__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .7rem; }
+.cy-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: 1rem; }
+.cy-tabs a, .cy-tabs button { padding: .35rem .8rem; border: 1px solid var(--world-line); border-radius: 999px; color: var(--world-ink); text-decoration: none; font-size: .84rem; background: transparent; }
+.cy-tabs [aria-current="page"], .cy-tabs [aria-pressed="true"] { border-color: var(--cy-magenta); background: rgb(135 55 93 / 35%); }
+.cy-note { color: var(--world-muted); font-size: .8rem; }
+.cy-badge { display: inline-block; padding: .05rem .45rem; border-radius: 999px; background: rgb(97 38 61 / 50%); color: var(--cy-paper); font: 600 .7rem/1.4 var(--cy-mono); }
+.cy-paper { border-radius: 10px; background: linear-gradient(180deg, #ece3d3, #e2d6c2); color: var(--cy-ink); box-shadow: 0 18px 40px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(42 36 40 / 12%); }
+.cy-paper a { color: var(--cy-bordeaux); }
+.cy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.cy-cards > .cy-panel { margin: 0; }
+details.cy-panel > summary { cursor: pointer; list-style: none; }
+details.cy-panel > summary::-webkit-details-marker { display: none; }
+details.cy-panel > summary h2 { display: inline; }
+details.cy-panel > summary::after { content: " +"; color: var(--world-muted); }
+details.cy-panel[open] > summary::after { content: " −"; }
+details.cy-panel[open] > summary { margin-bottom: .6rem; }
+.cy-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; border: 0; }
+.cypher .cy-filters label { display: flex; gap: .25rem; align-items: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { .cypher { width: calc(100% - 1rem); } .cy-panel { padding: .8rem; } }
+.cy-cards--compact { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.cy-cards--compact a { display: grid; gap: .25rem; height: 100%; padding: .6rem .75rem; border: 1px solid var(--world-line); border-radius: 10px; color: var(--world-ink); text-decoration: none; }
+.cy-cards--compact a:hover, .cy-cards--compact a:focus-visible { border-color: var(--cy-magenta-soft); }
+.cy-cards--compact span { color: var(--world-muted); font-size: .82rem; }
+.cy-examples { margin: 0; padding-left: 1.1rem; font-family: var(--world-serif); font-style: italic; }
+.cy-exercise { padding: .6rem 0; border-top: 1px solid var(--world-line); }
+.cy-pre { white-space: pre-wrap; }
+.cy-path { display: grid; gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.cy-path > li { margin: 0; }
+.cy-journal { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.cy-journal a { display: grid; gap: .25rem; padding: .8rem 1rem; border: 1px solid var(--world-line); border-left: 3px solid var(--cy-magenta); border-radius: 10px; background: var(--world-panel); color: var(--world-ink); text-decoration: none; }
+.cy-journal a:hover, .cy-journal a:focus-visible { border-color: var(--cy-magenta-soft); }
+.cy-journal strong { font: 600 1rem/1.2 var(--world-serif); color: var(--cy-paper); }
+.cy-form__row > * { min-width: 0; }
+.cypher label > input:not([type="checkbox"], [type="radio"], [type="range"]), .cypher label > select, .cypher label > textarea { width: 100%; min-width: 0; }

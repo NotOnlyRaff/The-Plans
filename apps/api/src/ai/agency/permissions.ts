@@ -24,11 +24,12 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "health", label: "THE BODY: salute (infortuni, interventi, percorsi di recupero, limitazioni, misurazioni, documenti clinici e riepiloghi derivati)", consumers: ["body.recovery.*", "limitazioni nelle proposte di THE BODY"] },
   { id: "academy", label: "THE ACADEMY: studio (riservato, Sprint 07)", consumers: ["academy.*"] },
   { id: "briefcase", label: "THE BRIEFCASE: dati professionali", consumers: ["briefcase.*", "proposals.briefcase"] },
+  { id: "cypher", label: "THE CYPHER: testi, bozze, idee, lessico personale, diario artistico e metadati delle registrazioni (mai l'audio)", consumers: ["cypher.*", "proposals.cypher"] },
 ];
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase", "propose.cypher",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -38,6 +39,7 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
   if (id === "body") return [key, "Preparare proposte per THE BODY: schede, sessioni pianificate e loro collocazione nel calendario (nessuna scrittura senza la tua conferma, nessuna indicazione clinica)."];
   if (id === "briefcase") return [key, "Preparare missioni di THE BRIEFCASE da confermare esplicitamente."];
+  if (id === "cypher") return [key, "Preparare proposte per THE CYPHER (idee, esercizi, annotazioni come ipotesi, missioni): nessun testo riscritto, nessuna scrittura senza la tua conferma."];
   if (id === "academy") return [key, "Preparare proposte per THE ACADEMY (nessuna scrittura senza la tua conferma)."];
   return [key, id === "missions"
     ? "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma)."

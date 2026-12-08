@@ -1,6 +1,6 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.2.0 · 8 dicembre 2026 (1.0.0 al checkpoint comune)
+**Versione del contratto:** 1.3.0 · 8 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
 **Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`) e THE BRIEFCASE (area `lavoro`).
 
@@ -157,3 +157,5 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 - **1.1.0** (ramo di THE BODY): `WorldErrorBody` in `world-registry.d.ts` usa `message` invece di `error`, come già inviato da `worldRoute`. `attachmentName` viene esportata da `mission/attachmentRoutes.ts` per il riuso. Il blocco ESLint per `tools/**/*.mjs` resta comune. THE ACADEMY, partito dalla 1.0.0, si allinea leggendo `message` negli errori. I dettagli sono in [sprint-07-body-summary.md](sprint-07-body-summary.md) §6.
 
 - **1.2.0** (ramo di THE BRIEFCASE): il registro API e `WorldId` includono `briefcase`. Ai permessi si aggiungono `read.briefcase`, `share.briefcase` e `propose.briefcase`. Il mondo usa il worktree specialistico, `audit_briefcase`, API 3031, web 5201 e `.local/attachments-briefcase`. Le migrazioni del ramo specialistico sono state rinumerate `0024` e `0025` su `dev` dopo Academy, con journal e snapshot coerenti e il trigger differito dell’attribuzione preservato. Vedi [architettura](sprint-07-briefcase-architecture.md) e [consegna](sprint-07-briefcase-summary.md).
+
+- **1.3.0** (ramo di THE CYPHER, `claude/project-thread-6bvs5r`): il registro API e `WorldId` includono `cypher`. Ai permessi si aggiungono `read.cypher`, `share.cypher` e `propose.cypher`, con il vincolo `ai_agent_permission_key` aggiornato in `0026_world_cypher`. Nuova route binaria `/world/cypher/takes` (audio in `PLAN_ATTACHMENT_DIR/cypher`). THE BREAK, in sviluppo parallelo, può generare anch'esso una `0026` e riscrivere lo stesso vincolo: il ramo che entra per secondo rigenera la migrazione (§4) e include le chiavi di entrambi. Il collegamento ai beat passa dall'interfaccia `BeatSource` di THE CYPHER. Vedi [architettura](sprint-07-cypher-architecture.md) e [consegna](sprint-07-cypher-summary.md).
