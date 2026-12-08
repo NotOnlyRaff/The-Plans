@@ -162,6 +162,20 @@
       "when": 1796615934981,
       "tag": "0022_world_body",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796660391413,
+      "tag": "0023_world_briefcase",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796740494907,
+      "tag": "0024_briefcase_tooling_links",
+      "breakpoints": true
     }
   ]
 }

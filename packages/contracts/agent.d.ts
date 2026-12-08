@@ -11,7 +11,7 @@ import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
  */
 export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations" | "strategy" | "economy"
   /** Sprint 07 · Personal Worlds (see docs/sprint-07-parallel-contract.md). `health` is the sensitive part of THE BODY. */
-  | "body" | "health" | "academy";
+  | "body" | "health" | "academy" | "briefcase";
 
 /**
  * Sprint 05.7 · tre livelli distinti (personale: tutti disattivati di default; demo e test: attivi, dati fittizi e solo simulatore).
@@ -28,7 +28,7 @@ export type AgentPermissionKey =
   | "propose.strategy"
   /** Sprint 07 · world proposals (kind `world`), one key per world. */
   | "propose.body"
-  | "propose.academy";
+  | "propose.academy" | "propose.briefcase";
 
 /**
  * Sprint 06.5 · behaviours of the same JARVIS (not four agents). Observer, Advisor and Strategic Guardian never propose changes;

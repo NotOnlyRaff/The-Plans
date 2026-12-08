@@ -27,7 +27,7 @@ async function accountsAt(db: PoolClient, from: string, ids: string[]) {
     order by a.id limit 501`, [from, ids])).rows;
 }
 
-function materialize(rows: EconomicEntry[], from: string, to: string, accountIds: string[], warnings: string[]) {
+export function materialize(rows: EconomicEntry[], from: string, to: string, accountIds: string[], warnings: string[]) {
   const overrides = new Set(rows.filter((item) => item.sourceId).map((item) => item.sourceId + ":" + item.occurrenceDay));
   const result: EconomicFlow[] = [];
   const allowed = new Set(accountIds);

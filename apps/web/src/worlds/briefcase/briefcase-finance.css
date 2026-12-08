@@ -1,0 +1,110 @@
+.briefcase-finance {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+  --finance-line: rgb(164 197 209 / 24%);
+  --finance-surface: rgb(13 27 35 / 70%);
+  --finance-ink: #e6f0f3;
+  --finance-muted: #a9bdc6;
+  color: var(--finance-ink);
+}
+
+.briefcase-finance :is(h2, h3, p, dl, ul) { margin: 0; }
+.briefcase-finance-header, .briefcase-finance-actions, .briefcase-finance-filters,
+.briefcase-finance-fields, .briefcase-finance-trend li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem .8rem;
+}
+.briefcase-finance-header { justify-content: space-between; align-items: center; }
+.briefcase-finance-header h2 { font-size: clamp(1.45rem, 3vw, 2rem); }
+.briefcase-finance-header p, .briefcase-finance-period { color: var(--finance-muted); }
+.briefcase-finance :is(button, input, select) {
+  min-height: 2.45rem;
+  max-width: 100%;
+  padding: .45rem .7rem;
+  color: inherit;
+  font: inherit;
+  background: #10232c;
+  border: 1px solid var(--finance-line);
+  border-radius: .45rem;
+  color-scheme: dark;
+}
+.briefcase-finance button { cursor: pointer; }
+.briefcase-finance button:hover:not(:disabled) { background: #1d3943; }
+.briefcase-finance button:disabled { opacity: .58; cursor: default; }
+.briefcase-finance :is(button, input, select, summary):focus-visible {
+  outline: 2px solid #9de0df;
+  outline-offset: 3px;
+}
+.briefcase-finance summary { cursor: pointer; width: fit-content; }
+.briefcase-finance label { display: grid; gap: .3rem; min-width: 0; }
+.briefcase-finance input::placeholder { color: #a5b8bf; }
+.briefcase-finance-filters {
+  padding: .85rem;
+  border: 1px solid var(--finance-line);
+  background: var(--finance-surface);
+  border-radius: .6rem;
+}
+.briefcase-finance-filters form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.briefcase-finance-period { font-size: .9rem; }
+.briefcase-finance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .5rem;
+}
+.briefcase-finance details > .briefcase-finance-totals { margin-top: .75rem; }
+.briefcase-finance-totals > div {
+  display: grid;
+  align-content: space-between;
+  gap: .5rem;
+  min-width: 0;
+  background: var(--finance-surface);
+  padding: .9rem;
+  border: 1px solid var(--finance-line);
+  border-radius: .55rem;
+}
+.briefcase-finance-totals dt { color: var(--finance-muted); }
+.briefcase-finance-totals dd {
+  margin: 0;
+  font-weight: 650;
+  font-size: 1.24rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.briefcase-finance :is(.briefcase-finance-movements, .briefcase-finance-trend) { list-style: none; padding: 0; }
+.briefcase-finance-movements li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  align-items: center;
+  padding: .65rem .15rem;
+  border-bottom: 1px solid var(--finance-line);
+}
+.briefcase-finance-movements li > div:first-child {
+  display: grid;
+  gap: .15rem;
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+.briefcase-finance-movements small { color: var(--finance-muted); }
+.briefcase-finance-movements ol { flex: 1 0 100%; }
+.briefcase-finance-movements ol li { display: list-item; border: 0; }
+.briefcase-finance-trend li { padding: .55rem .1rem; border-bottom: 1px solid var(--finance-line); }
+.briefcase-finance-trend strong { flex: 1 1 8rem; }
+.briefcase-finance-editor { display: grid; gap: .9rem; background: var(--finance-surface); border: 1px solid var(--finance-line); padding: 1rem; border-radius: .65rem; }
+.briefcase-finance-fields > label { flex: 1 1 12rem; }
+.briefcase-finance-fields .briefcase-finance-actions { flex: 1 0 100%; }
+.briefcase-finance-splits { flex: 1 0 100%; min-width: 0; border: 1px solid var(--finance-line); border-radius: .45rem; padding: .55rem; margin: 0; }
+.briefcase-finance-splits .briefcase-finance-fields { margin: .55rem 0; }
+.briefcase-finance .briefcase-finance-check { display: flex; align-items: center; flex: 1 0 100%; }
+.briefcase-finance .briefcase-income { color: #9ee0cb; }
+.briefcase-finance .briefcase-cost { color: #f0bf9d; }
+
+@media (max-width: 480px) {
+  .briefcase-finance-movements .briefcase-finance-actions { flex-basis: 100%; }
+  .briefcase-finance-filters > label { flex: 1 1 8rem; }
+}
