@@ -1,8 +1,16 @@
 # Stato di THE PLAN
 
+## Sprint 07 · THE ACADEMY
+
+Il Libro della Conoscenza, mondo dell'area `universita`, completato sul ramo `claude/project-thread-4wevh7` (commit locali, non pubblicati) sopra `dev` con THE BODY. Migrazione `0023` verificata da zero e dalla `0022`, schema identico. Percorsi A–Z coperti da 16 test d'integrazione API e dal percorso browser; superati `pnpm lint`, `typecheck`, `test` (API 217 + 1 saltato, web 108) e `build`. KaTeX e highlight.js solo in chunk lazy. [Sintesi, verifiche e limiti](sprint-07-academy-summary.md).
+
+## Sprint 07 · THE BODY
+
+Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](sprint-07-body-summary.md).
+
 ## Sprint 06 · sintesi
 
-Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. Sprint 07 da avviare solo su incarico. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
+Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
 
 ## Sprint 06.5 · JARVIS Strategic Intelligence
 

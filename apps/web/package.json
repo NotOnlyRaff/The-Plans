@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@the-plan/contracts": "workspace:*",
+    "highlight.js": "^11.12.0",
+    "katex": "^0.16.47",
     "motion": "^12.23.25",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
