@@ -162,6 +162,34 @@
       "when": 1796615934981,
       "tag": "0022_world_body",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796650603511,
+      "tag": "0023_world_academy",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796741770681,
+      "tag": "0024_world_briefcase",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796741771655,
+      "tag": "0025_briefcase_tooling_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796749332649,
+      "tag": "0026_world_cypher",
+      "breakpoints": true
     }
   ]
 }

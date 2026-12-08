@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.2.1 · 7 dicembre 2026
+**Versione:** 1.5.0 · 8 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** PR #1 da `100585f` e checkpoint locale `1b63272`, integrati su `dev`. Lo SHA finale è nel rapporto.
-**Lavoro successivo:** Sprint 07 · Personal Worlds, **non avviato e non autorizzato** finché il proprietario non lo assegna.
+**Checkpoint di origine:** `dev` con THE BODY (PR #2) e THE ACADEMY ([PR #3](https://github.com/NotOnlyRaff/The-Plans/pull/3), merge `693fc2d`), più THE BRIEFCASE dal checkpoint `9b3f0f4` e THE CYPHER ([PR #4](https://github.com/NotOnlyRaff/The-Plans/pull/4), ramo `claude/project-thread-6bvs5r` partito da `105616b`). Ultima migrazione canonica `0026_world_cypher`.
+**Lavoro successivo:** attendere un incarico del proprietario. THE BREAK è in sviluppo da Codex su un ramo separato: la sua integrazione con THE CYPHER si affronta quando Codex avrà finito. Resta fuori da questo checkpoint anche l'ultimo mondo dell'area `lavoro-mentale`. Collaudi approfonditi, ottimizzazioni e nuove funzionalità richiedono un incarico separato.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -127,6 +127,8 @@ Non leggere, copiare, esportare o modificare dati reali, token, segreti, allegat
 
 La fase precedente utilizzava branch/worktree separati per sviluppi paralleli; ha funzionato ma ha aumentato il costo di integrazione. **La decisione attuale è un solo branch operativo `dev`, un solo assistente in scrittura alla volta.** Non creare nuovi branch/worktree, non effettuare push, non modificare `main`, salvo nuova autorizzazione esplicita. Lasciare gli eventuali branch e tag storici intatti.
 
+THE BODY e THE ACADEMY sono entrati su `dev` con le PR #2 e #3. THE BRIEFCASE è stato sviluppato in un worktree separato e integrato su `dev` con autorizzazione esplicita. THE CYPHER è entrato con la PR #4, dopo autorizzazione esplicita; THE BREAK è sviluppato in parallelo da Codex su un altro ramo, da non modificare. Per gli incarichi successivi resta valido il lavoro con un solo assistente in scrittura, salvo diversa indicazione del proprietario.
+
 Commit locali durante gli incarichi. Alla conclusione di ogni sprint principale, pubblicare un checkpoint remoto solo dopo autorizzazione esplicita, controllo dei segreti e dati personali nella cronologia in uscita e verifica delle divergenze. Nessun force push e nessun merge automatico in `main`.
 
 Codex e Claude si alternano in base alla continuità tecnica. Una nuova AI deve verificare se l'assistente precedente ha finito prima di scrivere. Analisi di documenti già consolidati in sola lettura è possibile, ma non giustifica modifiche concorrenti a sorgenti, migrazioni, lockfile o configurazione.
@@ -178,7 +180,7 @@ La missione, il task e il sottotask sono la stessa entità con uguali capacità.
 
 Mission Architect: editor modulare e gerarchico, non un form monolitico; struttura padre/figli visibile, creazione inline, proprietà essenziali immediatamente accessibili, dettagli avanzati progressivi. Mission Tree e Task Matrix riusano lo stesso modello. L'editor pagina/proiezione è condiviso. Apertura e ritorno devono preservare filtri, ricerca confermata e contesto dove supportato. Le proiezioni sono indipendenti nelle bozze, ma devono rispettare l'identità/versione canonica e i conflitti di scrittura. Non reintrodurre limiti silenziosi nei risultati o conteggi parziali.
 
-I mondi personali hanno già una base di contenuti specialistici (obiettivi, progetti, milestone, argomenti, risorse e registrazioni). Lo Sprint 07 li approfondirà: non ripartire da zero o creare sei database e sei task engine. Vedi sezione roadmap.
+I mondi personali hanno già una base di contenuti specialistici (obiettivi, progetti, milestone, argomenti, risorse e registrazioni). Lo Sprint 07 li approfondisce senza ripartire da zero e senza sei database o sei task engine: un framework comune dei mondi (07.0: registro web/API, `WorldShell`/`WorldHost`, permessi e proposte di mondo, migrazione `0021`) e un mondo per area che estende le entità canoniche (`topics`, `resources`, `calendar_events` tramite Temporal Command, `tasks`) invece di duplicarle. Vedi sezione roadmap.
 
 ## 7. Temporal Command (Sprint 04)
 
@@ -299,7 +301,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
 | 06 | Strategic Life Planner | 06.0–06.5 integrati e collaudati. Chiusura e verifiche in [sprint-06-summary.md](docs/sprint-06-summary.md). |
-| 07 | Personal Worlds | Approfondimento specialistico dei sei mondi; riutilizzare fondazioni 03. |
+| 07 | Personal Worlds | Fondamenta 07.0 e tre mondi su `dev`: THE BODY, THE ACADEMY e THE BRIEFCASE. Tre mondi ancora da avviare. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
 | 10 | THE PLAN 1.0 | Consolidamento, verifiche profonde, UX approvata, ottimizzazioni e documentazione finale. |
@@ -307,6 +309,14 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 ### Sprint 07 — Personal Worlds
 
 I sei mondi devono diventare ambienti realmente utili, specializzati senza perdere l'universalità del Task Engine. Riutilizzare obiettivi, progetti, argomenti, risorse, note e registrazioni già implementati. Possibili approfondimenti coerenti con le conversazioni (la specifica esatta di ciascun mondo andrà discussa con il proprietario prima dei prompt): percorsi universitari/esami/lingue, carriera e progetti/competenze, teoria musicale/pratica/produzione, testi/rime/freestyle/cultura, sessioni e recupero fisico, diario/equilibrio/comunicazione. Non introdurre prescrizioni mediche, classifiche personali, contenuti inventati come dati dell'utente o sei sistemi di pianificazione indipendenti. La base non è da ricostruire; fare un controllo mirato di cosa manca.
+
+Stato all’8 dicembre 2026:
+
+- **THE BODY** (area `allenamento-fisico`, `0022`, PR #2): anatomia 2D/3D, atlante, schede di allenamento, sessioni e recupero. JARVIS separa i permessi di allenamento e salute. [Sintesi](docs/sprint-07-body-summary.md).
+- **THE ACADEMY** (area `universita`, `0023`, PR #3): il Libro della Conoscenza. Libro in CSS 3D con copertina, sfoglio e tre materiali di segnalibro; pagine fisse (frontespizio, indice, Study Planner, orario, Exam Planner, segnalibri, carriera, archivio); capitoli dinamici con moduli; editor a blocchi con formule KaTeX e codice highlight.js caricati in lazy; biblioteca con PDF locali; esercizi con tentativi immutabili ed Error Journal; flashcard con scatole di Leitner documentate; Exam Lab con provenienza obbligatoria; Live Study con timer del server; panoramiche senza punteggi; JARVIS Tutor solo in modalità B (proposte confermate). Lezioni, appelli e sessioni sono eventi del calendario canonico; il piano di preparazione è una missione. [Sintesi](docs/sprint-07-academy-summary.md), [architettura](docs/sprint-07-academy-architecture.md).
+- **THE BRIEFCASE** (area `lavoro`, `0024`–`0025`): valigetta interattiva, Career Center e Project Workshop separati, archivi professionali e competenze. Le dashboard usano i movimenti canonici di Economic Intelligence e preservano attribuzioni, riconciliazioni e assenza di doppio conteggio. JARVIS legge soltanto dati autorizzati e propone missioni da confermare. [Sintesi](docs/sprint-07-briefcase-summary.md), [architettura](docs/sprint-07-briefcase-architecture.md).
+- **THE CYPHER** (area `rap`, `0026`, PR #4): microfono e taccuino SVG originali; The Pen con quattro modalità (Free Writing, Workshop, Analysis, Performance), versioni con confronto e ripristino, Idea Bank e importazione idempotente; motore linguistico italiano deterministico solo nel browser (sillabe linguistiche/metriche/interpretate, accento con fonte dichiarata, famiglie e schemi di rima, ipotesi retoriche correggibili); Lexicon con Rhyme Explorer su corpus originale limitato e flashcard in THE ACADEMY; Rhetoric (47 tecniche) e percorso in 12 tappe; Flow su griglia con metronomo locale dietro l'interfaccia `BeatSource` (collegamento a THE BREAK rinviato); Freestyle con seme riproducibile e nessun punteggio; Mic con consenso esplicito, file audio solo locali e misure verificabili; Archives, Artist (progetti canonici dell'area rap, economia in sola lettura) e Journal. JARVIS mentore in modalità B. [Sintesi](docs/sprint-07-cypher-summary.md), [architettura](docs/sprint-07-cypher-architecture.md).
+- Regole confermate per i prossimi mondi: nessuna percentuale o previsione inventata, pianificato e svolto separati, JARVIS mai in scrittura diretta, fixture sintetiche, nessun dato personale nel repository pubblico.
 
 ### Sprint 08 — Personalization Experience
 
@@ -382,13 +392,14 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.2.1
+### Stato corrente v1.5.0
 
-- Branch operativo `dev`. Sprint 06 concluso con l'integrazione della PR #1 in `d056751`: 185 test API, incluso DPAPI su Windows, e 93 test web. I dettagli della verifica sono nel rapporto dello sprint.
-- Ultima migrazione canonica `0020_jarvis_strategic`.
-- Prossimo incarico, previa autorizzazione, Sprint 07 · Personal Worlds. Gli Sprint 11–13 restano roadmap successiva alla 1.0.
-- Non verificati: provider AI reali (ChatGPT/OpenAI), Docker live completo, database personale (mai letto né migrato in questo sprint). `holographic-command-center.mjs` richiede un database `audit` senza missioni.
-- Prova: `pnpm demo:start`, `http://127.0.0.1:5174/#/strategy` (Scenario Lab → Analisi guidata) e Command Center → Jarvis → Strategia. Non avviare o resettare ambienti automaticamente solo per leggere questo file.
+- `dev` contiene THE BODY, THE ACADEMY, THE BRIEFCASE e THE CYPHER. Il registro comune risolve le quattro aree e i mondi usano i motori canonici per missioni, calendario e JARVIS.
+- Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher` (aggiunge anche `read/share/propose.cypher` al vincolo `ai_agent_permission_key`).
+- THE CYPHER, verifiche sul ramo: lint, typecheck, test (web 161, API 228 + 1 saltato), build (bundle principale +0,7 kB), migrazione da zero e da `0025`, percorso browser con microfono finto. Limiti: nessuna prova con microfono reale, Safari/Firefox o dispositivi reali; corpus di base piccolo; beat di THE BREAK non collegati.
+- **Riconciliazione con THE BREAK (in attesa):** se il ramo di Codex contiene anch'esso una `0026`, va rigenerata come `0027` dopo `0026_world_cypher`, e il vincolo dei permessi deve includere le chiavi di entrambi i mondi (contratto parallelo 1.3.0). I beat si collegheranno tramite `BeatSource` di THE CYPHER. Il trigger differito di Briefcase protegge le attribuzioni anche contro modifiche nel registro economico canonico.
+- Verifiche d’integrazione su PostgreSQL isolato: lint, typecheck e build, registro web, API e permessi dei tre mondi, installazione da zero e upgrade da `0023` con schemi equivalenti e dati sintetici conservati. I collaudi specialistici restano documentati nei rapporti precedenti.
+- I provider AI reali, il database personale e il collaudo congiunto approfondito restano fuori da questo checkpoint. Il prossimo incarico richiede autorizzazione del proprietario.
 
 ### Piano operativo dello Sprint 06 (approvato: opzione B, specializzazione tecnica)
 

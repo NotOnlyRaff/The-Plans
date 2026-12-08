@@ -1,8 +1,28 @@
 # Stato di THE PLAN
 
+## Sprint 07 · THE CYPHER
+
+Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](sprint-07-cypher-summary.md).
+
+## Sprint 07 · Integrazione dei primi tre Personal Worlds
+
+THE BODY, THE ACADEMY e THE BRIEFCASE sono su `dev`. Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase` e `0025_briefcase_tooling_links`. Verificati lint, typecheck, build e registro web. Il controllo congiunto su PostgreSQL 17 isolato ha confermato API, strumenti e permessi JARVIS dei tre mondi. L’upgrade da `0023` ha preservato i dati sintetici di Academy e Body e ha prodotto lo stesso schema dell’installazione da zero.
+
+## Sprint 07 · THE BRIEFCASE
+
+Mondo dell’area `lavoro`, dal checkpoint `9b3f0f4`. Portale interattivo, Career Center, Project Workshop, archivi professionali e due dashboard economiche sul registro canonico. Le proposte JARVIS richiedono conferma. [Sintesi, avvio e limiti](sprint-07-briefcase-summary.md).
+
+## Sprint 07 · THE ACADEMY
+
+Il Libro della Conoscenza, mondo dell'area `universita`, integrato su `dev` con la PR #3 dal ramo `claude/project-thread-4wevh7`. Migrazione `0023` verificata da zero e dalla `0022`, schema identico. Percorsi A–Z coperti da 16 test d'integrazione API e dal percorso browser; superati `pnpm lint`, `typecheck`, `test` (API 217 + 1 saltato, web 108) e `build`. KaTeX e highlight.js solo in chunk lazy. [Sintesi, verifiche e limiti](sprint-07-academy-summary.md).
+
+## Sprint 07 · THE BODY
+
+Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](sprint-07-body-summary.md).
+
 ## Sprint 06 · sintesi
 
-Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. Sprint 07 da avviare solo su incarico. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
+Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
 
 ## Sprint 06.5 · JARVIS Strategic Intelligence
 
