@@ -14,3 +14,4 @@ export * from "./body-schema.js";
 export * from "./academy-schema.js";
 export * from "./briefcase-schema.js";
 export * from "./briefcase-finance-schema.js";
+export * from "./break-schema.js";

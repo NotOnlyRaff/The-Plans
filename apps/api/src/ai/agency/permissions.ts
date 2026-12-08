@@ -24,11 +24,12 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "health", label: "THE BODY: salute (infortuni, interventi, percorsi di recupero, limitazioni, misurazioni, documenti clinici e riepiloghi derivati)", consumers: ["body.recovery.*", "limitazioni nelle proposte di THE BODY"] },
   { id: "academy", label: "THE ACADEMY: studio (riservato, Sprint 07)", consumers: ["academy.*"] },
   { id: "briefcase", label: "THE BRIEFCASE: dati professionali", consumers: ["briefcase.*", "proposals.briefcase"] },
+  { id: "break", label: "THE BREAK: percorso, pratica e produzioni musicali", consumers: ["break.*", "proposals.break"] },
 ];
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase", "propose.break",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -37,6 +38,7 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   if (tier === "read") return [key, `Consultare localmente: ${label}. Nessun invio al modello.`];
   if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
   if (id === "body") return [key, "Preparare proposte per THE BODY: schede, sessioni pianificate e loro collocazione nel calendario (nessuna scrittura senza la tua conferma, nessuna indicazione clinica)."];
+  if (id === "break") return [key, "Preparare missioni di pratica musicale e sessioni di THE BREAK da confermare."];
   if (id === "briefcase") return [key, "Preparare missioni di THE BRIEFCASE da confermare esplicitamente."];
   if (id === "academy") return [key, "Preparare proposte per THE ACADEMY (nessuna scrittura senza la tua conferma)."];
   return [key, id === "missions"

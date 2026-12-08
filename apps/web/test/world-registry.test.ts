@@ -5,7 +5,8 @@ describe("Sprint 07 · world registry", () => {
   it("discovers worlds from their manifests and maps an area to its world", () => {
     expect(worlds.map((world) => world.id)).toContain("body");
     expect(worldForArea("allenamento-fisico")?.id).toBe("body");
-    expect(worldForArea("musica")).toBeUndefined();
+    expect(worldForArea("musica")?.id).toBe("break");
+    expect(worldForArea("rap")).toBeUndefined();
   });
 
   it("builds and parses world routes", () => {
