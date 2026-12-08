@@ -169,6 +169,20 @@
       "when": 1796650603511,
       "tag": "0023_world_academy",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796741770681,
+      "tag": "0024_world_briefcase",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796741771655,
+      "tag": "0025_briefcase_tooling_links",
+      "breakpoints": true
     }
   ]
 }

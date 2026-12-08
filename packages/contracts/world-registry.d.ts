@@ -5,7 +5,7 @@
 import type { AreaId } from "./worlds.js";
 
 /** Stable world identifiers. A new world adds its id here through the integration owner. */
-export type WorldId = "body" | "academy";
+export type WorldId = "body" | "academy" | "briefcase";
 
 /** Static description of a world, exposed by GET /world-registry and mirrored by the web manifest. */
 export interface WorldDescriptor {

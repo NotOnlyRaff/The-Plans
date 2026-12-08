@@ -1,0 +1,4 @@
+ALTER TABLE "the_plan"."briefcase_records" ADD COLUMN "economic_entry_id" uuid;--> statement-breakpoint
+ALTER TABLE "the_plan"."briefcase_records" ADD CONSTRAINT "briefcase_records_economic_entry_id_economic_entries_id_fk" FOREIGN KEY ("economic_entry_id") REFERENCES "the_plan"."economic_entries"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "briefcase_records_search_idx" ON "the_plan"."briefcase_records" USING gin (to_tsvector('simple', "title" || ' ' || "body" || ' ' || "details"::text));--> statement-breakpoint
+CREATE INDEX "briefcase_records_economic_idx" ON "the_plan"."briefcase_records" USING btree ("economic_entry_id");

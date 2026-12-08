@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.3.0 · 7 dicembre 2026
+**Versione:** 1.4.0 · 8 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** `dev` a `3a9b99e` (Sprint 07.0 e THE BODY, PR #2) più THE ACADEMY in commit locali sul ramo `claude/project-thread-4wevh7`, non ancora pubblicati. Lo SHA finale è nel rapporto.
-**Lavoro successivo:** revisione di THE ACADEMY con il proprietario, poi push e PR verso `dev` solo su sua autorizzazione. Gli altri quattro mondi dello Sprint 07 **non sono avviati né autorizzati** finché il proprietario non li assegna.
+**Checkpoint di origine:** `dev` con THE BODY (PR #2) e THE ACADEMY ([PR #3](https://github.com/NotOnlyRaff/The-Plans/pull/3), merge `693fc2d`), più THE BRIEFCASE dal checkpoint `9b3f0f4`, integrato nello stesso branch. Ultima migrazione canonica `0025_briefcase_tooling_links`.
+**Lavoro successivo:** attendere un incarico del proprietario. Restano tre mondi fuori da questo checkpoint. Collaudi approfonditi, ottimizzazioni e nuove funzionalità richiedono un incarico separato.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -126,7 +126,7 @@ Non leggere, copiare, esportare o modificare dati reali, token, segreti, allegat
 
 La fase precedente utilizzava branch/worktree separati per sviluppi paralleli; ha funzionato ma ha aumentato il costo di integrazione. **La decisione attuale è un solo branch operativo `dev`, un solo assistente in scrittura alla volta.** Non creare nuovi branch/worktree, non effettuare push, non modificare `main`, salvo nuova autorizzazione esplicita. Lasciare gli eventuali branch e tag storici intatti.
 
-Nello Sprint 07 l'ambiente remoto impone un ramo di sessione per incarico (`claude/…`): il lavoro arriva su `dev` tramite PR, solo dopo l'autorizzazione del proprietario (THE BODY: PR #2, unita). Lo sviluppo parallelo Codex/Claude del contratto 07 è sospeso: un solo assistente in scrittura.
+THE BODY e THE ACADEMY sono entrati su `dev` con le PR #2 e #3. THE BRIEFCASE è stato sviluppato in un worktree separato e integrato su `dev` con autorizzazione esplicita. Per gli incarichi successivi resta valido il lavoro con un solo assistente in scrittura, salvo diversa indicazione del proprietario.
 
 Commit locali durante gli incarichi. Alla conclusione di ogni sprint principale, pubblicare un checkpoint remoto solo dopo autorizzazione esplicita, controllo dei segreti e dati personali nella cronologia in uscita e verifica delle divergenze. Nessun force push e nessun merge automatico in `main`.
 
@@ -300,7 +300,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
 | 06 | Strategic Life Planner | 06.0–06.5 integrati e collaudati. Chiusura e verifiche in [sprint-06-summary.md](docs/sprint-06-summary.md). |
-| 07 | Personal Worlds | 07.0 e THE BODY su `dev` (PR #2). THE ACADEMY completato su ramo di sessione, in attesa di revisione e PR. Altri quattro mondi non avviati. |
+| 07 | Personal Worlds | Fondamenta 07.0 e tre mondi su `dev`: THE BODY, THE ACADEMY e THE BRIEFCASE. Tre mondi ancora da avviare. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
 | 10 | THE PLAN 1.0 | Consolidamento, verifiche profonde, UX approvata, ottimizzazioni e documentazione finale. |
@@ -309,10 +309,11 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 
 I sei mondi devono diventare ambienti realmente utili, specializzati senza perdere l'universalità del Task Engine. Riutilizzare obiettivi, progetti, argomenti, risorse, note e registrazioni già implementati. Possibili approfondimenti coerenti con le conversazioni (la specifica esatta di ciascun mondo andrà discussa con il proprietario prima dei prompt): percorsi universitari/esami/lingue, carriera e progetti/competenze, teoria musicale/pratica/produzione, testi/rime/freestyle/cultura, sessioni e recupero fisico, diario/equilibrio/comunicazione. Non introdurre prescrizioni mediche, classifiche personali, contenuti inventati come dati dell'utente o sei sistemi di pianificazione indipendenti. La base non è da ricostruire; fare un controllo mirato di cosa manca.
 
-Stato al 7 dicembre 2026:
+Stato all’8 dicembre 2026:
 
-- **THE BODY** (area `allenamento-fisico`, migrazione `0022`): su `dev`. [Sintesi](docs/sprint-07-body-summary.md).
-- **THE ACADEMY** (area `universita`, migrazione `0023`, 32 tabelle `academy_*`): il Libro della Conoscenza. Libro in CSS 3D con copertina, sfoglio e tre materiali di segnalibro; pagine fisse (frontespizio, indice, Study Planner, orario, Exam Planner, segnalibri, carriera, archivio); capitoli dinamici con moduli; editor a blocchi con formule KaTeX e codice highlight.js caricati in lazy; biblioteca con PDF locali; esercizi con tentativi immutabili ed Error Journal; flashcard con scatole di Leitner documentate; Exam Lab con provenienza obbligatoria; Live Study con timer del server; panoramiche senza punteggi; JARVIS Tutor solo in modalità B (proposte confermate). Lezioni, appelli e sessioni sono eventi del calendario canonico; il piano di preparazione è una missione. [Sintesi](docs/sprint-07-academy-summary.md), [architettura](docs/sprint-07-academy-architecture.md).
+- **THE BODY** (area `allenamento-fisico`, `0022`, PR #2): anatomia 2D/3D, atlante, schede di allenamento, sessioni e recupero. JARVIS separa i permessi di allenamento e salute. [Sintesi](docs/sprint-07-body-summary.md).
+- **THE ACADEMY** (area `universita`, `0023`, PR #3): il Libro della Conoscenza. Libro in CSS 3D con copertina, sfoglio e tre materiali di segnalibro; pagine fisse (frontespizio, indice, Study Planner, orario, Exam Planner, segnalibri, carriera, archivio); capitoli dinamici con moduli; editor a blocchi con formule KaTeX e codice highlight.js caricati in lazy; biblioteca con PDF locali; esercizi con tentativi immutabili ed Error Journal; flashcard con scatole di Leitner documentate; Exam Lab con provenienza obbligatoria; Live Study con timer del server; panoramiche senza punteggi; JARVIS Tutor solo in modalità B (proposte confermate). Lezioni, appelli e sessioni sono eventi del calendario canonico; il piano di preparazione è una missione. [Sintesi](docs/sprint-07-academy-summary.md), [architettura](docs/sprint-07-academy-architecture.md).
+- **THE BRIEFCASE** (area `lavoro`, `0024`–`0025`): valigetta interattiva, Career Center e Project Workshop separati, archivi professionali e competenze. Le dashboard usano i movimenti canonici di Economic Intelligence e preservano attribuzioni, riconciliazioni e assenza di doppio conteggio. JARVIS legge soltanto dati autorizzati e propone missioni da confermare. [Sintesi](docs/sprint-07-briefcase-summary.md), [architettura](docs/sprint-07-briefcase-architecture.md).
 - Regole confermate per i prossimi mondi: nessuna percentuale o previsione inventata, pianificato e svolto separati, JARVIS mai in scrittura diretta, fixture sintetiche, nessun dato personale nel repository pubblico.
 
 ### Sprint 08 — Personalization Experience
@@ -389,13 +390,12 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.2.1
+### Stato corrente v1.4.0
 
-- Branch operativo `dev`. Sprint 06 concluso con l'integrazione della PR #1 in `d056751`: 185 test API, incluso DPAPI su Windows, e 93 test web. I dettagli della verifica sono nel rapporto dello sprint.
-- Ultima migrazione canonica `0020_jarvis_strategic`.
-- Prossimo incarico, previa autorizzazione, Sprint 07 · Personal Worlds. Gli Sprint 11–13 restano roadmap successiva alla 1.0.
-- Non verificati: provider AI reali (ChatGPT/OpenAI), Docker live completo, database personale (mai letto né migrato in questo sprint). `holographic-command-center.mjs` richiede un database `audit` senza missioni.
-- Prova: `pnpm demo:start`, `http://127.0.0.1:5174/#/strategy` (Scenario Lab → Analisi guidata) e Command Center → Jarvis → Strategia. Non avviare o resettare ambienti automaticamente solo per leggere questo file.
+- `dev` contiene THE BODY, THE ACADEMY e THE BRIEFCASE. Il registro comune risolve le tre aree e i tre mondi usano i motori canonici per missioni, calendario e JARVIS.
+- Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`. Il trigger differito di Briefcase protegge le attribuzioni anche contro modifiche nel registro economico canonico.
+- Verifiche d’integrazione su PostgreSQL isolato: lint, typecheck e build, registro web, API e permessi dei tre mondi, installazione da zero e upgrade da `0023` con schemi equivalenti e dati sintetici conservati. I collaudi specialistici restano documentati nei rapporti precedenti.
+- I provider AI reali, il database personale e il collaudo congiunto approfondito restano fuori da questo checkpoint. Il prossimo incarico richiede autorizzazione del proprietario.
 
 ### Piano operativo dello Sprint 06 (approvato: opzione B, specializzazione tecnica)
 

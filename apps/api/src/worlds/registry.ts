@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { academyWorld } from "./academy/index.js";
 import { bodyWorld } from "./body/index.js";
+import { briefcaseWorld } from "./briefcase/index.js";
 
 /**
  * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/sprint-07-parallel-contract.md).
@@ -17,7 +18,7 @@ export interface WorldApiModule {
   register(app: FastifyInstance, pool: Pool): void;
 }
 
-export const worldModules: readonly WorldApiModule[] = [bodyWorld, academyWorld].filter((world): world is WorldApiModule => world !== null);
+export const worldModules: readonly WorldApiModule[] = [bodyWorld, academyWorld, briefcaseWorld].filter((world): world is WorldApiModule => world !== null);
 
 export function worldBinaryRoutes() {
   return worldModules.flatMap((world) => world.binaryRoutes ?? []);

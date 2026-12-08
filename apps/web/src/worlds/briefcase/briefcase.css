@@ -1,0 +1,57 @@
+[data-world="briefcase"] {
+  --bc-gold: #e3bd83;
+  --bc-surface: color-mix(in srgb, #12161d 91%, transparent);
+  --bc-rule: color-mix(in srgb, var(--bc-gold) 23%, transparent);
+}
+
+.briefcase-world { min-width: 0; padding-block: 0.6rem 3rem; }
+.briefcase-world:not([data-section="portal"]) { display: grid; gap: 1.15rem; width: min(100% - 2rem, 76rem); margin-inline: auto; }
+.briefcase-world .bc-heading, .briefcase-world .bc-actions, .briefcase-world .bc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem 1rem;
+}
+.briefcase-world .bc-heading { justify-content: space-between; align-items: center; margin-block: 0.75rem 1.4rem; }
+.briefcase-world h1 { margin: 0; color: var(--world-ink); font-family: var(--world-serif); font-weight: 500; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; }
+.briefcase-world h2 { margin: 0 0 0.6rem; font-family: var(--world-serif); font-weight: 500; font-size: 1.5rem; }
+.briefcase-world p { line-height: 1.6; }
+.briefcase-world .bc-heading p, .briefcase-world .bc-panel > header p { color: var(--world-muted); margin-bottom: 0; }
+.briefcase-world .bc-dashboard, .briefcase-world .bc-fields, .briefcase-world .bc-metadata {
+  display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.briefcase-world .bc-panel { padding: clamp(0.9rem, 3vw, 1.5rem); background: var(--bc-surface); border: 1px solid var(--bc-rule); border-radius: var(--world-radius); min-width: 0; }
+.briefcase-world .bc-panel + .bc-panel { margin-top: 1rem; }
+.briefcase-world .bc-dashboard .bc-panel { margin: 0; }
+.briefcase-world .bc-tab, .briefcase-world .bc-tabs { margin-block: 1rem; }
+.briefcase-world .bc-tabs a { text-decoration: none; padding: 0.55rem 0.8rem; border: 1px solid var(--bc-rule); border-radius: 0.5rem; }
+.briefcase-world .bc-tabs a[aria-current] { color: #0c0e12; background: var(--bc-gold); border-color: var(--bc-gold); }
+.briefcase-world .bc-panel a, .briefcase-world .bc-heading a, .briefcase-world .bc-actions a { color: var(--bc-gold); text-underline-offset: .2em; }
+.briefcase-world .bc-actions { margin-block: .65rem; }
+.briefcase-world .bc-actions form { margin: 0; }
+.briefcase-world .bc-editor { display: grid; gap: .85rem; padding: 1rem; border: 1px solid var(--bc-rule); border-radius: var(--world-radius); margin-block: .8rem; }
+.briefcase-world .bc-fields { margin-block: .7rem; }
+.briefcase-world .bc-fields label, .briefcase-world .bc-editor label, .briefcase-world .bc-actions label {
+  display: grid; gap: .25rem; color: var(--world-muted); font-size: .92rem;
+}
+.briefcase-world .bc-actions .bc-check { display: flex; align-items: center; min-height: 2.7rem; }
+.briefcase-world :is(.bc-actions,.bc-editor) :is(input:not([type="checkbox"]),select,textarea) {
+  min-height: 2.7rem; max-width: 100%; color: var(--world-ink); background: #10131a; color-scheme: dark;
+  border: 1px solid #6a6154; border-radius: .4rem; font: inherit; padding: .5rem .65rem;
+}
+.briefcase-world :is(.bc-actions,.bc-heading,.bc-panel,.bc-editor) button {
+  min-height: 2.7rem; color: var(--world-ink); background: #222127;
+  border: 1px solid #78664d; border-radius: .4rem; font: inherit; padding: .45rem .8rem;
+}
+.briefcase-world button:not(:disabled), .briefcase-world summary { cursor: pointer; }
+.briefcase-world :focus-visible { outline: 2px solid var(--bc-gold); outline-offset: 3px; }
+.briefcase-world button:disabled { opacity: .56; }
+.briefcase-world .bc-rows { list-style: none; margin-block: .75rem; padding: 0; }
+.briefcase-world .bc-rows li { display: grid; padding: .7rem 0; gap: .25rem; border-bottom: 1px solid var(--bc-rule); overflow-wrap: anywhere; }
+.briefcase-world .bc-rows span, .briefcase-world .bc-metadata dt { color: var(--world-muted); }
+.briefcase-world .bc-prose, .briefcase-world .bc-metadata dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.briefcase-world .bc-metadata dd { margin: .25rem 0 0; }
+.briefcase-world .bc-metadata pre { overflow: auto; max-width: 100%; }
+.briefcase-world .bc-callout { padding: 0.75rem; border-inline-start: 2px solid var(--bc-gold); }
+.briefcase-world .bc-tree li { margin-block: .3rem; }
+.briefcase-world [role="alert"] { color: #ffb79b; }

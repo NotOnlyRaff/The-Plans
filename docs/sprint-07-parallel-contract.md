@@ -1,12 +1,12 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.1.0 · 7 dicembre 2026 (1.0.0 al checkpoint comune)
+**Versione del contratto:** 1.2.0 · 8 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
-**Mondi coperti:** THE BODY (area `allenamento-fisico`) e THE ACADEMY (area `universita`, non ancora avviato).
+**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`) e THE BRIEFCASE (area `lavoro`).
 
 > **Aggiornamento del 7 dicembre 2026.** Il proprietario ha sospeso lo sviluppo parallelo: THE ACADEMY è stato sviluppato da un solo assistente, in sequenza dopo THE BODY. Quindi la migrazione è direttamente la `0023_world_academy` (nessuna rigenerazione all'integrazione), il ramo è quello di sessione `claude/project-thread-4wevh7` invece di `feature/world-academy`, e l'unico file di THE BODY toccato è `body/notion.ts`, per spostare il parser CSV in `apps/api/src/worlds/csv.ts`, condiviso dai due import. Vedi la [sintesi di THE ACADEMY](sprint-07-academy-summary.md). Le regole di proprietà qui sotto restano valide per un'eventuale ripresa dello sviluppo parallelo.
 
-Questo documento è il passaggio di consegne per sviluppare due mondi specialistici in parallelo senza toccare gli stessi file. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
+Su `dev` la sequenza canonica è `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`. Le sezioni sullo sviluppo parallelo mantengono il contesto storico e le istruzioni per un eventuale uso futuro. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
 
 ## 1. Checkpoint
 
@@ -155,3 +155,5 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 ## Modifiche del contratto
 
 - **1.1.0** (ramo di THE BODY): `WorldErrorBody` in `world-registry.d.ts` usa `message` invece di `error`, come già inviato da `worldRoute`. `attachmentName` viene esportata da `mission/attachmentRoutes.ts` per il riuso. Il blocco ESLint per `tools/**/*.mjs` resta comune. THE ACADEMY, partito dalla 1.0.0, si allinea leggendo `message` negli errori. I dettagli sono in [sprint-07-body-summary.md](sprint-07-body-summary.md) §6.
+
+- **1.2.0** (ramo di THE BRIEFCASE): il registro API e `WorldId` includono `briefcase`. Ai permessi si aggiungono `read.briefcase`, `share.briefcase` e `propose.briefcase`. Il mondo usa il worktree specialistico, `audit_briefcase`, API 3031, web 5201 e `.local/attachments-briefcase`. Le migrazioni del ramo specialistico sono state rinumerate `0024` e `0025` su `dev` dopo Academy, con journal e snapshot coerenti e il trigger differito dell’attribuzione preservato. Vedi [architettura](sprint-07-briefcase-architecture.md) e [consegna](sprint-07-briefcase-summary.md).
