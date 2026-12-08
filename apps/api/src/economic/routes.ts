@@ -1,6 +1,7 @@
 
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
+import { httpDatabaseFailure } from "../db/errors.js";
 import { romeDate } from "../mission/recurrence.js";
 import { choice, id, object, version, StrategicError } from "../strategic/validation.js";
 import { amortize } from "./debt.js";
@@ -15,10 +16,10 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, stat
     return reply.code(status).send(await action());
   } catch (reason) {
     if (reason instanceof StrategicError) return reply.code(reason.status).send({ message: reason.message });
-    const sql = (reason as { code?: string } | null)?.code;
-    if (sql === "23503" || sql === "23505" || sql === "23514") return reply.code(409).send({ message: "I collegamenti o i dati economici non sono compatibili." });
-    if (sql === "42P01") return reply.code(503).send({ message: "Applica la migrazione dello schema economico all’ambiente selezionato." });
-    throw reason;
+    return httpDatabaseFailure(reply, reason, {
+      label: "Operazione economica",
+      conflictMessage: "I collegamenti o i dati economici non sono compatibili.",
+    });
   }
 }
 function sumKnown(values: (number | null)[]) {

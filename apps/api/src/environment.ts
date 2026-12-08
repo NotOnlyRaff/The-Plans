@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
-import type { DataEnvironment } from "@the-plan/contracts";
+import type { DataEnvironment, ReadinessState } from "@the-plan/contracts";
 import type { Pool } from "pg";
+import { readPersonalEnvSummary, repoRoot, validateDatabaseUrl } from "./config.js";
+import { withDbReadRetry } from "./db/database.js";
+import { classifyDatabaseError } from "./db/errors.js";
 
 /**
  * Sprint 05.8 · fonte canonica dell'ambiente. Si decide una sola volta all'avvio dell'API, confrontando:
@@ -16,7 +16,6 @@ import type { Pool } from "pg";
 export class EnvironmentError extends Error {}
 
 const declaredValues = new Set<DataEnvironment>(["personal", "demo", "test", "live"]);
-const repoRoot = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const defaultAttachmentDir = resolve(repoRoot, ".local/attachments");
 
 export const environmentLabels: Record<DataEnvironment, string> = {
@@ -28,6 +27,16 @@ export const environmentLabels: Record<DataEnvironment, string> = {
 
 export function isAuditDatabaseName(name: string | undefined | null) {
   return typeof name === "string" && /^audit(?:_[a-z0-9]+)?$/u.test(name);
+}
+
+/** Ensures integration tests and browser suites can never point at personal, demo, or live databases. */
+export function assertAuditDatabaseUrl(connectionString: string, variableName = "THE_PLAN_TEST_DATABASE_URL"): URL {
+  const url = validateDatabaseUrl(connectionString);
+  const database = decodeURIComponent(url.pathname.replace(/^\/+/u, ""));
+  if (!isAuditDatabaseName(database)) {
+    throw new EnvironmentError(`${variableName} deve puntare a un database usa e getta "audit" o "audit_*", trovato "${database}".`);
+  }
+  return url;
 }
 
 /** Cartella del vault personale predefinita (senza THE_PLAN_SECRETS_DIR). */
@@ -54,13 +63,8 @@ export async function readDatabaseFacts(pool: Pick<Pool, "query">): Promise<Data
   };
 }
 
-function personalEnvFile(): Record<string, string | undefined> {
-  const path = resolve(repoRoot, ".env");
-  return existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
-}
-
 /** Decide l'ambiente o lancia EnvironmentError. Funzione pura sui fatti raccolti (testabile senza database). */
-export function decideEnvironment(facts: DatabaseFacts, env: NodeJS.ProcessEnv = process.env, personal = personalEnvFile()): DataEnvironment {
+export function decideEnvironment(facts: DatabaseFacts, env: NodeJS.ProcessEnv = process.env, personal = readPersonalEnvSummary()): DataEnvironment {
   const raw = env.THE_PLAN_ENV?.trim();
   if (raw && !declaredValues.has(raw as DataEnvironment)) throw new EnvironmentError(`THE_PLAN_ENV="${raw}" non è valido: usa personal, demo, test oppure live.`);
   const declared = raw as DataEnvironment | undefined;
@@ -94,19 +98,50 @@ export function decideEnvironment(facts: DatabaseFacts, env: NodeJS.ProcessEnv =
   return detected;
 }
 
-export async function resolveEnvironment(pool: Pool, env: NodeJS.ProcessEnv = process.env): Promise<{ environment: DataEnvironment; database: string | null }> {
+export interface ResolvedEnvironment {
+  environment: DataEnvironment;
+  database: string | null;
+  databaseState?: Exclude<ReadinessState, "initializing">;
+  message?: string;
+}
+
+export async function resolveEnvironmentDetailed(
+  pool: Pick<Pool, "query">,
+  env: NodeJS.ProcessEnv = process.env,
+  options: { retries?: number; baseDelayMs?: number } = {},
+): Promise<ResolvedEnvironment> {
   let facts: DatabaseFacts;
   try {
-    facts = await readDatabaseFacts(pool);
+    facts = await withDbReadRetry(() => readDatabaseFacts(pool), {
+      retries: options.retries ?? 0,
+      baseDelayMs: options.baseDelayMs ?? 300,
+    });
   } catch (error) {
-    // Database irraggiungibile: solo l'ambiente personale (o non dichiarato) può avviarsi in modalità degradata,
-    // come prima dello Sprint 05.8 (la home funziona, /ready risponde 503). Demo, test e live si fermano.
+    const classified = classifyDatabaseError(error);
+    const state = classified.readinessState ?? "unreachable";
+    // Solo l'ambiente personale (o non dichiarato) può avviarsi in modalità degradata per mantenere attiva la Home.
+    // Demo, test e live richiedono la verifica immediata dell'identità del database.
     const declared = env.THE_PLAN_ENV?.trim();
-    if (declared && declared !== "personal") throw new EnvironmentError(`THE_PLAN_ENV=${declared} ma il database non è raggiungibile: impossibile verificarne l'identità. Avvio annullato.`, { cause: error });
-    if (env.THE_PLAN_AI_MOCK === "1") throw new EnvironmentError("Database non raggiungibile con THE_PLAN_AI_MOCK=1: impossibile verificare che sia un database di test.", { cause: error });
-    return { environment: "personal", database: null };
+    if (declared && declared !== "personal") {
+      throw new EnvironmentError(
+        `THE_PLAN_ENV=${declared} ma il database non è verificabile (${classified.userMessage}) Avvio annullato.`,
+        { cause: error },
+      );
+    }
+    if (env.THE_PLAN_AI_MOCK === "1") {
+      throw new EnvironmentError("Database non raggiungibile con THE_PLAN_AI_MOCK=1: impossibile verificare che sia un database di test.", { cause: error });
+    }
+    return { environment: "personal", database: null, databaseState: state, message: classified.userMessage };
   }
-  return { environment: decideEnvironment(facts, env), database: facts.database };
+  return { environment: decideEnvironment(facts, env), database: facts.database, databaseState: "ready" };
+}
+
+export async function resolveEnvironment(
+  pool: Pick<Pool, "query">,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ environment: DataEnvironment; database: string | null }> {
+  const { environment, database } = await resolveEnvironmentDetailed(pool, env);
+  return { environment, database };
 }
 
 export function attachmentStorageKind(env: NodeJS.ProcessEnv = process.env): "default" | "dedicated" {

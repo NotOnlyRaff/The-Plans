@@ -1,6 +1,8 @@
 
 import type { FastifyInstance, FastifyReply } from "fastify";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
+import { dbTransaction } from "../db/database.js";
+import { httpDatabaseFailure } from "../db/errors.js";
 import { createHash } from "node:crypto";
 import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategic.js";
 import type { TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
@@ -27,7 +29,6 @@ import { evaluateSignals, listSignals, markReviewed, updateSignal } from "../lif
 import { lifeSections, readStrategicLife } from "../life/context.js";
 import { readGuidedAnalysis } from "./guided.js";
 import type { StrategicLifeSection } from "../../../../packages/contracts/strategic-life.js";
-import type { PoolClient } from "pg";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
 const columns2 = columns;
@@ -37,17 +38,8 @@ export interface WriteSpec {
   prepared: Prepared; pinDossier?: { id: string; version: number }[] | null;
 }
 /** One transaction: record, revision, pinned sources and links either all exist or none does. */
-async function writeRecord(pool: Pool, spec: WriteSpec) {
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    const row = await writeRecordWith(client, spec);
-    await client.query("commit");
-    return row;
-  } catch (error) {
-    await client.query("rollback").catch(() => undefined);
-    throw error;
-  } finally { client.release(); }
+function writeRecord(pool: Pool, spec: WriteSpec) {
+  return dbTransaction(pool, (client) => writeRecordWith(client, spec));
 }
 
 /** Same write inside a transaction owned by the caller (Sprint 06.5 · confirmation of strategic proposals). */
@@ -78,10 +70,10 @@ async function respond(reply: FastifyReply, action: () => Promise<unknown>, code
     return reply.code(code).send(await action());
   } catch (error) {
     if (error instanceof StrategicError) return reply.code(error.status).send({ message: error.message });
-    const sql = (error as { code?: string } | null)?.code;
-    if (sql === "23503" || sql === "23505") return reply.code(409).send({ message: "I collegamenti sono cambiati. Aggiorna la vista." });
-    if (sql === "42P01") return reply.code(503).send({ message: "Lo schema strategico non è disponibile. Verifica le migrazioni." });
-    throw error;
+    return httpDatabaseFailure(reply, error, {
+      label: "Operazione strategica",
+      conflictMessage: "I collegamenti sono cambiati. Aggiorna la vista.",
+    });
   }
 }
 

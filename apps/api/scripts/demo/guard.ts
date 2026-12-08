@@ -14,6 +14,7 @@ import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import pg from "pg";
+import { readPersonalEnvSummary } from "../../src/config.js";
 
 export const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 export const demoEnvPath = resolve(repoRoot, "infra/demo/demo.env");
@@ -56,7 +57,7 @@ export function demoConfig(): DemoConfig {
   if (!Number.isInteger(port) || PERSONAL_PORTS.has(port)) fail(`la porta ${env.POSTGRES_PORT} è riservata al database personale.`);
   if (!env.POSTGRES_USER || !env.POSTGRES_PASSWORD) fail("utente o password demo mancanti in infra/demo/demo.env.");
 
-  const personal = readEnvFile(resolve(repoRoot, ".env"));
+  const personal = readPersonalEnvSummary();
   if (personal.POSTGRES_DB === database && Number(personal.POSTGRES_PORT || 5433) === port) {
     fail("la configurazione demo coincide con quella personale (.env).");
   }
@@ -106,5 +107,15 @@ export async function writeDemoMarker(pool: pg.Pool) {
 }
 
 export function connectDemo(config: DemoConfig) {
-  return new pg.Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 4_000, max: 4 });
+  const pool = new pg.Pool({
+    connectionString: config.databaseUrl,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 30_000,
+    keepAlive: true,
+    max: 4,
+  });
+  pool.on("error", (error) => {
+    console.warn(`[demo] Connessione PostgreSQL interrotta: ${error.message}`);
+  });
+  return pool;
 }

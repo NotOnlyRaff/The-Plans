@@ -1,6 +1,7 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { createHash } from "node:crypto";
+import { httpDatabaseFailure, safeRelease, safeRollback } from "../db/errors.js";
 
 const kinds = ["fact", "preference", "interest", "principle", "decision", "habit", "goal", "other"];
 const statuses = ["proposed", "confirmed", "suspended", "superseded", "deleted"];
@@ -18,7 +19,15 @@ function validContent(value: unknown): value is string {
 export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environmentSource: Environment | (() => Environment)) {
   // Sprint 05.7 · stesso ambiente del runtime AI (personale, demo o test), letto a ogni richiesta.
   const environmentOf = typeof environmentSource === "function" ? environmentSource : () => environmentSource;
-  app.get<{ Params: { kind: string; id: string } }>("/memory/sources/:kind/:id", async ({ params }, reply) => {
+  const respond = async (reply: FastifyReply, action: () => Promise<unknown>) => {
+    try {
+      return await action();
+    } catch (error) {
+      return httpDatabaseFailure(reply, error, { label: "Operazione memoria" });
+    }
+  };
+
+  app.get<{ Params: { kind: string; id: string } }>("/memory/sources/:kind/:id", async ({ params }, reply) => respond(reply, async () => {
     if (!uuid.test(params.id) || params.kind !== "conversation_message") return reply.code(400).send({ code: "unsupported_source" });
     const { rows } = await pool.query<{ messageId: string; conversationId: string; title: string; status: string; createdAt: Date }>(
       `select m.id as "messageId",m.conversation_id as "conversationId",c.title,m.status,m.created_at as "createdAt"
@@ -26,9 +35,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
        where m.id=$1 and c.deleted_at is null`, [params.id]);
     if (!rows[0]) return reply.code(404).send({ code: "source_unavailable", message: "La conversazione sorgente non è più disponibile." });
     return rows[0];
-  });
+  }));
 
-  app.get<{ Querystring: { q?: string; role?: string; from?: string; to?: string; limit?: string; offset?: string } }>("/memory/conversations/search", async ({ query }, reply) => {
+  app.get<{ Querystring: { q?: string; role?: string; from?: string; to?: string; limit?: string; offset?: string } }>("/memory/conversations/search", async ({ query }, reply) => respond(reply, async () => {
     const limit = Number(query.limit ?? 30), offset = Number(query.offset ?? 0);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return reply.code(400).send({ code: "invalid_page" });
     if (query.role && !["user", "assistant"].includes(query.role)) return reply.code(400).send({ code: "invalid_role" });
@@ -47,9 +56,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       order by m.created_at desc,m.seq desc limit $5 offset $6`,
     [q, query.role ?? null, from?.toISOString() ?? null, to?.toISOString() ?? null, limit, offset]);
     return { items: rows, limit, offset, hasMore: rows.length === limit };
-  });
+  }));
 
-  app.get<{ Params: { id: string }; Querystring: { limit?: string; beforeSeq?: string } }>("/memory/conversations/:id/messages", async ({ params, query }, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { limit?: string; beforeSeq?: string } }>("/memory/conversations/:id/messages", async ({ params, query }, reply) => respond(reply, async () => {
     const limit = Number(query.limit ?? 50);
     if (!uuid.test(params.id) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (query.beforeSeq && !/^\d+$/.test(query.beforeSeq))) return reply.code(400).send({ code: "invalid_page" });
     const { rows } = await pool.query(`select m.id,m.conversation_id as "conversationId",m.seq,m.role,m.content,m.status,
@@ -57,9 +66,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       where c.deleted_at is null and c.id=$1 and ($2::bigint is null or m.seq<$2)
       order by m.seq desc limit $3`, [params.id, query.beforeSeq ?? null, limit]);
     return { items: rows, hasMore: rows.length === limit };
-  });
+  }));
 
-  app.get<{ Querystring: { q?: string; kind?: string; status?: string; limit?: string; offset?: string } }>("/memory", async ({ query }, reply) => {
+  app.get<{ Querystring: { q?: string; kind?: string; status?: string; limit?: string; offset?: string } }>("/memory", async ({ query }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     const limit = Number(query.limit ?? 30), offset = Number(query.offset ?? 0);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 1_000_000) return reply.code(400).send({ code: "invalid_page" });
@@ -73,9 +82,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       order by updated_at desc,id limit $5 offset $6`,
     [environment, query.kind ?? null, query.status ?? null, q, limit, offset]);
     return { items: rows, limit, offset, hasMore: rows.length === limit };
-  });
+  }));
 
-  app.post<{ Body: { kind?: string; content?: string; sourceMessageId?: string } }>("/memory/proposals", async ({ body }, reply) => {
+  app.post<{ Body: { kind?: string; content?: string; sourceMessageId?: string } }>("/memory/proposals", async ({ body }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     if (!body || !kinds.includes(body.kind ?? "") || !validContent(body.content) || !uuid.test(body.sourceMessageId ?? ""))
       return reply.code(400).send({ code: "invalid_proposal" });
@@ -93,9 +102,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       values ($1,$2,$3,'proposed','sensitive','extracted',$4::jsonb) returning ${columns}`,
     [environment, body.kind, body.content.trim(), JSON.stringify(ref)]);
     return reply.code(201).send(rows[0]);
-  });
+  }));
 
-  app.post<{ Body: { kind?: string; content?: string; sensitivity?: string } }>("/memory", async ({ body }, reply) => {
+  app.post<{ Body: { kind?: string; content?: string; sensitivity?: string } }>("/memory", async ({ body }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     if (!body || !kinds.includes(body.kind ?? "") || !validContent(body.content)) return reply.code(400).send({ code: "invalid_memory" });
     const sensitivity = body.sensitivity ?? "normal";
@@ -105,20 +114,21 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       values ($1,$2,$3,'confirmed',$4,'explicit') returning ${columns}`,
     [environment, body.kind, body.content.trim(), sensitivity]);
     return reply.code(201).send(rows[0]);
-  });
+  }));
 
-  app.post<{ Params: { id: string }; Body: { version?: number; content?: string; kind?: string } }>("/memory/:id/replace", async ({ params, body }, reply) => {
+  app.post<{ Params: { id: string }; Body: { version?: number; content?: string; kind?: string } }>("/memory/:id/replace", async ({ params, body }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     if (!uuid.test(params.id) || !body || !Number.isInteger(body.version) || Number(body.version) < 1 || !validContent(body.content)
       || (body.kind !== undefined && !kinds.includes(body.kind))) return reply.code(400).send({ code: "invalid_replacement" });
     const client = await pool.connect();
+    let failure: unknown;
     try {
       await client.query("begin");
       const previous = await client.query<{ kind: string; sensitivity: string; status: string; version: number }>(
         `select kind,sensitivity,status,version from the_plan.personal_memories where id=$1 and environment=$2 for update`, [params.id, environment]);
       const old = previous.rows[0];
       if (!old || old.version !== body.version || old.status !== "confirmed") {
-        await client.query("rollback");
+        await safeRollback(client);
         return reply.code(409).send({ code: "version_conflict", message: "Il ricordo è cambiato. Ricarica prima di sostituirlo." });
       }
       const replacement = await client.query<MemoryRow>(`insert into the_plan.personal_memories
@@ -130,12 +140,13 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       await client.query("commit");
       return reply.code(201).send(replacement.rows[0]);
     } catch (error) {
-      await client.query("rollback");
+      failure = error;
+      await safeRollback(client);
       throw error;
-    } finally { client.release(); }
-  });
+    } finally { safeRelease(client, failure); }
+  }));
 
-  app.patch<{ Params: { id: string }; Body: { version?: number; content?: string; status?: string; sensitivity?: string; sharedConnectionIds?: string[] } }>("/memory/:id", async ({ params, body }, reply) => {
+  app.patch<{ Params: { id: string }; Body: { version?: number; content?: string; status?: string; sensitivity?: string; sharedConnectionIds?: string[] } }>("/memory/:id", async ({ params, body }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     if (!uuid.test(params.id) || !body || !Number.isInteger(body.version) || Number(body.version) < 1) return reply.code(400).send({ code: "invalid_version" });
     if (body.content !== undefined && !validContent(body.content)) return reply.code(400).send({ code: "invalid_content" });
@@ -174,9 +185,9 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
       body.sharedConnectionIds === undefined ? null : JSON.stringify(body.sharedConnectionIds)]);
     if (!rows[0]) return reply.code(409).send({ code: "version_conflict", message: "La memoria è cambiata. Ricarica prima di salvare." });
     return rows[0];
-  });
+  }));
 
-  app.delete<{ Params: { id: string }; Body: { version?: number } }>("/memory/:id", async ({ params, body }, reply) => {
+  app.delete<{ Params: { id: string }; Body: { version?: number } }>("/memory/:id", async ({ params, body }, reply) => respond(reply, async () => {
     const environment = environmentOf();
     if (!uuid.test(params.id) || !body || !Number.isInteger(body.version)) return reply.code(400).send({ code: "invalid_version" });
     const { rows } = await pool.query<MemoryRow>(`update the_plan.personal_memories set status='deleted',shared_connection_ids='[]'::jsonb,
@@ -184,5 +195,5 @@ export function registerMemoryRoutes(app: FastifyInstance, pool: Pool, environme
     [params.id, environment, body.version]);
     if (!rows[0]) return reply.code(409).send({ code: "version_conflict", message: "La memoria è cambiata. Ricarica prima di eliminare." });
     return rows[0];
-  });
+  }));
 }
