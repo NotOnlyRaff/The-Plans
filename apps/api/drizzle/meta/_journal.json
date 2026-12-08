@@ -183,6 +183,13 @@
       "when": 1796741771655,
       "tag": "0025_briefcase_tooling_links",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796749332649,
+      "tag": "0026_world_cypher",
+      "breakpoints": true
     }
   ]
 }
