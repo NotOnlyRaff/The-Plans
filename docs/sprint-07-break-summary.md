@@ -1,6 +1,6 @@
 # Sprint 07.D · THE BREAK — consegna locale
 
-**Base:** `105616b506f750d16ea5b07f860403315f79e994`. **Branch:** `feature/world-break`. Primo checkpoint implementato e collaudato con limitazioni dichiarate.
+**Esito:** READY WITH NON-BLOCKING LIMITATIONS. Il checkpoint dichiarato e la base verificata coincidono in `105616b506f750d16ea5b07f860403315f79e994` (`dev` e `origin/dev`, `AI_CONTEXT.md` v1.4.0). Il branch di consegna è `feature/world-break`, nel worktree `the-plan-break`. L’implementazione è in `9d63819`. Il commit `510cc64` corregge separatamente una fixture di test di Academy su Windows.
 
 Il file reale `THE_BREAK_v1.2.html` ha fornito l’intero catalogo originale. Il percorso mantiene 9 moduli, 24 settimane e 123 attività, oltre a 22 risorse, 15 album, 5 ascolti guidati, 8 periodi e 90 termini. Backup JSON e HTML con stato incorporato accettano anteprima, conferma e deduplicazione. Per le differenze viene conservato il record già salvato. [Inventario e importazione](sprint-07-break-legacy.md)
 
@@ -15,6 +15,13 @@ Il file reale `THE_BREAK_v1.2.html` ha fornito l’intero catalogo originale. Il
 Il layout e gli strumenti sono operativi. Gli esempi di produzione sono introduttivi e la notazione riguarda esercizi brevi. Il repitch del campionatore non separa tempo e altezza. L’analizzatore riporta picco, RMS e FFT del bus interno, senza stime LUFS o true peak. Le funzioni MIDI sono state collaudate attraverso il parser e il fallback, con prova su Akai MPK Mini Plus fisico ancora da svolgere. I percorsi Academy e Briefcase sono collegamenti ai moduli canonici, e le pubblicazioni o licenze dei campioni restano esterne.
 
 I test browser usano segnali sintetici e scrivono soltanto dopo aver verificato ambiente e nome del database. Dispongono di schermate desktop e mobile emulato in `.local/sprint-07-break/`. Il collaudo di THE BREAK non ha usato il database personale né account AI reali. Il ramo non è pubblicato o integrato su `dev`.
+
+## Strumenti e decisioni
+
+- La ricerca R01–R15 usa fonti primarie per storia e cultura hip-hop, acustica e teoria, DSP, MIDI, hardware, FL Studio e accessibilità. Le schede di teoria, plugin e hardware riportano esercizi e rimandi ai laboratori. [Fonti e decisioni](sprint-07-break-research.md)
+- Notion MCP è servito alla lettura della guida e del contesto condiviso. ImageGen, con la relativa skill, ha prodotto gli asset del giradischi. Gli agenti hanno contribuito al recupero legacy, alla ricerca e ai componenti audio e visuali. Il collaudo ha usato Chromium, Web Audio e PostgreSQL isolato. Il lab MIDI è stato verificato con i test del parser e il fallback da tastiera. La prova fisica con Akai MPK Mini Plus resta aperta.
+- Il disco ruota via CSS su una base raster originale. La soluzione a vista fissa conserva i dettagli del giradischi e il gesto dell’originale, come documentato nel confronto con una resa 3D. Vite carica il mondo e il laboratorio con due ingressi separati. Il motore usa Web Audio nativo. Il progetto riusa PostgreSQL, Drizzle, i progetti canonici e la conferma JARVIS esistente. [Design](sprint-07-break-design.md) · [Audio](sprint-07-break-audio-engine.md) · [Architettura](sprint-07-break-architecture.md)
+- I commit contengono i due WebP originali, catalogo, sorgenti e test con dati sintetici. Le risorse musicali di terzi sono citate come riferimenti. Il controllo dei file e delle aggiunte Git non ha rilevato credenziali, percorsi del profilo o file audio personali. [Materiale originale](sprint-07-break-legacy.md) · [Asset](sprint-07-break-design.md)
 
 ## Avvio in un ambiente isolato
 
@@ -36,9 +43,13 @@ pnpm dev
 
 Apri `http://127.0.0.1:5202/#/mondo/break`. Per ripetere il browser test nello stesso ambiente, valorizza `THE_PLAN_TEST_URL=http://127.0.0.1:5202/` e `THE_PLAN_TEST_DATABASE_URL` con l’URL del database audit ed esegui `node apps/web/test/browser/break-world.mjs`.
 
-## Passaggio di consegne per il contesto canonico
+## Integrazione e aggiornamento di AI_CONTEXT.md
 
-Dopo l’integrazione, registrare in `AI_CONTEXT.md` e `docs/STATUS.md` il quarto mondo, l’importazione esplicita, il caricamento differito dei laboratori, la prova con sintetici e le chiavi JARVIS. Aggiornare il numero di migrazione solo quando il journal comune è verificato.
+Per la successiva sessione di integrazione, partire da `origin/dev` aggiornato in un worktree pulito di revisione. Sul branch di revisione integrare `feature/world-break` e confrontare journal e snapshot Drizzle prima di applicare `0026_world_break.sql`. Se `dev` ha già una `0026`, rigenerare la migrazione additiva a valle della punta effettiva. Ripetere la verifica di upgrade e installazione pulita su un database isolato, lint, typecheck, build e test mirati Break e Academy. Consolidare il contesto canonico nella stessa integrazione.
+
+Testo predisposto per `AI_CONTEXT.md` e `docs/STATUS.md`:
+
+> THE BREAK è il quarto Personal World. Il catalogo originale preserva 24 settimane e 123 attività. L’import legacy passa da anteprima, conferma e deduplicazione. Il giradischi e i laboratori Web Audio sono caricati su richiesta. Workshop usa i progetti canonici dell’area musica. JARVIS usa `break.curriculum`, `break.practice` e `proposals.break` e ricontrolla i permessi prima di applicare una proposta. La migrazione aggiunge `break_items`, `break_revisions` e `break_audio_files`. I collaudi usano dati sintetici e PostgreSQL isolato. Il supporto MIDI ha un fallback da tastiera. Il collaudo su dispositivo fisico è in sospeso.
 
 ## Verifiche osservate
 
