@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,7 +25,7 @@ type Json = any;
 
 const fixtureDir = new URL("./fixtures/notion-export-synthetic/", import.meta.url);
 function exportFiles() {
-  const root = fixtureDir.pathname;
+  const root = fileURLToPath(fixtureDir);
   const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const p = join(dir, name); return statSync(p).isDirectory() ? walk(p) : [p]; });
   return walk(root).filter((p) => !p.endsWith("README.md")).map((p) => {
     const path = relative(root, p).replaceAll("\\", "/");
