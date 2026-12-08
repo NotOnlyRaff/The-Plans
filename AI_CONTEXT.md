@@ -110,6 +110,7 @@ Gli obiettivi e le attività possono interessare più aree o non essere assegnat
 - Docker Compose usato per database e ambienti isolati. Containerizzazione completa dei servizi, installazione, backup e ripristino appartengono soprattutto allo Sprint 09; verificare cosa è già disponibile.
 - Ambiente storico di sviluppo: Node 24.22.3 e pnpm 11.25.0. In passato era disponibile uno script locale PowerShell `.local/usa-node-24.22.3.ps1`; non presumere che sia presente su ogni macchina. Verificare manifest e strumenti correnti prima di cambiare versione.
 - Persistenza, integrità referenziale, validazione server, transazioni atomiche, controlli di concorrenza/versione, gestione degli errori e protezione degli ambienti sono requisiti funzionali, non rifiniture finali.
+- **Infrastructure Reliability Contract ([docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)):** nessuna modifica può aggirare l'isolamento (`decideEnvironment`, `auditSetup.ts`, porte e vault separati), riscrivere migrazioni già applicate, mascherare guasti permanenti (`28P01`, `3D000`, `42P01`) come semplice offline o ritentare automaticamente scritture fallite. Ogni servizio DB deve usare `connectDatabase`, `dbTransaction` e `httpDatabaseFailure`, verificare `/ready` con controllo reale di ambiente e migrazioni e passare `pnpm check:infra` prima della consegna.
 
 ### Ambienti e dati
 
