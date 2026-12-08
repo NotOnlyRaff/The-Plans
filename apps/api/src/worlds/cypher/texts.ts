@@ -160,7 +160,7 @@ export async function saveText(db: Queryable, id: string, raw: unknown) {
   if (current.version !== expected) conflict("Il testo è stato salvato altrove. La tua bozza resta aperta: confrontala prima di salvare.", current);
   if (patch.projectId !== undefined) await assertRapProject(db, patch.projectId as string | null);
   const recent = (await db.query("select 1 from the_plan.cypher_text_revisions where text_id=$1 and saved_at > now() - make_interval(mins => $2)", [id, CHECKPOINT_MINUTES])).rowCount;
-  if (!recent && Object.keys(patch).length) await addRevision(db, current, "checkpoint");
+  if ((!recent || body.preserve === true) && Object.keys(patch).length) await addRevision(db, current, "checkpoint");
   const keys = Object.keys(patch) as (keyof typeof editable)[];
   let next = current;
   if (keys.length) {

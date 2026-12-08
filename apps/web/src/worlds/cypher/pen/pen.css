@@ -1,0 +1,88 @@
+/* THE PEN · editor, analisi, versioni, performance. Toni delle famiglie: sempre affiancati da numeri. */
+.cy-tabs + .cy-heading { margin-top: .2rem; }
+.cy-texts { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.cy-texts a { display: grid; gap: .3rem; height: 100%; padding: .9rem 1rem; border: 1px solid var(--world-line); border-radius: var(--world-radius); background: var(--world-panel); color: var(--world-ink); text-decoration: none; }
+.cy-texts a:hover, .cy-texts a:focus-visible { border-color: var(--cy-magenta-soft); }
+.cy-texts strong { font: 600 1.02rem/1.25 var(--world-serif); color: var(--cy-paper); }
+.cy-texts__excerpt { color: var(--world-muted); font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+.cy-cards > .cy-panel { margin: 0; }
+.cy-idea__body { white-space: pre-wrap; font-family: var(--world-serif); }
+
+.cy-editor__bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: -.4rem 0 1rem; padding: .6rem .2rem; background: linear-gradient(180deg, rgb(20 18 22 / 96%), rgb(20 18 22 / 80%)); backdrop-filter: blur(6px); border-bottom: 1px solid var(--world-line); }
+.cy-editor__back { white-space: nowrap; }
+.cypher .cy-editor__title { flex: 1 1 14rem; min-width: 10rem; border-color: transparent; background: transparent; font: 600 1.25rem/1.2 var(--world-serif); color: var(--cy-paper); }
+.cy-editor__modes { display: flex; flex-wrap: wrap; gap: .25rem; }
+.cy-editor__modes a { padding: .3rem .65rem; border: 1px solid var(--world-line); border-radius: 999px; color: var(--world-ink); text-decoration: none; font-size: .8rem; }
+.cy-editor__modes [aria-current="page"] { border-color: var(--cy-magenta); background: rgb(135 55 93 / 35%); }
+.cy-editor__status { font-size: .78rem; color: var(--world-muted); }
+.cy-editor__status.is-dirty { color: #f3d08a; }
+.cy-editor__status.is-error { color: #ff9fb6; }
+.cy-conflict { margin-bottom: 1rem; padding: .8rem 1rem; border: 1px solid #ff9fb6; border-radius: var(--world-radius); background: rgb(97 38 61 / 40%); }
+
+.cy-sheet { padding: 1.4rem clamp(1rem, 4vw, 2.6rem) 1.2rem; }
+.cy-sheet__section + .cy-sheet__section { margin-top: 1.2rem; }
+.cy-sheet__head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .3rem; }
+.cypher .cy-sheet input, .cypher .cy-sheet select { min-height: 1.9rem; padding: .15rem .5rem; border-color: rgb(42 36 40 / 18%); background: rgb(255 255 255 / 35%); color: var(--cy-ink); font-size: .8rem; }
+.cy-sheet__tools { display: inline-flex; flex-wrap: wrap; gap: .25rem; margin-left: auto; }
+.cypher .cy-sheet__tools button, .cypher .cy-sheet__add { min-height: 1.8rem; padding: .15rem .55rem; border-color: rgb(42 36 40 / 20%); background: rgb(255 255 255 / 30%); color: var(--cy-ink); font-size: .76rem; }
+.cypher .cy-sheet__add { margin-top: 1rem; }
+.cypher textarea.cy-sheet__lines {
+  width: 100%; min-height: 4rem; padding: .3rem 0; border: 0; border-radius: 0; resize: none; overflow: hidden;
+  background: repeating-linear-gradient(180deg, transparent 0 calc(1.9rem - 1px), rgb(97 38 61 / 16%) calc(1.9rem - 1px) 1.9rem);
+  color: var(--cy-ink); font: 400 1.08rem/1.9rem var(--world-serif); field-sizing: content;
+}
+.cypher textarea.cy-sheet__lines:focus-visible { outline: 2px dashed rgb(97 38 61 / 45%); outline-offset: 4px; }
+.cy-sheet.is-minimal { max-width: 46rem; margin: 0 auto; }
+.cy-free { padding-top: .5rem; }
+.cy-free__exit { max-width: 46rem; margin: .8rem auto 0; color: var(--world-muted); font-size: .8rem; text-align: center; }
+/* scrittura libera: niente barre del sistema, resta solo la pagina */
+.world-shell:has(.cy-editor.is-free) .world-shell__bar, .world-shell:has(.cy-editor.is-free) .world-nav { display: none; }
+.cy-editor.is-free .cy-editor__bar { position: static; border: 0; background: none; opacity: .55; transition: opacity .2s; }
+.cy-editor.is-free .cy-editor__bar:hover, .cy-editor.is-free .cy-editor__bar:focus-within { opacity: 1; }
+
+.cy-workshop, .cy-analysis { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
+.cy-workshop.is-collapsed { grid-template-columns: minmax(0, 1fr) auto; }
+.cy-workshop__side, .cy-analysis__panel { display: grid; gap: .8rem; }
+.cy-workshop__side > .cy-panel, .cy-analysis__panel > .cy-panel { margin: 0; }
+details.cy-panel > summary { cursor: pointer; list-style: none; }
+details.cy-panel > summary::-webkit-details-marker { display: none; }
+details.cy-panel > summary h2 { display: inline; }
+details.cy-panel > summary::after { content: " +"; color: var(--world-muted); }
+details.cy-panel[open] > summary::after { content: " −"; }
+details.cy-panel[open] > summary { margin-bottom: .6rem; }
+
+.cy-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; border: 0; }
+.cypher .cy-filters label { display: flex; gap: .25rem; align-items: center; }
+.cy-an-section h3 { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.cy-an-lines { display: grid; gap: .1rem; margin: 0; padding: 0; list-style: none; }
+.cy-an-line { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .2rem 0; border-bottom: 1px solid rgb(168 165 173 / 8%); }
+.cy-an-line.is-empty { min-height: .8rem; border: 0; }
+.cy-an-letter { font: 700 .82rem/1 var(--cy-mono); color: var(--cy-magenta-soft); text-align: center; }
+.cy-an-text { font: 400 1rem/1.7 var(--world-serif); }
+.cy-an-stats { display: flex; gap: .45rem; align-items: center; font: .78rem/1 var(--cy-mono); white-space: nowrap; }
+.cypher .cy-an-interp input { width: 3.6rem; min-height: 1.7rem; padding: .1rem .3rem; font-size: .76rem; }
+.cypher button.cy-word { display: inline; min-height: 0; padding: 0 .08rem; border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.cypher button.cy-word:hover, .cypher button.cy-word.is-selected { outline: 1px solid var(--cy-magenta-soft); }
+.cy-word sup { margin-left: .05rem; font: 700 .58rem/1 var(--cy-mono); }
+.tone-0 { --tone: #e9a3c4; } .tone-1 { --tone: #9fd0ff; } .tone-2 { --tone: #f3d08a; } .tone-3 { --tone: #9fe3c4; }
+.tone-4 { --tone: #c9b0ff; } .tone-5 { --tone: #ffb48f; } .tone-6 { --tone: #b8e07c; } .tone-7 { --tone: #ff9fb6; }
+.cypher .cy-word[class*="tone-"] { background: color-mix(in srgb, var(--tone) 22%, transparent); box-shadow: inset 0 -2px 0 var(--tone); }
+.cy-swatch { display: inline-block; width: .8rem; height: .8rem; margin-right: .3rem; border-radius: 3px; background: var(--tone); vertical-align: middle; }
+.cy-families { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; font-size: .86rem; }
+.cy-inspector { border-color: var(--cy-magenta); }
+
+.cy-revisions { margin-bottom: 1rem; }
+.cy-diff ol { max-height: 22rem; overflow: auto; margin: .4rem 0; padding: .4rem; border-radius: 8px; background: rgb(10 9 12 / 60%); list-style: none; font: .86rem/1.5 var(--cy-mono); }
+.cy-diff li span { display: inline-block; width: 1.2rem; color: var(--world-muted); }
+.cy-diff__add { background: rgb(159 227 196 / 14%); color: #c8f2dc; }
+.cy-diff__del { background: rgb(255 159 182 / 14%); color: #ffc7d5; text-decoration: line-through; }
+
+.cy-performance__controls { margin-bottom: .8rem; }
+.cy-performance__text { max-height: calc(100vh - 14rem); overflow: auto; padding: 1.5rem clamp(1rem, 5vw, 4rem); border-radius: var(--world-radius); background: #0c0b0e; color: #f4ede3; font-family: var(--world-serif); line-height: 1.55; }
+.cy-performance__text h3 { margin: 1.4em 0 .4em; color: var(--cy-magenta-soft); font-size: .6em; letter-spacing: .12em; text-transform: uppercase; }
+.cy-performance__text p { margin: 0 0 .25em; }
+.cy-performance__note { display: block; color: #f3d08a; font: .45em/1.4 var(--cy-mono); }
+
+@media (max-width: 900px) { .cy-workshop, .cy-analysis, .cy-workshop.is-collapsed { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .cy-editor.is-free .cy-editor__bar { transition: none; } }

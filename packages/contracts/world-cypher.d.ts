@@ -50,6 +50,8 @@ export interface CypherTextSave {
   expectedVersion: number;
   /** Named snapshot (always stored); otherwise a checkpoint is kept at most every few minutes. */
   snapshot?: { note: string } | null;
+  /** After a conflict resolved in favour of the local draft: keep the overwritten version in the history. */
+  preserve?: boolean;
   patch: Partial<Omit<CypherText, "id" | "version" | "origin" | "archivedAt" | "createdAt" | "updatedAt">>;
 }
 
