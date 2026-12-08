@@ -191,7 +191,7 @@ function Stats({ m }: { m: Pick<Measures, "durationMs" | "peak" | "rmsDb" | "sil
     <div><dt>Durata</dt><dd>{formatDuration(m.durationMs)}</dd></div>
     <div><dt>Picco</dt><dd>{m.peak ? `${(20 * Math.log10(m.peak)).toFixed(1)} dBFS` : "—"}{m.peak >= 0.99 ? " · possibile clipping" : ""}</dd></div>
     <div><dt>RMS</dt><dd>{m.rmsDb > -200 ? `${m.rmsDb} dBFS` : "—"}</dd></div>
-    <div><dt>Silenzi</dt><dd>{m.silence.length} ({formatDuration(silent)}) sotto {m.silenceThresholdDb} dBFS</dd></div>
+    <div><dt>Silenzi</dt><dd>{m.silence.length} ({(silent / 1000).toFixed(1)} s) sotto {m.silenceThresholdDb} dBFS</dd></div>
   </dl>;
 }
 

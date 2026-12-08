@@ -8,3 +8,7 @@
 .cy-live__time { margin: 0; color: var(--world-muted); font: 1rem var(--cy-mono); }
 .cy-live progress { width: min(30rem, 90%); accent-color: var(--cy-magenta-soft); }
 .cy-live__controls { justify-content: center; margin-bottom: 1rem; }
+.cy-live progress { height: .45rem; border: 0; border-radius: 999px; background: rgb(168 165 173 / 18%); appearance: none; overflow: hidden; }
+.cy-live progress::-webkit-progress-bar { background: rgb(168 165 173 / 18%); }
+.cy-live progress::-webkit-progress-value { background: var(--cy-magenta-soft); }
+.cy-live progress::-moz-progress-bar { background: var(--cy-magenta-soft); }

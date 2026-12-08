@@ -49,7 +49,7 @@ export default function RhymeExplorer({ query }: { query: URLSearchParams }) {
     </Panel>
     <State loading={!index && !error} error={error ?? undefined}>
       {result && <Panel title={`«${word}»`} actions={<span className="cy-meta">{result.target.syllables.map((s, i) => (i === result.target.stress ? s.text.toUpperCase() : s.text)).join("-")} · chiave /{result.keys.perfect}/</span>}>
-        {result.target.stressSource === "rule" && <p className="cy-note">≈ Accento stimato con la regola della penultima: se la parola è sdrucciola o tronca scrivila con l'accento (es. «tàvolo»).</p>}
+        {result.target.stressSource === "rule" && result.target.syllables.length >= 3 && <p className="cy-note">≈ Accento stimato con la regola della penultima: se la parola è sdrucciola o tronca scrivila con l'accento (es. «tàvolo»).</p>}
         {groups.length === 0 ? <p className="cy-state">Nessun risultato nel corpus disponibile. Prova una rima approssimativa o aggiungi parole al Lessico.</p>
           : groups.map(([kind, list]) => <section key={kind} className="cy-rhymes">
             <h3>{rhymeKindLabels[kind]} <span className="cy-meta">{list.length}</span></h3>

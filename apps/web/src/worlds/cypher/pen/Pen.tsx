@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import type { CypherText, CypherTextSummary } from "@the-plan/contracts/world-cypher";
 import type { WorldPage } from "@the-plan/contracts/world-registry";
 import { base, formatDate, href, mutate, useData } from "../api";
@@ -7,10 +7,13 @@ import { Editor } from "./Editor";
 import { IdeaBank } from "./IdeaBank";
 import "./pen.css";
 
+const Import = lazy(() => import("./Import"));
+
 /** 07.E.3 · THE PEN: archivio dei testi, Idea Bank ed editor. */
 export default function Pen({ rest, query }: { rest: string[]; query: URLSearchParams }) {
   const [id = ""] = rest;
   if (id === "new") return <NewText />;
+  if (id === "import") return <Import />;
   if (id) return <Editor key={id} id={id} query={query} />;
   if (query.get("mode") === "ideas") return <><PenTabs current="ideas" /><IdeaBank /></>;
   return <><PenTabs current="texts" /><TextArchive archived={query.get("archived") === "true"} /></>;
@@ -44,6 +47,7 @@ function TextArchive({ archived }: { archived: boolean }) {
   return <>
     <Heading title="The Pen" intro="Testi rap, poesie, spoken word, monologhi e testi liberi. Nessuna struttura imposta: apri una pagina e scrivi.">
       <a className="cy-button" href={href("pen/new")}>Apri una pagina</a>
+      <a href={href("pen/import")}>Importa</a>
       <a href={href("pen", archived ? {} : { archived: "true" })}>{archived ? "Testi attivi" : "Archivio"}</a>
     </Heading>
     <Panel>
