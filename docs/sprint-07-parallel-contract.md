@@ -1,8 +1,8 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.1.0 · 7 dicembre 2026 (1.0.0 al checkpoint comune)
+**Versione del contratto:** 1.2.0 · 7 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
-**Mondi coperti:** THE BODY (area `allenamento-fisico`) e THE ACADEMY (area `universita`, non ancora avviato).
+**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`) e THE BRIEFCASE (area `lavoro`).
 
 Questo documento è il passaggio di consegne per sviluppare due mondi specialistici in parallelo senza toccare gli stessi file. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
 
@@ -153,3 +153,5 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 ## Modifiche del contratto
 
 - **1.1.0** (ramo di THE BODY): `WorldErrorBody` in `world-registry.d.ts` usa `message` invece di `error`, come già inviato da `worldRoute`. `attachmentName` viene esportata da `mission/attachmentRoutes.ts` per il riuso. Il blocco ESLint per `tools/**/*.mjs` resta comune. THE ACADEMY, partito dalla 1.0.0, si allinea leggendo `message` negli errori. I dettagli sono in [sprint-07-body-summary.md](sprint-07-body-summary.md) §6.
+
+- **1.2.0** (ramo di THE BRIEFCASE): il registro API e `WorldId` includono `briefcase`. Ai permessi si aggiungono `read.briefcase`, `share.briefcase` e `propose.briefcase`. Il mondo usa il worktree specialistico, `audit_briefcase`, API 3031, web 5201 e `.local/attachments-briefcase`. Sulla base con THE BODY adotta le migrazioni additive 0023 e 0024. Per integrare Academy, preservare i trigger differiti dell'attribuzione e riconciliare il journal dopo aver verificato quali migrazioni siano entrate su dev. Vedi [architettura](sprint-07-briefcase-architecture.md) e [consegna](sprint-07-briefcase-summary.md).
