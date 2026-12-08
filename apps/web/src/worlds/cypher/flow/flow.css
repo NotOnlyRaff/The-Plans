@@ -1,0 +1,9 @@
+.cy-flow { display: grid; gap: .35rem; margin-bottom: 1rem; overflow-x: auto; padding-bottom: .3rem; }
+.cy-flow__bar { display: grid; grid-template-columns: 2rem repeat(var(--steps), minmax(2.4rem, 1fr)); gap: 2px; }
+.cy-flow__n { align-self: center; color: var(--world-muted); font: .75rem var(--cy-mono); text-align: center; }
+.cypher button.cy-flow__cell { justify-content: center; min-height: 2.6rem; padding: 0 .1rem; border-radius: 4px; background: rgb(37 35 42 / 60%); font: 500 .8rem/1 var(--world-serif); }
+.cypher button.cy-flow__cell.is-beat { border-left: 2px solid rgb(209 123 160 / 45%); }
+.cypher button.cy-flow__cell.is-accent { background: rgb(135 55 93 / 70%); font-weight: 700; color: #fff; }
+.cypher button.cy-flow__cell.is-pause { color: var(--world-muted); }
+.cypher button.cy-flow__cell[aria-selected="true"] { outline: 2px solid var(--cy-magenta-soft); }
+.cypher button.cy-flow__cell.is-now { box-shadow: inset 0 0 0 2px #f3d08a; }

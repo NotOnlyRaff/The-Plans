@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CypherRecord, CypherText } from "@the-plan/contracts/world-cypher";
 import type { WorldProject } from "@the-plan/contracts";
 import { base, href, mutate, request, useData, useRecords } from "../api";
-import { Panel, errorText, useAction, Feedback } from "../ui";
+import { errorText, useAction, Feedback } from "../ui";
 import { Sheet, type EditorApi } from "./Editor";
 
 /** Writing Workshop: la pagina con i pannelli contestuali, tutti richiudibili. */

@@ -15,6 +15,7 @@ import { createText } from "./texts.js";
 type Format = CypherImportPreview["format"];
 interface Item { externalId: string; kind: "text" | "idea" | "lexeme"; title: string; payload: Record<string, unknown>; lines: number; warnings: string[] }
 
+// eslint-disable-next-line no-control-regex -- i caratteri di controllo vanno rimossi dai file importati
 const clean = (value: string) => value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, "").replace(/<[^>]*>/gu, "").trim();
 const fingerprint = (kind: string, title: string, content: string) => createHash("sha256").update(`${kind}\n${title.toLowerCase()}\n${content}`).digest("hex").slice(0, 40);
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CypherAnnotation, CypherSection, CypherSectionKind, CypherText } from "@the-plan/contracts/world-cypher";
 import { RequestError } from "../../../missions/missionClient";
 import { base, href, mutate, request, useData } from "../api";
@@ -64,14 +64,14 @@ export function Editor({ id, query }: { id: string; query: URLSearchParams }) {
   const saving = useRef(false);
   const preserve = useRef(false);
   const latest = useRef<{ server: CypherText | null; draft: Draft | null }>({ server: null, draft: null });
-  latest.current = { server, draft };
+  useLayoutEffect(() => { latest.current = { server, draft }; });
 
-  useEffect(() => {
-    if (loaded.data && (!server || loaded.data.version > server.version) && status !== "dirty" && status !== "saving") {
-      setServer(loaded.data);
-      setDraft(pick(loaded.data));
-    }
-  }, [loaded.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // versione dal server: adottata solo se non c'è una bozza in sospeso (aggiornamento durante il render)
+  const [seen, setSeen] = useState<CypherText | undefined>(undefined);
+  if (loaded.data && loaded.data !== seen) {
+    setSeen(loaded.data);
+    if ((!server || loaded.data.version > server.version) && status !== "dirty" && status !== "saving") { setServer(loaded.data); setDraft(pick(loaded.data)); }
+  }
 
   const reloadAnnotations = useCallback(() => {
     void request<{ items: CypherAnnotation[] }>(`${base}/texts/${id}/annotations`).then((r) => setAnnotations(r.items), () => undefined);

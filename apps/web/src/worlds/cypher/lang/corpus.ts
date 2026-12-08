@@ -4,7 +4,7 @@
  * Elenco originale compilato per questo progetto (nessuna copia di dizionari o rimari protetti), organizzato per campo
  * semantico e categoria grammaticale. Convenzione: l'accento grafico interno indica la sillaba tonica quando non è la
  * penultima o quando c'è uno iato su i/u (tàvolo, poesìa); i monosillabi e le parole piane non lo riportano.
- * È volutamente limitato (circa 1.800 forme): il Rhyme Explorer lo dichiara e lo estende con il Lessico personale.
+ * È volutamente limitato (1.055 forme): il Rhyme Explorer lo dichiara e lo estende con il Lessico personale.
  * Caricato solo dagli strumenti che lo usano (chunk separato).
  */
 export type PartOfSpeech = "nome" | "verbo" | "aggettivo" | "avverbio";

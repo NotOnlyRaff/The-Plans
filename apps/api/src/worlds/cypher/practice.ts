@@ -99,7 +99,7 @@ const sessionColumns = `id,kind,mode,title,config,seed,words,status,started_at a
 export async function listSessions(db: Queryable, query: Record<string, string | undefined>) {
   const values: unknown[] = [];
   const where = ["true"];
-  if (query.kind) where.push(`kind=$${values.push(query.kind)}`);
+  if (query.kind && sessionKinds.includes(query.kind as typeof sessionKinds[number])) where.push(`kind=$${values.push(query.kind)}`);
   const limit = Math.min(100, Number(query.limit) || 20);
   return (await db.query<CypherSession>(`select ${sessionColumns} from the_plan.cypher_sessions where ${where.join(" and ")} order by started_at desc limit ${limit}`, values)).rows;
 }

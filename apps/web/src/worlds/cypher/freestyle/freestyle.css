@@ -1,0 +1,10 @@
+.cy-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .5rem; }
+.cypher .cy-modes button { display: grid; gap: .25rem; justify-items: start; min-height: 4.4rem; padding: .6rem .8rem; border-radius: 12px; text-align: left; }
+.cy-modes button span { color: var(--world-muted); font-size: .78rem; font-weight: 400; line-height: 1.35; }
+.cypher .cy-modes button[aria-checked="true"] { border-color: var(--cy-magenta); background: rgb(135 55 93 / 40%); }
+.cy-live { display: grid; place-items: center; gap: .4rem; min-height: 46vh; margin-bottom: 1rem; padding: 2rem 1rem; border: 1px solid var(--world-line); border-radius: 18px; background: radial-gradient(circle at 50% 40%, rgb(97 38 61 / 55%), rgb(12 11 14 / 95%)); text-align: center; }
+.cy-live__label { margin: 0; color: var(--cy-magenta-soft); font: 600 .9rem/1 var(--cy-mono); letter-spacing: .16em; text-transform: uppercase; }
+.cy-live__word { margin: 0; color: #fff; font: 700 clamp(2.4rem, 8vw, 5.5rem)/1.05 var(--world-serif); overflow-wrap: anywhere; }
+.cy-live__time { margin: 0; color: var(--world-muted); font: 1rem var(--cy-mono); }
+.cy-live progress { width: min(30rem, 90%); accent-color: var(--cy-magenta-soft); }
+.cy-live__controls { justify-content: center; margin-bottom: 1rem; }

@@ -5,8 +5,6 @@
 .cy-texts a:hover, .cy-texts a:focus-visible { border-color: var(--cy-magenta-soft); }
 .cy-texts strong { font: 600 1.02rem/1.25 var(--world-serif); color: var(--cy-paper); }
 .cy-texts__excerpt { color: var(--world-muted); font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.cy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
-.cy-cards > .cy-panel { margin: 0; }
 .cy-idea__body { white-space: pre-wrap; font-family: var(--world-serif); }
 
 .cy-editor__bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: -.4rem 0 1rem; padding: .6rem .2rem; background: linear-gradient(180deg, rgb(20 18 22 / 96%), rgb(20 18 22 / 80%)); backdrop-filter: blur(6px); border-bottom: 1px solid var(--world-line); }
@@ -45,15 +43,7 @@
 .cy-workshop.is-collapsed { grid-template-columns: minmax(0, 1fr) auto; }
 .cy-workshop__side, .cy-analysis__panel { display: grid; gap: .8rem; }
 .cy-workshop__side > .cy-panel, .cy-analysis__panel > .cy-panel { margin: 0; }
-details.cy-panel > summary { cursor: pointer; list-style: none; }
-details.cy-panel > summary::-webkit-details-marker { display: none; }
-details.cy-panel > summary h2 { display: inline; }
-details.cy-panel > summary::after { content: " +"; color: var(--world-muted); }
-details.cy-panel[open] > summary::after { content: " −"; }
-details.cy-panel[open] > summary { margin-bottom: .6rem; }
 
-.cy-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; border: 0; }
-.cypher .cy-filters label { display: flex; gap: .25rem; align-items: center; }
 .cy-an-section h3 { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
 .cy-an-lines { display: grid; gap: .1rem; margin: 0; padding: 0; list-style: none; }
 .cy-an-line { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .2rem 0; border-bottom: 1px solid rgb(168 165 173 / 8%); }

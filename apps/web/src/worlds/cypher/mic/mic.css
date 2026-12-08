@@ -1,0 +1,11 @@
+.cy-meter { display: block; width: 100%; height: 80px; margin: .6rem 0; border-radius: 8px; background: #0c0b0e; }
+.cy-rec { color: var(--world-muted); font: .9rem var(--cy-mono); }
+.cy-rec.is-on { color: #ff9fb6; }
+.cy-audio { width: 100%; margin: .4rem 0; }
+.cy-wave { display: block; width: 100%; height: 90px; margin: .4rem 0; border-radius: 8px; background: #0c0b0e; }
+.cy-wave__line { stroke: #d17ba0; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cy-wave__silence { fill: rgb(168 165 173 / 16%); }
+.cy-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; margin: .6rem 0; }
+.cy-stats div { padding: .5rem .6rem; border: 1px solid var(--world-line); border-radius: 8px; }
+.cy-stats dt { color: var(--world-muted); font-size: .74rem; }
+.cy-stats dd { margin: .15rem 0 0; font: .9rem var(--cy-mono); }
