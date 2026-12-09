@@ -1,12 +1,12 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.5.0 · 9 dicembre 2026 (1.0.0 al checkpoint comune)
+**Versione del contratto:** 1.6.0 · 9 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
-**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`), THE BRIEFCASE (area `lavoro`), THE CYPHER (area `rap`), THE MIND (area `lavoro-mentale`) e THE BREAK (area `musica`, proposto su `feature/world-break`).
+**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`), THE BRIEFCASE (area `lavoro`), THE CYPHER (area `rap`), THE MIND (area `lavoro-mentale`) e THE BREAK (area `musica`).
 
 > **Aggiornamento del 7 dicembre 2026.** Il proprietario ha sospeso lo sviluppo parallelo: THE ACADEMY è stato sviluppato da un solo assistente, in sequenza dopo THE BODY. Quindi la migrazione è direttamente la `0023_world_academy` (nessuna rigenerazione all'integrazione), il ramo è quello di sessione `claude/project-thread-4wevh7` invece di `feature/world-academy`, e l'unico file di THE BODY toccato è `body/notion.ts`, per spostare il parser CSV in `apps/api/src/worlds/csv.ts`, condiviso dai due import. Vedi la [sintesi di THE ACADEMY](sprint-07-academy-summary.md). Le regole di proprietà qui sotto restano valide per un'eventuale ripresa dello sviluppo parallelo.
 
-Su `dev` la sequenza canonica pubblicata è `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher` e `0027_world_mind`; il ramo di integrazione `feature/world-break` propone `0028_world_break`. Le sezioni sullo sviluppo parallelo mantengono il contesto storico e le istruzioni per un eventuale uso futuro. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
+Su `dev` la sequenza canonica pubblicata è `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher`, `0027_world_mind` e `0028_world_break`. Le sezioni sullo sviluppo parallelo mantengono il contesto storico e le istruzioni per un eventuale uso futuro. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
 
 ## 1. Checkpoint
 
@@ -162,4 +162,4 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 
 - **1.4.0** (ramo di THE MIND, `feature/world-mind`): il registro API e `WorldId` includono `mind` (area `lavoro-mentale`). Ai permessi si aggiungono `read.mind`, `share.mind` e `propose.mind`, con il vincolo `ai_agent_permission_key` aggiornato in `0027_world_mind`. Nuova route binaria `/world/mind/entries/:id/files` (allegati PDF/PNG/JPEG in `PLAN_ATTACHMENT_DIR/mind`). `CORE_TABLES` in `apps/api/src/db/migrations.ts` include `mind_entries`. Nessuna dipendenza npm aggiunta. Vedi [ricerca](sprint-07-mind-research.md), [architettura](sprint-07-mind-architecture.md) e [consegna](sprint-07-mind-summary.md).
 
-- **1.5.0** (integrazione finale proposta, `feature/world-break`): `origin/dev` a `12663f9` contiene i primi cinque mondi e INFRA-01. THE BREAK aggiunge `break` al registro, ai contratti, ai permessi e alle tabelle fondamentali. La migrazione specialistica `0026_world_break` viene riconciliata come `0028_world_break` con journal e snapshot aggiornati. Il collegamento musicale a THE CYPHER deve distinguere un file disponibile da un riferimento a un beat o a un pattern. Questo checkpoint rimane sul ramo della PR finché il proprietario non autorizza il merge. [Consegna](sprint-07-break-summary.md).
+- **1.5.0 / 1.6.0** (chiusura Sprint 07 su `dev`, PR #7, `fc3fe52`): tutti e sei i Personal Worlds e INFRA-01 sono integrati su `dev`. THE BREAK aggiunge `break` al registro, ai contratti, ai permessi e alle tabelle fondamentali, con migrazione canonica `0028_world_break`, journal e snapshot aggiornati. Il collegamento musicale a THE CYPHER distingue un file disponibile da un riferimento a un beat o a un pattern. [Consegna](sprint-07-break-summary.md).
