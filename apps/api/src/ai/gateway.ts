@@ -1,5 +1,6 @@
 import type { AiConnection, AiMessage, AiMode, AiModel, AiSendRequest } from "@the-plan/contracts";
 import type { Pool } from "pg";
+import { safeRelease, safeRollback } from "../db/errors.js";
 import { AiError } from "./errors.js";
 import { runAgent, type AgentEvent } from "./agency/agent.js";
 import { readStrategicOptions } from "./agency/strategic.js";
@@ -101,6 +102,7 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
 
   const client = await pool.connect();
   let userRow, assistantRow;
+  let failure: unknown;
   try {
     await client.query("begin");
     const columns = "id,conversation_id,role,content,status,connection_id,connection_label,provider,model,mode,error_code,error_message,created_at,completed_at";
@@ -116,13 +118,14 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
     await client.query("update the_plan.ai_conversations set title = $2, updated_at = now() where id = $1", [conversationId, title]);
     await client.query("commit");
   } catch (error) {
-    await client.query("rollback");
+    failure = error;
+    await safeRollback(client);
     const code = error && typeof error === "object" && "code" in error ? error.code : "";
     const constraint = error && typeof error === "object" && "constraint" in error ? error.constraint : "";
     if (code === "23505" && constraint === "ai_message_idempotency") throw new AiError("duplicate", "Messaggio già inviato.", { httpStatus: 409 });
     if (code === "23505") throw new AiError("busy", "Generazione già in corso in questa conversazione.", { httpStatus: 409 });
     throw error;
-  } finally { client.release(); }
+  } finally { safeRelease(client, failure); }
 
   const userMessage = toMessage(userRow);
   const assistantMessage = toMessage(assistantRow);

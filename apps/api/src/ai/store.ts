@@ -3,6 +3,7 @@ import type {
   AiPersona, AiPriceList, AiProviderId, AiSettings,
 } from "@the-plan/contracts";
 import type { Pool, PoolClient } from "pg";
+import { dbTransaction } from "../db/database.js";
 import { AiError } from "./errors.js";
 import { defaultPersona } from "./persona.js";
 import type { ConnectionRecord } from "./providers/types.js";
@@ -86,18 +87,12 @@ export async function setStatus(db: Db, id: string, status: AiConnectionStatus, 
 }
 
 /** Una sola connessione attiva: nessuna rotazione automatica fra account. */
-export async function activateConnection(pool: Pool, id: string) {
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
+export function activateConnection(pool: Pool, id: string) {
+  return dbTransaction(pool, async (client) => {
     await getConnection(client, id);
     await client.query("update the_plan.ai_connections set is_active = false, updated_at = now() where is_active");
     await client.query("update the_plan.ai_connections set is_active = true, updated_at = now() where id = $1", [id]);
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally { client.release(); }
+  });
 }
 
 export async function removeConnection(db: Db, id: string) {

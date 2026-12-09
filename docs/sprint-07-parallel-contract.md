@@ -1,6 +1,6 @@
 # Sprint 07 · Personal Worlds — contratto di sviluppo parallelo
 
-**Versione del contratto:** 1.2.0 · 8 dicembre 2026 (1.0.0 al checkpoint comune)
+**Versione del contratto:** 1.5.0 · 9 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
 **Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`) e THE BRIEFCASE (area `lavoro`).
 
@@ -157,3 +157,9 @@ Vedi la sezione «Checkpoint comune» in fondo a questo file, aggiornata dopo il
 - **1.1.0** (ramo di THE BODY): `WorldErrorBody` in `world-registry.d.ts` usa `message` invece di `error`, come già inviato da `worldRoute`. `attachmentName` viene esportata da `mission/attachmentRoutes.ts` per il riuso. Il blocco ESLint per `tools/**/*.mjs` resta comune. THE ACADEMY, partito dalla 1.0.0, si allinea leggendo `message` negli errori. I dettagli sono in [sprint-07-body-summary.md](sprint-07-body-summary.md) §6.
 
 - **1.2.0** (ramo di THE BRIEFCASE): il registro API e `WorldId` includono `briefcase`. Ai permessi si aggiungono `read.briefcase`, `share.briefcase` e `propose.briefcase`. Il mondo usa il worktree specialistico, `audit_briefcase`, API 3031, web 5201 e `.local/attachments-briefcase`. Le migrazioni del ramo specialistico sono state rinumerate `0024` e `0025` su `dev` dopo Academy, con journal e snapshot coerenti e il trigger differito dell’attribuzione preservato. Vedi [architettura](sprint-07-briefcase-architecture.md) e [consegna](sprint-07-briefcase-summary.md).
+
+- **1.3.0** (ramo di THE CYPHER, `claude/project-thread-6bvs5r`): il registro API e `WorldId` includono `cypher`. Ai permessi si aggiungono `read.cypher`, `share.cypher` e `propose.cypher`, con il vincolo `ai_agent_permission_key` aggiornato in `0026_world_cypher`. Nuova route binaria `/world/cypher/takes` (audio in `PLAN_ATTACHMENT_DIR/cypher`). THE BREAK, in sviluppo parallelo, può generare anch'esso una `0026` e riscrivere lo stesso vincolo: il ramo che entra per secondo rigenera la migrazione (§4) e include le chiavi di entrambi. Il collegamento ai beat passa dall'interfaccia `BeatSource` di THE CYPHER. Vedi [architettura](sprint-07-cypher-architecture.md) e [consegna](sprint-07-cypher-summary.md).
+
+- **1.4.0** (ramo di THE MIND, `feature/world-mind`): il registro API e `WorldId` includono `mind` (area `lavoro-mentale`). Ai permessi si aggiungono `read.mind`, `share.mind` e `propose.mind`, con il vincolo `ai_agent_permission_key` aggiornato in `0027_world_mind`. Nuova route binaria `/world/mind/entries/:id/files` (allegati PDF/PNG/JPEG in `PLAN_ATTACHMENT_DIR/mind`). `CORE_TABLES` in `apps/api/src/db/migrations.ts` include `mind_entries`. Nessuna dipendenza npm aggiunta. Vedi [ricerca](sprint-07-mind-research.md), [architettura](sprint-07-mind-architecture.md) e [consegna](sprint-07-mind-summary.md).
+
+- **1.5.0** (integrazione finale proposta, `feature/world-break`): `origin/dev` a `12663f9` contiene i primi cinque mondi e INFRA-01. THE BREAK aggiunge `break` al registro, ai contratti, ai permessi e alle tabelle fondamentali. La migrazione specialistica `0026_world_break` viene riconciliata come `0028_world_break` con journal e snapshot aggiornati. Il collegamento musicale a THE CYPHER deve distinguere un file disponibile da un riferimento a un beat o a un pattern. Questo checkpoint rimane sul ramo della PR finché il proprietario non autorizza il merge. [Consegna](sprint-07-break-summary.md).

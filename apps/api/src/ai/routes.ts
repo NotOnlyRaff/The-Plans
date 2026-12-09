@@ -1,6 +1,7 @@
 import type { AiLimits, AiMode, AiModeBinding, AiPriceList, AiSendRequest, AiStatusResponse, AiStreamEvent } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
+import { classifyDatabaseError } from "../db/errors.js";
 import type { AgentStreamEvent } from "@the-plan/contracts/agent";
 import { registerAgencyRoutes } from "./agency/routes.js";
 import { registerBridgeRoutes } from "./bridge/store.js";
@@ -71,10 +72,14 @@ function parsePriceList(raw: unknown): AiPriceList {
 function failure(reply: FastifyReply, error: unknown) {
   if (error instanceof AiError) return reply.code(error.httpStatus === 499 ? 409 : error.httpStatus).send({ code: error.code, message: error.message });
   if (error instanceof VaultUnavailable) return reply.code(503).send({ code: "vault_unavailable", message: error.message });
-  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-  if (code === "42P01") return reply.code(503).send({ code: "migration_missing", message: "Tabelle AI assenti: applica la migrazione 0009." });
-  if (code === "23514" || code === "22P02") return reply.code(400).send({ code: "invalid", message: "Verifica i valori inseriti." });
-  reply.log.error({ code, detail: redact(error instanceof Error ? error.message : "") }, "Operazione AI non riuscita");
+  const classified = classifyDatabaseError(error);
+  if (classified.pgCode === "42P01") return reply.code(503).send({ code: "migration_missing", message: "Tabelle AI assenti: applica la migrazione 0009." });
+  if (classified.kind === "validation") return reply.code(400).send({ code: "invalid", message: "Verifica i valori inseriti." });
+  if (classified.httpStatus === 503) {
+    reply.log.warn({ pgCode: classified.pgCode, kind: classified.kind }, "Servizio AI: PostgreSQL non pronto");
+    return reply.code(503).send({ code: classified.apiCode, message: classified.userMessage });
+  }
+  reply.log.error({ pgCode: classified.pgCode, detail: redact(error instanceof Error ? error.message : "") }, "Operazione AI non riuscita");
   return reply.code(503).send({ code: "ai_unavailable", message: "Servizio AI locale non disponibile. Verifica PostgreSQL e le migrazioni." });
 }
 

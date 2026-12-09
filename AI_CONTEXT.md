@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.4.0 · 8 dicembre 2026
+**Versione:** 1.6.0 · 9 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** `dev` con THE BODY (PR #2) e THE ACADEMY ([PR #3](https://github.com/NotOnlyRaff/The-Plans/pull/3), merge `693fc2d`), più THE BRIEFCASE dal checkpoint `9b3f0f4`, integrato nello stesso branch. Ultima migrazione canonica `0025_briefcase_tooling_links`.
-**Lavoro successivo:** attendere un incarico del proprietario. Restano tre mondi fuori da questo checkpoint. Collaudi approfonditi, ottimizzazioni e nuove funzionalità richiedono un incarico separato.
+**Checkpoint di origine:** `origin/dev` a `12663f9` con THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER (PR #4), HOTFIX INFRA-01 (PR #5) e THE MIND (PR #6). Ultima migrazione pubblicata `0027_world_mind`. THE BREAK è sul ramo di integrazione `feature/world-break`, in attesa di PR e merge.
+**Lavoro successivo:** completare la revisione della PR di integrazione finale, verificare la CI e attendere l'autorizzazione del proprietario per il merge. Lo Sprint 08 resta un incarico distinto.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -110,6 +110,7 @@ Gli obiettivi e le attività possono interessare più aree o non essere assegnat
 - Docker Compose usato per database e ambienti isolati. Containerizzazione completa dei servizi, installazione, backup e ripristino appartengono soprattutto allo Sprint 09; verificare cosa è già disponibile.
 - Ambiente storico di sviluppo: Node 24.22.3 e pnpm 11.25.0. In passato era disponibile uno script locale PowerShell `.local/usa-node-24.22.3.ps1`; non presumere che sia presente su ogni macchina. Verificare manifest e strumenti correnti prima di cambiare versione.
 - Persistenza, integrità referenziale, validazione server, transazioni atomiche, controlli di concorrenza/versione, gestione degli errori e protezione degli ambienti sono requisiti funzionali, non rifiniture finali.
+- **Infrastructure Reliability Contract ([docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)):** nessuna modifica può aggirare l'isolamento (`decideEnvironment`, `auditSetup.ts`, porte e vault separati), riscrivere migrazioni già applicate, mascherare guasti permanenti (`28P01`, `3D000`, `42P01`) come semplice offline o ritentare automaticamente scritture fallite. Ogni servizio DB deve usare `connectDatabase`, `dbTransaction` e `httpDatabaseFailure`, verificare `/ready` con controllo reale di ambiente e migrazioni e passare `pnpm check:infra` prima della consegna.
 
 ### Ambienti e dati
 
@@ -126,7 +127,7 @@ Non leggere, copiare, esportare o modificare dati reali, token, segreti, allegat
 
 La fase precedente utilizzava branch/worktree separati per sviluppi paralleli; ha funzionato ma ha aumentato il costo di integrazione. **La decisione attuale è un solo branch operativo `dev`, un solo assistente in scrittura alla volta.** Non creare nuovi branch/worktree, non effettuare push, non modificare `main`, salvo nuova autorizzazione esplicita. Lasciare gli eventuali branch e tag storici intatti.
 
-THE BODY e THE ACADEMY sono entrati su `dev` con le PR #2 e #3. THE BRIEFCASE è stato sviluppato in un worktree separato e integrato su `dev` con autorizzazione esplicita. Per gli incarichi successivi resta valido il lavoro con un solo assistente in scrittura, salvo diversa indicazione del proprietario.
+THE BODY e THE ACADEMY sono entrati su `dev` con le PR #2 e #3. THE BRIEFCASE è stato sviluppato in un worktree separato e integrato su `dev` con autorizzazione esplicita. THE CYPHER è entrato con la PR #4, dopo autorizzazione esplicita; THE BREAK è sviluppato in parallelo da Codex su un altro ramo, da non modificare. Per gli incarichi successivi resta valido il lavoro con un solo assistente in scrittura, salvo diversa indicazione del proprietario.
 
 Commit locali durante gli incarichi. Alla conclusione di ogni sprint principale, pubblicare un checkpoint remoto solo dopo autorizzazione esplicita, controllo dei segreti e dati personali nella cronologia in uscita e verifica delle divergenze. Nessun force push e nessun merge automatico in `main`.
 
@@ -300,7 +301,7 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 | 04 | Temporal Command | Base temporale consegnata. |
 | 05 | JARVIS Intelligence | Implementazione mock/locale e consolidamento consegnati; collaudo reale e alcuni ampliamenti aperti. |
 | 06 | Strategic Life Planner | 06.0–06.5 integrati e collaudati. Chiusura e verifiche in [sprint-06-summary.md](docs/sprint-06-summary.md). |
-| 07 | Personal Worlds | Fondamenta 07.0 e tre mondi su `dev`: THE BODY, THE ACADEMY e THE BRIEFCASE. Tre mondi ancora da avviare. |
+| 07 | Personal Worlds | Fondamenta 07.0 e cinque mondi su `dev` (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND). THE BREAK è implementato sul ramo di integrazione `feature/world-break`, in attesa di PR e merge. |
 | 08 | Personalization Experience | Temi, preferenze, layout e personalizzazione trasversale. |
 | 09 | Infrastructure & Portability | Installazione, containerizzazione completa, backup/ripristino ed esportazione. |
 | 10 | THE PLAN 1.0 | Consolidamento, verifiche profonde, UX approvata, ottimizzazioni e documentazione finale. |
@@ -309,12 +310,15 @@ La roadmap è un percorso di consolidamento, non una scadenza immutabile né una
 
 I sei mondi devono diventare ambienti realmente utili, specializzati senza perdere l'universalità del Task Engine. Riutilizzare obiettivi, progetti, argomenti, risorse, note e registrazioni già implementati. Possibili approfondimenti coerenti con le conversazioni (la specifica esatta di ciascun mondo andrà discussa con il proprietario prima dei prompt): percorsi universitari/esami/lingue, carriera e progetti/competenze, teoria musicale/pratica/produzione, testi/rime/freestyle/cultura, sessioni e recupero fisico, diario/equilibrio/comunicazione. Non introdurre prescrizioni mediche, classifiche personali, contenuti inventati come dati dell'utente o sei sistemi di pianificazione indipendenti. La base non è da ricostruire; fare un controllo mirato di cosa manca.
 
-Stato all’8 dicembre 2026:
+Stato al 9 dicembre 2026, con THE BREAK ancora sul ramo di integrazione:
 
 - **THE BODY** (area `allenamento-fisico`, `0022`, PR #2): anatomia 2D/3D, atlante, schede di allenamento, sessioni e recupero. JARVIS separa i permessi di allenamento e salute. [Sintesi](docs/sprint-07-body-summary.md).
 - **THE ACADEMY** (area `universita`, `0023`, PR #3): il Libro della Conoscenza. Libro in CSS 3D con copertina, sfoglio e tre materiali di segnalibro; pagine fisse (frontespizio, indice, Study Planner, orario, Exam Planner, segnalibri, carriera, archivio); capitoli dinamici con moduli; editor a blocchi con formule KaTeX e codice highlight.js caricati in lazy; biblioteca con PDF locali; esercizi con tentativi immutabili ed Error Journal; flashcard con scatole di Leitner documentate; Exam Lab con provenienza obbligatoria; Live Study con timer del server; panoramiche senza punteggi; JARVIS Tutor solo in modalità B (proposte confermate). Lezioni, appelli e sessioni sono eventi del calendario canonico; il piano di preparazione è una missione. [Sintesi](docs/sprint-07-academy-summary.md), [architettura](docs/sprint-07-academy-architecture.md).
 - **THE BRIEFCASE** (area `lavoro`, `0024`–`0025`): valigetta interattiva, Career Center e Project Workshop separati, archivi professionali e competenze. Le dashboard usano i movimenti canonici di Economic Intelligence e preservano attribuzioni, riconciliazioni e assenza di doppio conteggio. JARVIS legge soltanto dati autorizzati e propone missioni da confermare. [Sintesi](docs/sprint-07-briefcase-summary.md), [architettura](docs/sprint-07-briefcase-architecture.md).
-- Regole confermate per i prossimi mondi: nessuna percentuale o previsione inventata, pianificato e svolto separati, JARVIS mai in scrittura diretta, fixture sintetiche, nessun dato personale nel repository pubblico.
+- **THE CYPHER** (area `rap`, `0026`, PR #4): microfono e taccuino SVG originali; The Pen con quattro modalità (Free Writing, Workshop, Analysis, Performance), versioni con confronto e ripristino, Idea Bank e importazione idempotente; motore linguistico italiano deterministico solo nel browser (sillabe linguistiche/metriche/interpretate, accento con fonte dichiarata, famiglie e schemi di rima, ipotesi retoriche correggibili); Lexicon con Rhyme Explorer su corpus originale limitato e flashcard in THE ACADEMY; Rhetoric (47 tecniche) e percorso in 12 tappe; Flow su griglia con metronomo locale dietro l'interfaccia `BeatSource` (collegamento alle versioni audio disponibili di THE BREAK sul ramo di integrazione); Freestyle con seme riproducibile e nessun punteggio; Mic con consenso esplicito, file audio solo locali e misure verificabili; Archives, Artist (progetti canonici dell'area rap, economia in sola lettura) e Journal. JARVIS mentore in modalità B. [Sintesi](docs/sprint-07-cypher-summary.md), [architettura](docs/sprint-07-cypher-architecture.md).
+- **THE MIND** (area `lavoro-mentale`, `0027`, PR #6): *Inner Operating System (Clarity. Balance. Awareness.)*. Mind Palace 2.5D sospeso sullo StarField con otto stanze (The Observatory, The Mirror, The Journal, The Thought Space / Thought Universe, The Philosophy Room, The Memory Palace, The Quiet Room, The Connection Room) su un unico **Inner Journal Engine** condiviso senza duplicazioni, affiancato da **Mental Observatory Engine** deterministico, **Inner Vault & Privacy** (privato per default, escluso dal contesto globale JARVIS, modalità discreta, blocco UI locale facoltativo distinto dalla cifratura DB rinviata allo Sprint 09, revoca massiva, export JSON/Markdown) e **JARVIS Reflective Companion** (`Listen`, `Reflect`, `Organize`, `Explore`, `mind.*`, `proposals.mind`, salvaguardia crisi). Zero dipendenze npm aggiuntive; completamente lazy-loaded. [Ricerca](docs/sprint-07-mind-research.md), [architettura](docs/sprint-07-mind-architecture.md), [sintesi](docs/sprint-07-mind-summary.md).
+- **THE BREAK** (area `musica`, `0028` proposta sul ramo di integrazione): giradischi, catalogo originale di 24 settimane e 123 attività, import legacy esplicito, laboratorio Web Audio e Workshop con progetti canonici. La prova hardware MIDI resta da eseguire. [Consegna](docs/sprint-07-break-summary.md), [architettura](docs/sprint-07-break-architecture.md).
+- Regole confermate: nessuna percentuale o previsione inventata, pianificato e svolto separati, JARVIS mai in scrittura diretta, fixture sintetiche, nessun dato personale nel repository pubblico.
 
 ### Sprint 08 — Personalization Experience
 
@@ -390,12 +394,14 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.4.0
+### Stato corrente v1.6.0
 
-- `dev` contiene THE BODY, THE ACADEMY e THE BRIEFCASE. Il registro comune risolve le tre aree e i tre mondi usano i motori canonici per missioni, calendario e JARVIS.
-- Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`. Il trigger differito di Briefcase protegge le attribuzioni anche contro modifiche nel registro economico canonico.
+- `dev` contiene THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER e THE MIND, oltre a **HOTFIX INFRA-01** (`pnpm doctor`, Smart Startup, Migration Guard, resilienza pool e `pnpm check:infra`). THE BREAK è sul ramo di integrazione e porta il registro a sei aree; la PR non è ancora unita.
+- Migrazioni pubblicate: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher`, `0027_world_mind`. La proposta di THE BREAK segue con `0028_world_break`; journal, snapshot e permessi vanno verificati prima del merge.
+- THE CYPHER, verifiche sul ramo: lint, typecheck, test (web 161, API 228 + 1 saltato), build (bundle principale +0,7 kB), migrazione da zero e da `0025`, percorso browser con microfono finto. Limiti: nessuna prova con microfono reale, Safari/Firefox o dispositivi reali; corpus di base piccolo; beat di THE BREAK non collegati.
+- **Integrazione THE BREAK in corso:** la migrazione specialistica `0026` viene riconciliata come `0028` dopo THE MIND. Il vincolo dei permessi comprende le chiavi dei sei mondi. Il collegamento ai beat di THE CYPHER usa `BeatSource` e conserva il fallback metronomico. Il trigger differito di Briefcase resta nel percorso di migrazione.
 - Verifiche d’integrazione su PostgreSQL isolato: lint, typecheck e build, registro web, API e permessi dei tre mondi, installazione da zero e upgrade da `0023` con schemi equivalenti e dati sintetici conservati. I collaudi specialistici restano documentati nei rapporti precedenti.
-- I provider AI reali, il database personale e il collaudo congiunto approfondito restano fuori da questo checkpoint. Il prossimo incarico richiede autorizzazione del proprietario.
+- I provider AI reali e il database personale restano fuori dal collaudo. Il merge della PR richiede l'autorizzazione del proprietario.
 
 ### Piano operativo dello Sprint 06 (approvato: opzione B, specializzazione tecnica)
 

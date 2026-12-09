@@ -1,6 +1,7 @@
 import type { OccurrenceResolution, RecurrenceOccurrence, RecurrenceRule, RecurrenceRuleState } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool, PoolClient } from "pg";
+import { dbTransaction } from "../db/database.js";
 import { MissionError, missionFailure, writeAudit } from "./db.js";
 import {
   RecurrenceValidationError, applyOccurrencePatch, exceptionDay, exceptionHasUserChanges, expandSeries, findSeriesOccurrence,
@@ -40,20 +41,8 @@ function visibleInRange(occurrence: RecurrenceOccurrence, start: string, end: st
   return !!completedOn && completedOn >= start && completedOn <= end;
 }
 
-async function transaction<T>(pool: Pool, action: (client: PoolClient) => Promise<T>, read = false): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query(read ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
-    if (!read) await client.query("select pg_advisory_xact_lock(84782703)");
-    const result = await action(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+function transaction<T>(pool: Pool, action: (client: PoolClient) => Promise<T>, read = false): Promise<T> {
+  return dbTransaction(pool, action, { lockKey: read ? undefined : 84782703, readOnly: read });
 }
 
 async function taskExists(db: Queryable, id: string, lock = false) {

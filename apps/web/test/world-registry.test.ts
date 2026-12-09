@@ -6,7 +6,8 @@ describe("Sprint 07 · world registry", () => {
     expect(worlds.map((world) => world.id)).toContain("body");
     expect(worldForArea("allenamento-fisico")?.id).toBe("body");
     expect(worldForArea("musica")?.id).toBe("break");
-    expect(worldForArea("rap")).toBeUndefined();
+    expect(worldForArea("rap")?.id).toBe("cypher");
+    expect(worldForArea("lavoro-mentale")?.id).toBe("mind");
   });
 
   it("builds and parses world routes", () => {

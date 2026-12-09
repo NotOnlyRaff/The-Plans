@@ -1,5 +1,5 @@
 {
-  "id": "d7b702c9-0484-49cd-832c-8d27bb0e0752",
+  "id": "b3b1d135-b0df-44fe-a677-fdc70058fccb",
   "prevId": "6930405d-7b87-410a-98da-30fac643705f",
   "version": "7",
   "dialect": "postgresql",
@@ -4748,7 +4748,7 @@
         },
         "ai_agent_permission_key": {
           "name": "ai_agent_permission_key",
-          "value": "\"the_plan\".\"ai_agent_permissions\".\"permission\" in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy','read.body','share.body','read.health','share.health','propose.body','read.academy','share.academy','propose.academy','read.briefcase','share.briefcase','propose.briefcase','read.break','share.break','propose.break')"
+          "value": "\"the_plan\".\"ai_agent_permissions\".\"permission\" in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy','read.body','share.body','read.health','share.health','propose.body','read.academy','share.academy','propose.academy','read.briefcase','share.briefcase','propose.briefcase','read.cypher','share.cypher','propose.cypher')"
         }
       },
       "isRLSEnabled": false
@@ -15431,8 +15431,8 @@
       },
       "isRLSEnabled": false
     },
-    "the_plan.break_audio_files": {
-      "name": "break_audio_files",
+    "the_plan.cypher_annotations": {
+      "name": "cypher_annotations",
       "schema": "the_plan",
       "columns": {
         "id": {
@@ -15442,67 +15442,24 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filename": {
-          "name": "filename",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mime": {
-          "name": "mime",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provenance": {
-          "name": "provenance",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "break_audio_size": {
-          "name": "break_audio_size",
-          "value": "\"the_plan\".\"break_audio_files\".\"size\" between 1 and 25165824"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "the_plan.break_items": {
-      "name": "break_items",
-      "schema": "the_plan",
-      "columns": {
-        "id": {
-          "name": "id",
+        "text_id": {
+          "name": "text_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote": {
+          "name": "quote",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true,
-          "default": "gen_random_uuid()"
+          "default": "''"
         },
         "kind": {
           "name": "kind",
@@ -15510,11 +15467,12 @@
           "primaryKey": false,
           "notNull": true
         },
-        "title": {
-          "name": "title",
+        "label": {
+          "name": "label",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "''"
         },
         "body": {
           "name": "body",
@@ -15523,46 +15481,197 @@
           "notNull": true,
           "default": "''"
         },
-        "entry_date": {
-          "name": "entry_date",
-          "type": "date",
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'accepted'"
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'user'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "state": {
-          "name": "state",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_annotation_text_idx": {
+          "name": "cypher_annotation_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_annotations_text_id_cypher_texts_id_fk": {
+          "name": "cypher_annotations_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_annotations",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_annotation_kind": {
+          "name": "cypher_annotation_kind",
+          "value": "\"the_plan\".\"cypher_annotations\".\"kind\" in ('nota','figura','rima','accento','flow','revisione')"
+        },
+        "cypher_annotation_status": {
+          "name": "cypher_annotation_status",
+          "value": "\"the_plan\".\"cypher_annotations\".\"status\" in ('accepted','hypothesis','rejected')"
+        },
+        "cypher_annotation_origin": {
+          "name": "cypher_annotation_origin",
+          "value": "\"the_plan\".\"cypher_annotations\".\"origin\" in ('user','analysis','agent')"
+        },
+        "cypher_annotation_body": {
+          "name": "cypher_annotation_body",
+          "value": "length(\"the_plan\".\"cypher_annotations\".\"body\") <= 4000 and length(\"the_plan\".\"cypher_annotations\".\"label\") <= 120"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_flows": {
+      "name": "cypher_flows",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_version": {
+          "name": "text_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bpm": {
+          "name": "bpm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 90
+        },
+        "beats_per_bar": {
+          "name": "beats_per_bar",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 4
+        },
+        "steps_per_beat": {
+          "name": "steps_per_beat",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 4
+        },
+        "bars": {
+          "name": "bars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 4
+        },
+        "cells": {
+          "name": "cells",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "line_ids": {
+          "name": "line_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "notes": {
+          "name": "notes",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "''"
         },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
+        "beat_ref": {
+          "name": "beat_ref",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{}'::jsonb"
+          "default": "''"
         },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "goal_id": {
-          "name": "goal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resource_id": {
-          "name": "resource_id",
+        "take_id": {
+          "name": "take_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -15596,8 +15705,429 @@
         }
       },
       "indexes": {
-        "break_items_kind_date_idx": {
-          "name": "break_items_kind_date_idx",
+        "cypher_flow_text_idx": {
+          "name": "cypher_flow_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_flows_text_id_cypher_texts_id_fk": {
+          "name": "cypher_flows_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_flows",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_flows_take_id_cypher_takes_id_fk": {
+          "name": "cypher_flows_take_id_cypher_takes_id_fk",
+          "tableFrom": "cypher_flows",
+          "tableTo": "cypher_takes",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "take_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_flow_name": {
+          "name": "cypher_flow_name",
+          "value": "length(btrim(\"the_plan\".\"cypher_flows\".\"name\")) between 1 and 120"
+        },
+        "cypher_flow_grid": {
+          "name": "cypher_flow_grid",
+          "value": "\"the_plan\".\"cypher_flows\".\"bpm\" between 20 and 300 and \"the_plan\".\"cypher_flows\".\"beats_per_bar\" between 1 and 12 and \"the_plan\".\"cypher_flows\".\"steps_per_beat\" in (1,2,3,4,6,8) and \"the_plan\".\"cypher_flows\".\"bars\" between 1 and 64"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_links": {
+      "name": "cypher_links",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "relation": {
+          "name": "relation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'inserita'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_link_unique": {
+          "name": "cypher_link_unique",
+          "columns": [
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "relation",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_link_text_idx": {
+          "name": "cypher_link_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_links_record_id_cypher_records_id_fk": {
+          "name": "cypher_links_record_id_cypher_records_id_fk",
+          "tableFrom": "cypher_links",
+          "tableTo": "cypher_records",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_links_text_id_cypher_texts_id_fk": {
+          "name": "cypher_links_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_links",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_link_relation": {
+          "name": "cypher_link_relation",
+          "value": "\"the_plan\".\"cypher_links\".\"relation\" in ('inserita','ispirazione','riferimento')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_record_revisions": {
+      "name": "cypher_record_revisions",
+      "schema": "the_plan",
+      "columns": {
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_record_revision_unique": {
+          "name": "cypher_record_revision_unique",
+          "columns": [
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_record_revisions_record_id_cypher_records_id_fk": {
+          "name": "cypher_record_revisions_record_id_cypher_records_id_fk",
+          "tableFrom": "cypher_record_revisions",
+          "tableTo": "cypher_records",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_records": {
+      "name": "cypher_records",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "cypher_record_kind",
+          "typeSchema": "the_plan",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "details": {
+          "name": "details",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "tags": {
+          "name": "tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "take_id": {
+          "name": "take_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flashcard_id": {
+          "name": "flashcard_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "technique": {
+          "name": "technique",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "portfolio": {
+          "name": "portfolio",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'user'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_records_kind_idx": {
+          "name": "cypher_records_kind_idx",
           "columns": [
             {
               "expression": "kind",
@@ -15623,8 +16153,23 @@
           "method": "btree",
           "with": {}
         },
-        "break_items_project_idx": {
-          "name": "break_items_project_idx",
+        "cypher_records_text_idx": {
+          "name": "cypher_records_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_records_project_idx": {
+          "name": "cypher_records_project_idx",
           "columns": [
             {
               "expression": "project_id",
@@ -15638,11 +16183,26 @@
           "method": "btree",
           "with": {}
         },
-        "break_items_search_idx": {
-          "name": "break_items_search_idx",
+        "cypher_records_record_idx": {
+          "name": "cypher_records_record_idx",
           "columns": [
             {
-              "expression": "to_tsvector('simple', \"title\" || ' ' || \"body\" || ' ' || \"data\"::text)",
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_records_search_idx": {
+          "name": "cypher_records_search_idx",
+          "columns": [
+            {
+              "expression": "to_tsvector('simple', \"title\" || ' ' || \"body\" || ' ' || \"details\"::text)",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
@@ -15653,8 +16213,30 @@
           "method": "gin",
           "with": {}
         },
-        "break_production_unique": {
-          "name": "break_production_unique",
+        "cypher_records_external_idx": {
+          "name": "cypher_records_external_idx",
+          "columns": [
+            {
+              "expression": "source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"the_plan\".\"cypher_records\".\"external_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_project_profile_unique": {
+          "name": "cypher_project_profile_unique",
           "columns": [
             {
               "expression": "project_id",
@@ -15664,13 +16246,13 @@
             }
           ],
           "isUnique": true,
-          "where": "\"the_plan\".\"break_items\".\"kind\" = 'production'",
+          "where": "\"the_plan\".\"cypher_records\".\"kind\" = 'project-profile'",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "break_settings_unique": {
-          "name": "break_settings_unique",
+        "cypher_identity_unique": {
+          "name": "cypher_identity_unique",
           "columns": [
             {
               "expression": "kind",
@@ -15680,32 +16262,46 @@
             }
           ],
           "isUnique": true,
-          "where": "\"the_plan\".\"break_items\".\"kind\" = 'settings'",
+          "where": "\"the_plan\".\"cypher_records\".\"kind\" = 'identity'",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "break_activity_catalog_unique": {
-          "name": "break_activity_catalog_unique",
+        "cypher_path_step_unique": {
+          "name": "cypher_path_step_unique",
           "columns": [
             {
-              "expression": "(\"data\"->>'catalogId')",
+              "expression": "technique",
+              "isExpression": false,
               "asc": true,
-              "isExpression": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"the_plan\".\"break_items\".\"kind\" = 'activity' AND \"the_plan\".\"break_items\".\"data\" ? 'catalogId'",
+          "where": "\"the_plan\".\"cypher_records\".\"kind\" = 'path-step'",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "break_items_project_id_projects_id_fk": {
-          "name": "break_items_project_id_projects_id_fk",
-          "tableFrom": "break_items",
+        "cypher_records_text_id_cypher_texts_id_fk": {
+          "name": "cypher_records_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_records",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_records_project_id_projects_id_fk": {
+          "name": "cypher_records_project_id_projects_id_fk",
+          "tableFrom": "cypher_records",
           "tableTo": "projects",
           "schemaTo": "the_plan",
           "columnsFrom": [
@@ -15717,37 +16313,51 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "break_items_goal_id_goals_id_fk": {
-          "name": "break_items_goal_id_goals_id_fk",
-          "tableFrom": "break_items",
-          "tableTo": "goals",
+        "cypher_records_take_id_cypher_takes_id_fk": {
+          "name": "cypher_records_take_id_cypher_takes_id_fk",
+          "tableFrom": "cypher_records",
+          "tableTo": "cypher_takes",
           "schemaTo": "the_plan",
           "columnsFrom": [
-            "goal_id"
+            "take_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "break_items_task_id_tasks_id_fk": {
-          "name": "break_items_task_id_tasks_id_fk",
-          "tableFrom": "break_items",
-          "tableTo": "tasks",
+        "cypher_records_session_id_cypher_sessions_id_fk": {
+          "name": "cypher_records_session_id_cypher_sessions_id_fk",
+          "tableFrom": "cypher_records",
+          "tableTo": "cypher_sessions",
           "schemaTo": "the_plan",
           "columnsFrom": [
-            "task_id"
+            "session_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "break_items_resource_id_resources_id_fk": {
-          "name": "break_items_resource_id_resources_id_fk",
-          "tableFrom": "break_items",
+        "cypher_records_flashcard_id_academy_flashcards_id_fk": {
+          "name": "cypher_records_flashcard_id_academy_flashcards_id_fk",
+          "tableFrom": "cypher_records",
+          "tableTo": "academy_flashcards",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "flashcard_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_records_resource_id_resources_id_fk": {
+          "name": "cypher_records_resource_id_resources_id_fk",
+          "tableFrom": "cypher_records",
           "tableTo": "resources",
           "schemaTo": "the_plan",
           "columnsFrom": [
@@ -15756,7 +16366,21 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_record_link_fk": {
+          "name": "cypher_record_link_fk",
+          "tableFrom": "cypher_records",
+          "tableTo": "cypher_records",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -15764,31 +16388,477 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "break_kind_values": {
-          "name": "break_kind_values",
-          "value": "\"the_plan\".\"break_items\".\"kind\" in ('module','week','activity','practice','root','listening','release','analysis','library','technique','production','version','journal','glossary','settings','pattern','progression','sample','attempt','preset','legacy')"
+        "cypher_record_title": {
+          "name": "cypher_record_title",
+          "value": "length(btrim(\"the_plan\".\"cypher_records\".\"title\")) between 1 and 200"
         },
-        "break_title_length": {
-          "name": "break_title_length",
-          "value": "length(btrim(\"the_plan\".\"break_items\".\"title\")) between 1 and 200"
+        "cypher_record_body": {
+          "name": "cypher_record_body",
+          "value": "length(\"the_plan\".\"cypher_records\".\"body\") <= 20000"
         },
-        "break_data_object": {
-          "name": "break_data_object",
-          "value": "jsonb_typeof(\"the_plan\".\"break_items\".\"data\") = 'object'"
+        "cypher_record_origin": {
+          "name": "cypher_record_origin",
+          "value": "\"the_plan\".\"cypher_records\".\"origin\" in ('user','import','demo','agent')"
         },
-        "break_project_required": {
-          "name": "break_project_required",
-          "value": "\"the_plan\".\"break_items\".\"kind\" NOT IN ('production','version') OR \"the_plan\".\"break_items\".\"project_id\" IS NOT NULL"
+        "cypher_record_no_self": {
+          "name": "cypher_record_no_self",
+          "value": "\"the_plan\".\"cypher_records\".\"record_id\" is null or \"the_plan\".\"cypher_records\".\"record_id\" <> \"the_plan\".\"cypher_records\".\"id\""
+        },
+        "cypher_record_version": {
+          "name": "cypher_record_version",
+          "value": "\"the_plan\".\"cypher_records\".\"version\" > 0"
         }
       },
       "isRLSEnabled": false
     },
-    "the_plan.break_revisions": {
-      "name": "break_revisions",
+    "the_plan.cypher_sessions": {
+      "name": "cypher_sessions",
       "schema": "the_plan",
       "columns": {
-        "item_id": {
-          "name": "item_id",
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "config": {
+          "name": "config",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "seed": {
+          "name": "seed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "words": {
+          "name": "words",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "reflection": {
+          "name": "reflection",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "calendar_event_id": {
+          "name": "calendar_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_session_kind_idx": {
+          "name": "cypher_session_kind_idx",
+          "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_sessions_text_id_cypher_texts_id_fk": {
+          "name": "cypher_sessions_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_sessions",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_sessions_calendar_event_id_calendar_events_id_fk": {
+          "name": "cypher_sessions_calendar_event_id_calendar_events_id_fk",
+          "tableFrom": "cypher_sessions",
+          "tableTo": "calendar_events",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "calendar_event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_session_kind": {
+          "name": "cypher_session_kind",
+          "value": "\"the_plan\".\"cypher_sessions\".\"kind\" in ('freestyle','scrittura','voce','esercizio')"
+        },
+        "cypher_session_status": {
+          "name": "cypher_session_status",
+          "value": "\"the_plan\".\"cypher_sessions\".\"status\" in ('active','completed','abandoned')"
+        },
+        "cypher_session_end": {
+          "name": "cypher_session_end",
+          "value": "\"the_plan\".\"cypher_sessions\".\"ended_at\" is null or \"the_plan\".\"cypher_sessions\".\"ended_at\" >= \"the_plan\".\"cypher_sessions\".\"started_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_takes": {
+      "name": "cypher_takes",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_id": {
+          "name": "text_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "text_version": {
+          "name": "text_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flow_id": {
+          "name": "flow_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storage_key": {
+          "name": "storage_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "peak": {
+          "name": "peak",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rms_db": {
+          "name": "rms_db",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "silence": {
+          "name": "silence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "silence_threshold_db": {
+          "name": "silence_threshold_db",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "beat_ref": {
+          "name": "beat_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "offset_ms": {
+          "name": "offset_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "favorite": {
+          "name": "favorite",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'recording'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_take_storage_idx": {
+          "name": "cypher_take_storage_idx",
+          "columns": [
+            {
+              "expression": "storage_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_take_text_idx": {
+          "name": "cypher_take_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_takes_text_id_cypher_texts_id_fk": {
+          "name": "cypher_takes_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_takes",
+          "tableTo": "cypher_texts",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "text_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cypher_takes_session_id_cypher_sessions_id_fk": {
+          "name": "cypher_takes_session_id_cypher_sessions_id_fk",
+          "tableFrom": "cypher_takes",
+          "tableTo": "cypher_sessions",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_take_mime": {
+          "name": "cypher_take_mime",
+          "value": "\"the_plan\".\"cypher_takes\".\"mime\" in ('audio/webm','audio/ogg','audio/mp4','audio/wav')"
+        },
+        "cypher_take_size": {
+          "name": "cypher_take_size",
+          "value": "\"the_plan\".\"cypher_takes\".\"bytes\" between 1 and 104857600 and \"the_plan\".\"cypher_takes\".\"duration_ms\" between 0 and 3600000"
+        },
+        "cypher_take_peak": {
+          "name": "cypher_take_peak",
+          "value": "\"the_plan\".\"cypher_takes\".\"peak\" is null or \"the_plan\".\"cypher_takes\".\"peak\" between 0 and 1"
+        },
+        "cypher_take_origin": {
+          "name": "cypher_take_origin",
+          "value": "\"the_plan\".\"cypher_takes\".\"origin\" in ('recording','import','demo')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_text_revisions": {
+      "name": "cypher_text_revisions",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "text_id": {
+          "name": "text_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -15798,6 +16868,20 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'checkpoint'"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "snapshot": {
           "name": "snapshot",
@@ -15813,15 +16897,64 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "cypher_revision_unique": {
+          "name": "cypher_revision_unique",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reason",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_revision_text_idx": {
+          "name": "cypher_revision_text_idx",
+          "columns": [
+            {
+              "expression": "text_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "saved_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "break_revisions_item_id_break_items_id_fk": {
-          "name": "break_revisions_item_id_break_items_id_fk",
-          "tableFrom": "break_revisions",
-          "tableTo": "break_items",
+        "cypher_text_revisions_text_id_cypher_texts_id_fk": {
+          "name": "cypher_text_revisions_text_id_cypher_texts_id_fk",
+          "tableFrom": "cypher_text_revisions",
+          "tableTo": "cypher_texts",
           "schemaTo": "the_plan",
           "columnsFrom": [
-            "item_id"
+            "text_id"
           ],
           "columnsTo": [
             "id"
@@ -15830,18 +16963,283 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "break_revisions_item_id_version_pk": {
-          "name": "break_revisions_item_id_version_pk",
-          "columns": [
-            "item_id",
-            "version"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "cypher_revision_reason": {
+          "name": "cypher_revision_reason",
+          "value": "\"the_plan\".\"cypher_text_revisions\".\"reason\" in ('checkpoint','snapshot','restore','import')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "the_plan.cypher_texts": {
+      "name": "cypher_texts",
+      "schema": "the_plan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form": {
+          "name": "form",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'libero'"
+        },
+        "concept": {
+          "name": "concept",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "theme": {
+          "name": "theme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "genre": {
+          "name": "genre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "mood": {
+          "name": "mood",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "point_of_view": {
+          "name": "point_of_view",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "bpm": {
+          "name": "bpm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "beat_ref": {
+          "name": "beat_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sections": {
+          "name": "sections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "overrides": {
+          "name": "overrides",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'user'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cypher_texts_updated_idx": {
+          "name": "cypher_texts_updated_idx",
+          "columns": [
+            {
+              "expression": "archived_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_texts_project_idx": {
+          "name": "cypher_texts_project_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cypher_texts_search_idx": {
+          "name": "cypher_texts_search_idx",
+          "columns": [
+            {
+              "expression": "to_tsvector('simple', \"title\" || ' ' || \"concept\" || ' ' || \"theme\" || ' ' || \"sections\"::text)",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "cypher_texts_external_idx": {
+          "name": "cypher_texts_external_idx",
+          "columns": [
+            {
+              "expression": "source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"the_plan\".\"cypher_texts\".\"external_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cypher_texts_project_id_projects_id_fk": {
+          "name": "cypher_texts_project_id_projects_id_fk",
+          "tableFrom": "cypher_texts",
+          "tableTo": "projects",
+          "schemaTo": "the_plan",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cypher_text_title": {
+          "name": "cypher_text_title",
+          "value": "length(btrim(\"the_plan\".\"cypher_texts\".\"title\")) between 1 and 160"
+        },
+        "cypher_text_form": {
+          "name": "cypher_text_form",
+          "value": "\"the_plan\".\"cypher_texts\".\"form\" in ('rap','poesia','spoken-word','monologo','canzone','libero')"
+        },
+        "cypher_text_bpm": {
+          "name": "cypher_text_bpm",
+          "value": "\"the_plan\".\"cypher_texts\".\"bpm\" is null or \"the_plan\".\"cypher_texts\".\"bpm\" between 20 and 300"
+        },
+        "cypher_text_origin": {
+          "name": "cypher_text_origin",
+          "value": "\"the_plan\".\"cypher_texts\".\"origin\" in ('user','import','demo','agent')"
+        },
+        "cypher_text_sections": {
+          "name": "cypher_text_sections",
+          "value": "jsonb_typeof(\"the_plan\".\"cypher_texts\".\"sections\") = 'array'"
+        },
+        "cypher_text_version": {
+          "name": "cypher_text_version",
+          "value": "\"the_plan\".\"cypher_texts\".\"version\" > 0"
+        }
+      },
       "isRLSEnabled": false
     }
   },
@@ -15892,6 +17290,24 @@
         "opportunity",
         "portfolio",
         "idea"
+      ]
+    },
+    "the_plan.cypher_record_kind": {
+      "name": "cypher_record_kind",
+      "schema": "the_plan",
+      "values": [
+        "idea",
+        "lexeme",
+        "collection",
+        "journal",
+        "artist",
+        "work",
+        "analysis",
+        "identity",
+        "project-profile",
+        "exercise-attempt",
+        "path-step",
+        "technique-note"
       ]
     }
   },

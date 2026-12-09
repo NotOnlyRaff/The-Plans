@@ -1,5 +1,6 @@
 
 import type { Pool, PoolClient } from "pg";
+import { dbTransaction } from "../db/database.js";
 import type { EconomicAccount, EconomicEntry, EconomicPosition } from "../../../../packages/contracts/economic.js";
 import { invalid, StrategicError } from "../strategic/validation.js";
 import { occurrences } from "./dates.js";
@@ -16,17 +17,8 @@ export type Entity = keyof Entities;
 export const columns = { accounts: accountColumns, entries: entryColumns, positions: positionColumns };
 
 type EconomicWrite = { [K in Entity]: { entity: K; value: Omit<Entities[K], "id" | "version"> } }[Entity];
-export async function writeEconomic(pool: Pool, input: EconomicWrite, change?: { id: string; version: number }) {
-  const db = await pool.connect();
-  try {
-    await db.query("begin");
-    const saved = await writeEconomicWith(db, input, change);
-    await db.query("commit");
-    return saved;
-  } catch (reason) {
-    await db.query("rollback");
-    throw reason;
-  } finally { db.release(); }
+export function writeEconomic(pool: Pool, input: EconomicWrite, change?: { id: string; version: number }) {
+  return dbTransaction(pool, (db) => writeEconomicWith(db, input, change));
 }
 
 /** Same write in a transaction owned by the caller (Sprint 06.5 · strategic proposals add planned flows atomically). */

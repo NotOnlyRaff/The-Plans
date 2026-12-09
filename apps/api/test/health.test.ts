@@ -39,4 +39,48 @@ describe("Stato dell'API", () => {
     expect(response.statusCode).toBe(503);
     expect(response.json()).toEqual({ status: "unavailable" });
   });
+
+  it("espone stati diagnostici granulari su /ready senza esporre credenziali", async () => {
+    app = createApp({
+      checkDatabase: async () => undefined,
+      environment: "personal",
+      databaseName: "ThePlan",
+      checkReadiness: async () => ({
+        ready: false,
+        state: "migrations_required",
+        environment: "personal",
+        database: "ThePlan",
+        pendingMigrations: 2,
+        message: "2 migrazioni pendenti.",
+      }),
+    });
+
+    const response = await app.inject({ method: "GET", url: "/ready" });
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({
+      status: "unavailable",
+      state: "migrations_required",
+      environment: "personal",
+      database: "ThePlan",
+      pendingMigrations: 2,
+    });
+  });
+
+  it("classifica errori di autenticazione o DB mancante su checkReadiness come 503 sicuro", async () => {
+    app = createApp({
+      checkDatabase: async () => undefined,
+      environment: "personal",
+      checkReadiness: async () => {
+        throw Object.assign(new Error("password authentication failed for user theplan"), { code: "28P01" });
+      },
+    });
+
+    const response = await app.inject({ method: "GET", url: "/ready" });
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({
+      status: "unavailable",
+      state: "auth_failed",
+    });
+    expect(response.body).not.toContain("postgresql://");
+  });
 });

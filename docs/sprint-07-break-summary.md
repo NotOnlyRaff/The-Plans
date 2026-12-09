@@ -2,6 +2,12 @@
 
 **Esito:** READY WITH NON-BLOCKING LIMITATIONS. Il checkpoint dichiarato e la base verificata coincidono in `105616b506f750d16ea5b07f860403315f79e994` (`dev` e `origin/dev`, `AI_CONTEXT.md` v1.4.0). Il branch di consegna è `feature/world-break`, nel worktree `the-plan-break`. L’implementazione è in `9d63819`. Il commit `510cc64` corregge separatamente una fixture di test di Academy su Windows.
 
+## Integrazione finale dello Sprint 07
+
+Il checkpoint sopra descrive il ramo specialistico prima dell’allineamento. Il 9 dicembre 2026 il ramo è stato sincronizzato con `origin/dev` a `12663f9`, contenente anche THE CYPHER, THE MIND e INFRA-01. La migrazione finale proposta è `0028_world_break`. Il registro include sei mondi. THE CYPHER può scegliere una versione musicale di BREAK e usa il suo file audio solo quando esiste davvero. Il metronomo locale resta disponibile. La PR è destinata a `dev` e richiede un merge distinto da parte del proprietario.
+
+La verifica della nuova migrazione su PostgreSQL 18.3 isolato ha coperto installazione completa (29 migrazioni), riesecuzione idempotente e upgrade da `0025`, `0026` e `0027`, con schema finale equivalente e dati sintetici conservati. Il test di resilienza 503 per BREAK e MIND passa 5/5. La fixture di integrazione Briefcase elimina ora i record economici e le entità collegate usando gli identificativi della prova. Sullo stesso database audit UTF-8 i tre test economici passano 3/3 nell’ordine sfavorevole e inverso; la coppia Briefcase/Economic ripetuta passa 2/2. La suite web passa 175/175, lint, typecheck e build sono superati. Il bundle iniziale misurato cresce da 570.520 a 571.170 byte rispetto alla build di `origin/dev` a `12663f9`, cioè 650 byte. Il chunk BREAK misura 63.400 byte, il laboratorio 75.109 byte e il selettore beat 1.375 byte, caricati su richiesta. La regressione API completa è la verifica conclusiva ancora in corso al momento della redazione.
+
 Il file reale `THE_BREAK_v1.2.html` ha fornito l’intero catalogo originale. Il percorso mantiene 9 moduli, 24 settimane e 123 attività, oltre a 22 risorse, 15 album, 5 ascolti guidati, 8 periodi e 90 termini. Backup JSON e HTML con stato incorporato accettano anteprima, conferma e deduplicazione. Per le differenze viene conservato il record già salvato. [Inventario e importazione](sprint-07-break-legacy.md)
 
 | Job | Risultato |
@@ -45,7 +51,7 @@ Apri `http://127.0.0.1:5202/#/mondo/break`. Per ripetere il browser test nello s
 
 ## Integrazione e aggiornamento di AI_CONTEXT.md
 
-Per la successiva sessione di integrazione, partire da `origin/dev` aggiornato in un worktree pulito di revisione. Sul branch di revisione integrare `feature/world-break` e confrontare journal e snapshot Drizzle prima di applicare `0026_world_break.sql`. Se `dev` ha già una `0026`, rigenerare la migrazione additiva a valle della punta effettiva. Ripetere la verifica di upgrade e installazione pulita su un database isolato, lint, typecheck, build e test mirati Break e Academy. Consolidare il contesto canonico nella stessa integrazione.
+Alla revisione della PR controllare journal e snapshot Drizzle e applicare `0028_world_break.sql` soltanto dopo le migrazioni canoniche `0026_world_cypher` e `0027_world_mind`. Dopo il merge, aggiornare i riferimenti allo SHA canonico in `AI_CONTEXT.md` e `docs/STATUS.md` e verificare la readiness dell’ambiente di destinazione prima di qualsiasi migrazione dei dati personali.
 
 Testo predisposto per `AI_CONTEXT.md` e `docs/STATUS.md`:
 

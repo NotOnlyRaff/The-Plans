@@ -109,9 +109,9 @@ for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["
   if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query(`drop database if exists ${name}`); await root.end(); }
 }
 
-// Sprint 06.5 · upgrade from 0018 (before Strategic Life) and from 0019 (before JARVIS Strategic): synthetic strategic data,
-// an existing mission proposal and existing permissions must survive 0020 unchanged (same hash, same grants).
-for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19]] as const) {
+// Sprint 06.5 + 07 · upgrade from 0018, 0019, and 0022 (Personal Worlds): synthetic strategic data,
+// an existing mission proposal and existing permissions must survive unchanged (same hash, same grants).
+for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19], ["J · aggiornamento da 0022", 22], ["K · aggiornamento da 0025", 25], ["L · aggiornamento da 0026", 26], ["M · aggiornamento da 0027", 27]] as const) {
   const name = `audit_mig_${lastIdx}`;
   await withDb(name, async (pool) => {
     await migrateTo(pool, folderUpTo(lastIdx));

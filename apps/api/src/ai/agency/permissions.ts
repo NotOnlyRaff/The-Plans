@@ -25,11 +25,13 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "academy", label: "THE ACADEMY: studio (riservato, Sprint 07)", consumers: ["academy.*"] },
   { id: "briefcase", label: "THE BRIEFCASE: dati professionali", consumers: ["briefcase.*", "proposals.briefcase"] },
   { id: "break", label: "THE BREAK: percorso, pratica e produzioni musicali", consumers: ["break.*", "proposals.break"] },
+  { id: "cypher", label: "THE CYPHER: testi, bozze, idee, lessico personale, diario artistico e metadati delle registrazioni (mai l'audio)", consumers: ["cypher.*", "proposals.cypher"] },
+  { id: "mind", label: "THE MIND: solo riflessioni, pensieri e check-in esplicitamente contrassegnati come condivisibili con JARVIS (privati per impostazione predefinita)", consumers: ["mind.*", "proposals.mind", "Reflective Companion"] },
 ];
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase", "propose.break",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase", "propose.break", "propose.cypher", "propose.mind",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -40,6 +42,8 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   if (id === "body") return [key, "Preparare proposte per THE BODY: schede, sessioni pianificate e loro collocazione nel calendario (nessuna scrittura senza la tua conferma, nessuna indicazione clinica)."];
   if (id === "break") return [key, "Preparare missioni di pratica musicale e sessioni di THE BREAK da confermare."];
   if (id === "briefcase") return [key, "Preparare missioni di THE BRIEFCASE da confermare esplicitamente."];
+  if (id === "cypher") return [key, "Preparare proposte per THE CYPHER (idee, esercizi, annotazioni come ipotesi, missioni): nessun testo riscritto, nessuna scrittura senza la tua conferma."];
+  if (id === "mind") return [key, "Preparare proposte per THE MIND (pensieri, collegamenti o missioni esplicite nell'area Lavoro Mentale): nessuna scrittura senza la tua conferma, nessuna diagnosi."];
   if (id === "academy") return [key, "Preparare proposte per THE ACADEMY (nessuna scrittura senza la tua conferma)."];
   return [key, id === "missions"
     ? "Preparare proposte di creazione o modifica di missioni (nessuna scrittura senza la tua conferma)."

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from "fastify";
 import type { Pool, PoolClient } from "pg";
+import { dbTransaction } from "../db/database.js";
 import { missionFailure } from "../mission/db.js";
 
 /**
@@ -23,18 +24,6 @@ export function worldRoute(app: FastifyInstance, method: "GET" | "POST" | "PUT" 
 }
 
 /** Transaction for world writes; `lockKey` serialises a world's structural writes when needed. */
-export async function worldTransaction<T>(pool: Pool, action: (client: PoolClient) => Promise<T>, lockKey?: number): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    if (lockKey !== undefined) await client.query("select pg_advisory_xact_lock($1)", [lockKey]);
-    const result = await action(client);
-    await client.query("commit");
-    return result;
-  } catch (error) {
-    await client.query("rollback").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+export function worldTransaction<T>(pool: Pool, action: (client: PoolClient) => Promise<T>, lockKey?: number): Promise<T> {
+  return dbTransaction(pool, action, { lockKey });
 }

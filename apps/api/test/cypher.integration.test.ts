@@ -1,0 +1,208 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AgentPermissionKey } from "@the-plan/contracts/agent";
+import type { CypherFlow, CypherRecord, CypherText } from "@the-plan/contracts/world-cypher";
+import { createApp } from "../src/app.js";
+import { defaultPermissions } from "../src/ai/agency/permissions.js";
+import { invokeTool } from "../src/ai/agency/tools.js";
+
+const database = process.env.THE_PLAN_CYPHER_TEST_DATABASE_URL ?? process.env.THE_PLAN_TEST_DATABASE_URL;
+
+/** Synthetic PCM WAV (440 Hz, 0.5 s): no real voice in the repository. */
+function syntheticWav(seconds = 0.5, rate = 8000) {
+  const samples = Math.round(seconds * rate);
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write("RIFF", 0); buffer.writeUInt32LE(36 + samples * 2, 4); buffer.write("WAVE", 8); buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16); buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22); buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28); buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34); buffer.write("data", 36); buffer.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i += 1) buffer.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 8000), 44 + i * 2);
+  return buffer;
+}
+
+describe.skipIf(!database)("THE CYPHER · persistenza, versioni, take, import e JARVIS", () => {
+  let pool: pg.Pool;
+  let app: ReturnType<typeof createApp>;
+  let attachments: string;
+  const tag = randomUUID().slice(0, 8);
+  const prefix = "/world/cypher";
+  async function req<T = unknown>(method: "GET" | "POST" | "PATCH" | "PUT", url: string, payload?: object, status = 200) {
+    const response = await app.inject({ method, url: url.startsWith("/") && !url.startsWith(prefix) && !url.startsWith("/worlds") && !url.startsWith("/world/") && !url.startsWith("/ai") && !url.startsWith("/economic") ? prefix + url : url, ...(payload ? { payload } : {}) });
+    expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(status);
+    return response.json<T>();
+  }
+
+  beforeAll(async () => {
+    if (!/^\/audit[a-z_]*$/u.test(new URL(database!).pathname)) throw new Error("Serve un database audit isolato.");
+    attachments = await mkdtemp(join(tmpdir(), "cypher-takes-"));
+    process.env.PLAN_ATTACHMENT_DIR = attachments;
+    pool = new pg.Pool({ connectionString: database });
+    app = createApp({ pool, environment: "test", ai: { environment: "test" }, checkDatabase: () => pool.query("select 1") });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await pool?.end();
+    await rm(attachments, { recursive: true, force: true });
+  });
+
+  it("salva un testo, crea revisioni, rifiuta i conflitti e ripristina senza perdere versioni", async () => {
+    const created = await req<CypherText>("POST", "/texts", { title: `Bozza ${tag}` }, 201);
+    expect(created.sections).toHaveLength(1);
+    const sections = [
+      { id: "a", kind: "strofa", label: "Strofa 1", lines: ["scrivo nel buio della notte", "con la penna e le mani rotte"], note: "" },
+      { id: "b", kind: "ritornello", label: "Rit", lines: ["parole sintetiche di prova"], note: "" },
+    ];
+    const v2 = await req<CypherText>("PATCH", `/texts/${created.id}`, { expectedVersion: 1, patch: { sections, form: "rap", bpm: 92 }, snapshot: { note: "Prima stesura" } });
+    expect(v2.version).toBe(2);
+    const conflict = await app.inject({ method: "PATCH", url: `${prefix}/texts/${created.id}`, payload: { expectedVersion: 1, patch: { title: "Altro" } } });
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.json().current.version).toBe(2);
+    // riordino delle sezioni e spostamento di una riga: un'unica versione atomica
+    const reordered = [{ ...sections[1]!, lines: [...sections[1]!.lines, sections[0]!.lines[1]!] }, { ...sections[0]!, lines: [sections[0]!.lines[0]!] }];
+    const v3 = await req<CypherText>("PATCH", `/texts/${created.id}`, { expectedVersion: 2, patch: { sections: reordered, overrides: { stress: { ancora: "àncora" }, families: { rotte: null } } } });
+    expect(v3.sections.map((s) => s.id)).toEqual(["b", "a"]);
+    expect(v3.overrides.stress).toEqual({ ancora: "àncora" });
+    const revisions = await req<{ items: { id: string; version: number; reason: string; note: string }[] }>("GET", `/texts/${created.id}/revisions`);
+    const named = revisions.items.find((r) => r.reason === "snapshot")!;
+    expect(named.note).toBe("Prima stesura");
+    expect(revisions.items.some((r) => r.reason === "checkpoint" && r.version === 1)).toBe(true);
+    const restored = await req<CypherText>("POST", `/texts/${created.id}/revisions/${named.id}/restore`, { expectedVersion: 3 });
+    expect(restored.version).toBe(4);
+    expect(restored.sections.map((s) => s.id)).toEqual(["a", "b"]);
+    const after = await req<{ items: { reason: string; version: number }[] }>("GET", `/texts/${created.id}/revisions`);
+    expect(after.items.some((r) => r.reason === "restore" && r.version === 3)).toBe(true);
+    const invalid = await app.inject({ method: "PATCH", url: `${prefix}/texts/${created.id}`, payload: { expectedVersion: 4, patch: { sections: "x" } } });
+    expect(invalid.statusCode).toBe(400);
+    const found = await req<{ items: { id: string }[] }>("GET", `/texts?q=${encodeURIComponent("sintetiche")}`);
+    expect(found.items.map((i) => i.id)).toContain(created.id);
+
+    // annotazioni: ipotesi → accettata
+    const hypothesis = await req<{ id: string; version: number; status: string }>("POST", `/texts/${created.id}/annotations`, { kind: "figura", status: "hypothesis", lineId: "a:0", label: "allitterazione" }, 201);
+    const accepted = await req<{ status: string }>("PATCH", `/annotations/${hypothesis.id}`, { expectedVersion: hypothesis.version, status: "accepted" });
+    expect(accepted.status).toBe("accepted");
+
+    // Idea Bank → testo, senza duplicazioni involontarie
+    const idea = await req<CypherRecord>("POST", "/records/idea", { title: `Idea ${tag}`, body: "una riga presa dall'idea", details: { type: "verso" } }, 201);
+    const inserted = await req<{ text: CypherText; idea: CypherRecord }>("POST", `/ideas/${idea.id}/insert`, { textId: created.id, sectionId: "b", expectedVersion: 4 });
+    expect(inserted.text.sections.find((s) => s.id === "b")!.lines).toContain("una riga presa dall'idea");
+    expect(inserted.idea.usedIn?.[0]?.textId).toBe(created.id);
+    const again = await app.inject({ method: "POST", url: `${prefix}/ideas/${idea.id}/insert`, payload: { textId: created.id, expectedVersion: 5 } });
+    expect(again.statusCode).toBe(409);
+    const unknownField = await app.inject({ method: "POST", url: `${prefix}/records/idea`, payload: { title: "x", details: { script: "alert(1)" } } });
+    expect(unknownField.statusCode).toBe(400);
+
+    // Flow: due interpretazioni dello stesso testo
+    const flow = await req<CypherFlow>("POST", "/flows", { textId: created.id, name: "Sedicesimi", bpm: 90, cells: [{ bar: 0, step: 0, syllable: "scri", lineId: "a:0", accent: true }] }, 201);
+    const triplets = await req<CypherFlow>("POST", `/flows/${flow.id}/duplicate`, { name: "Terzine" }, 201);
+    const edited = await req<CypherFlow>("PATCH", `/flows/${triplets.id}`, { expectedVersion: 1, stepsPerBeat: 3, cells: [{ bar: 0, step: 1, syllable: "vo", lineId: "a:0", pause: false }] });
+    expect(edited.stepsPerBeat).toBe(3);
+    const clash = await app.inject({ method: "PATCH", url: `${prefix}/flows/${flow.id}`, payload: { expectedVersion: 1, cells: [{ bar: 0, step: 0, syllable: "a" }, { bar: 0, step: 0, syllable: "b" }] } });
+    expect(clash.statusCode).toBe(400);
+    expect((await req<{ items: CypherFlow[] }>("GET", `/texts/${created.id}/flows`)).items).toHaveLength(2);
+  });
+
+  it("gestisce take sintetiche con consenso lato client, verifica il formato ed elimina in due passi", async () => {
+    const text = await req<CypherText>("POST", "/texts", { title: `Testo take ${tag}` }, 201);
+    const meta = encodeURIComponent(JSON.stringify({ title: `Take ${tag}`, textId: text.id, durationMs: 500, peak: 0.24, rmsDb: -20.1, silenceThresholdDb: -50, silence: [] }));
+    const upload = await app.inject({ method: "POST", url: `${prefix}/takes`, payload: syntheticWav(), headers: { "content-type": "application/octet-stream", "x-cypher-take": meta } });
+    expect(upload.statusCode, upload.body).toBe(201);
+    const take = upload.json<{ id: string; mime: string; version: number; textVersion: number }>();
+    expect(take.mime).toBe("audio/wav");
+    expect(take.textVersion).toBe(1);
+    const fake = await app.inject({ method: "POST", url: `${prefix}/takes`, payload: Buffer.from("<script>non audio</script>"), headers: { "content-type": "application/octet-stream", "x-cypher-take": meta } });
+    expect(fake.statusCode).toBe(415);
+    const audio = await app.inject(`${prefix}/takes/${take.id}/audio`);
+    expect(audio.statusCode).toBe(200);
+    expect(audio.headers["content-type"]).toContain("audio/wav");
+    expect((await readdir(join(attachments, "cypher"))).length).toBe(1);
+    const notArchived = await app.inject({ method: "POST", url: `${prefix}/takes/${take.id}/delete`, payload: { confirmTitle: `Take ${tag}` } });
+    expect(notArchived.statusCode).toBe(400);
+    const archived = await req<{ version: number }>("PATCH", `/takes/${take.id}`, { expectedVersion: take.version, archived: true, favorite: true });
+    await req("POST", `/takes/${take.id}/delete`, { confirmTitle: `Take ${tag}`, expectedVersion: archived.version });
+    expect(await readdir(join(attachments, "cypher"))).toHaveLength(0);
+  });
+
+  it("sessioni, pianificazione canonica, lessico → flashcard di THE ACADEMY, progetto canonico", async () => {
+    const session = await req<{ id: string; version: number; seed: number }>("POST", "/sessions", { kind: "freestyle", mode: "random-words", config: { intervalSeconds: 8, durationSeconds: 60, fields: ["notte"] }, seed: 42 }, 201);
+    expect(session.seed).toBe(42);
+    const ended = await req<{ status: string; endedAt: string }>("PATCH", `/sessions/${session.id}`, { expectedVersion: 1, status: "completed", words: [{ word: "luna", at: 0 }], reflection: "Note sintetiche." });
+    expect(ended.status).toBe("completed");
+    expect(ended.endedAt).toBeTruthy();
+    const badConfig = await app.inject({ method: "POST", url: `${prefix}/sessions`, payload: { kind: "freestyle", config: { score: 10 } } });
+    expect(badConfig.statusCode).toBe(400);
+    const planned = await req<{ id: string }>("POST", "/plan", { title: `Sessione ${tag}`, startsAt: "2041-03-04T18:00:00+01:00", minutes: 45 }, 201);
+    const event = (await pool.query("select area_id, status from the_plan.calendar_events where id=$1", [planned.id])).rows[0];
+    expect(event).toEqual({ area_id: "rap", status: "PLANNED" });
+
+    const subject = await app.inject({ method: "POST", url: "/world/academy/subjects", payload: { title: `Lingua italiana ${tag}` } });
+    expect(subject.statusCode, subject.body).toBe(201);
+    const lexeme = await req<CypherRecord>("POST", "/records/lexeme", { title: `obliquo${tag}`, details: { meaning: "Definizione sintetica di prova.", definitionKind: "personale", synonyms: ["storto"] } }, 201);
+    const card = await req<{ flashcardId: string; created: boolean }>("POST", `/lexicon/${lexeme.id}/flashcard`, { subjectId: subject.json().id }, 201);
+    expect(card.created).toBe(true);
+    expect((await pool.query("select front from the_plan.academy_flashcards where id=$1", [card.flashcardId])).rows[0].front).toBe(`obliquo${tag}`);
+    const repeat = await req<{ created: boolean }>("POST", `/lexicon/${lexeme.id}/flashcard`, { subjectId: subject.json().id }, 201);
+    expect(repeat.created).toBe(false);
+
+    const project = await req<{ id: string }>("POST", "/worlds/rap/projects", { title: `EP sintetico ${tag}` }, 201);
+    const profile = await req<CypherRecord>("POST", "/records/project-profile", { title: `EP sintetico ${tag}`, projectId: project.id, details: { type: "EP" } }, 201);
+    const duplicate = await app.inject({ method: "POST", url: `${prefix}/records/project-profile`, payload: { title: "doppio", projectId: project.id } });
+    expect(duplicate.statusCode).toBe(409);
+    const otherArea = await req<{ id: string }>("POST", "/worlds/lavoro/projects", { title: `Progetto lavoro ${tag}` }, 201);
+    expect((await app.inject({ method: "POST", url: `${prefix}/texts`, payload: { title: "x", projectId: otherArea.id } })).statusCode).toBe(400);
+    await req("POST", "/texts", { title: `Traccia ${tag}`, projectId: project.id }, 201);
+    const overview = await req<{ profile: { id: string }; texts: unknown[] }>("GET", `/projects/${project.id}/overview`);
+    expect(overview.profile.id).toBe(profile.id);
+    expect(overview.texts).toHaveLength(1);
+  });
+
+  it("importa in anteprima e applica una sola volta", async () => {
+    const content = `# Importato ${tag}\n## Strofa\nprima riga sintetica\nseconda riga sintetica\n---\n# Secondo ${tag}\nuna riga`;
+    const preview = await req<{ items: { duplicate: boolean; lines: number }[] }>("POST", "/import/preview", { format: "markdown", content });
+    expect(preview.items).toHaveLength(2);
+    expect(preview.items.every((i) => !i.duplicate)).toBe(true);
+    const first = await req<{ created: unknown[] }>("POST", "/import/apply", { format: "markdown", content }, 201);
+    expect(first.created).toHaveLength(2);
+    const second = await req<{ created: unknown[]; skipped: number }>("POST", "/import/apply", { format: "markdown", content }, 201);
+    expect(second.created).toHaveLength(0);
+    expect(second.skipped).toBe(2);
+    expect((await req<{ items: { duplicate: boolean }[] }>("POST", "/import/preview", { format: "markdown", content })).items.every((i) => i.duplicate)).toBe(true);
+    const csv = await req<{ items: { kind: string }[] }>("POST", "/import/preview", { format: "csv", content: `tipo,titolo,significato\nlessico,parola${tag},definizione\nidea,idea${tag},` });
+    expect(csv.items.map((i) => i.kind)).toEqual(["lexeme", "idea"]);
+  });
+
+  it("JARVIS legge solo con permesso, propone e applica dopo conferma, rispetta la revoca", async () => {
+    const text = await req<CypherText>("POST", "/texts", { title: `Mentor ${tag}`, sections: [{ id: "a", kind: "strofa", label: "", lines: ["batte la base brucia il basso"], note: "" }] }, 201);
+    const connection = await req<{ id: string }>("POST", "/ai/connections", { provider: "mock", label: `Audit Cypher ${tag}` }, 201);
+    const context = { pool, environment: "test" as const, conversationId: null, runId: null, connectionId: connection.id, signal: new AbortController().signal };
+    expect(await invokeTool({ ...context, permissions: new Set<AgentPermissionKey>() }, "cypher.texts", { id: text.id })).toMatchObject({ status: "denied" });
+    const all = new Set(Object.keys(defaultPermissions("test")) as AgentPermissionKey[]);
+    const read = await invokeTool({ ...context, permissions: all }, "cypher.texts", { id: text.id });
+    expect(read.status, read.message ?? "").toBe("completed");
+    expect(read.categories).toContain("cypher");
+    expect((await invokeTool({ ...context, permissions: all }, "cypher.techniques", { slug: "anafora" })).status).toBe("completed");
+    const prepared = await invokeTool({ ...context, permissions: all }, "proposals.cypher", {
+      title: "Ipotesi di allitterazione", rationale: "Collaudo sintetico",
+      operations: [{ op: "annotate", title: "allitterazione", figure: "allitterazione", textId: text.id, expectedVersion: 1, lineId: "a:0", body: "Suono /b/ ripetuto." },
+        { op: "createIdea", title: `Proposta JARVIS ${tag}`, body: "Verso proposto dall'assistente." }],
+    });
+    expect(prepared.status, prepared.message ?? "").toBe("completed");
+    const proposal = prepared.output!.proposal!;
+    expect((await pool.query("select 1 from the_plan.cypher_annotations where text_id=$1", [text.id])).rowCount).toBe(0);
+    const permission = (granted: boolean) => req("PUT", "/ai/agent/permissions", { permission: "read.cypher", granted, connectionId: connection.id });
+    const confirm = () => app.inject({ method: "POST", url: `/ai/proposals/${proposal.id}/confirm`, payload: { revision: proposal.revision, hash: proposal.hash, confirmationKey: randomUUID() } });
+    await permission(false);
+    expect((await confirm()).statusCode).toBe(403);
+    await permission(true);
+    const confirmed = await confirm();
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    const annotation = (await pool.query("select status, origin from the_plan.cypher_annotations where text_id=$1", [text.id])).rows[0];
+    expect(annotation).toEqual({ status: "hypothesis", origin: "agent" });
+    const idea = (await pool.query("select origin, tags from the_plan.cypher_records where title=$1", [`Proposta JARVIS ${tag}`])).rows[0];
+    expect(idea).toEqual({ origin: "agent", tags: ["proposta-jarvis"] });
+    // il testo non è stato riscritto
+    expect((await req<CypherText>("GET", `/texts/${text.id}`)).version).toBe(1);
+  });
+});

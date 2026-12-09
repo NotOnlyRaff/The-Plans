@@ -1,8 +1,18 @@
+import type { DataEnvironment, ReadinessState } from "./environment.js";
+
 export interface HealthResponse {
   status: "ok";
 }
 
-export type ReadinessResponse = { status: "ready" } | { status: "unavailable" };
+export type ReadinessResponse = {
+  status: "ready" | "unavailable";
+  state?: ReadinessState;
+  environment?: DataEnvironment;
+  database?: string | null;
+  pendingMigrations?: number;
+  message?: string;
+  checkedAt?: string;
+};
 
 export type * from "./environment.js";
 export type * from "./missions.js";

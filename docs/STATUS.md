@@ -1,5 +1,23 @@
 # Stato di THE PLAN
 
+## Sprint 07 · Integrazione finale proposta
+
+Il ramo `feature/world-break` integra THE BREAK con la base `origin/dev` a `12663f9`, che contiene THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND e INFRA-01. Il sesto mondo usa la migrazione proposta `0028_world_break`. Il collegamento BREAK–CYPHER impiega riferimenti a versioni e riproduce solo file audio effettivamente disponibili. Il merge della PR resta subordinato alla revisione del proprietario. [Consegna e verifiche](sprint-07-break-summary.md).
+
+Il backlog della chiusura comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi. La verifica di integrazione completa è il criterio bloccante per la PR.
+
+## Sprint 07.F · THE MIND
+
+Mondo dell'area `lavoro-mentale` (*Inner Operating System — Clarity. Balance. Awareness.*), sviluppato sul branch isolato `feature/world-mind` e integrato su `dev` con la PR #6. Migrazione `0027_world_mind` verificata su PostgreSQL 18 isolato da zero e in aggiornamento dai checkpoint precedenti (`0003`–`0026 → 0027`, schema identico). Otto stanze (The Observatory, The Mirror, The Journal, Thought Universe, The Philosophy Room, The Memory Palace, The Quiet Room, The Connection Room) su un unico Inner Journal Engine, Mental Observatory deterministico, Inner Vault & Privacy (modalità discreta, isolamento contesto globale AI, revoca massiva, blocco UI locale facoltativo distinto dalla cifratura a riposo rinviata allo Sprint 09, export JSON/Markdown) e JARVIS Reflective Companion (`Listen`, `Reflect`, `Organize`, `Explore`, `mind.*`, `proposals.mind`). Zero dipendenze npm aggiuntive; impatto sul bundle principale +0.67 kB (+0.25 kB gzip). Verificati `pnpm lint`, `typecheck`, `check:infra`, `verify:migrations`, `build`, suite completa API/Web e Visual QA in Chrome headless (15 schermate desktop e mobile, 0 overflow). [Ricerca](sprint-07-mind-research.md), [architettura](sprint-07-mind-architecture.md), [sintesi](sprint-07-mind-summary.md).
+
+## HOTFIX INFRA-01 · Affidabilità infrastrutturale e resilienza database
+
+Consolidamento trasversale su `fix/infrastructure-reliability`: validazione preventiva configurazioni e isolamento ambienti (`auditSetup.ts`, worktree-safe), Smart Startup unificato (`pnpm dev`, `pnpm demo:start`, `pnpm live:start`) e diagnostica `pnpm doctor`, resilienza pool PostgreSQL (`keepAlive`, `pool.on("error")`, `dbTransaction`, retry limitato solo su letture idempotenti, classificazione errori `28P01`/`3D000`/`42P01`/`57*`), Migration Guard (`meta/_journal.json` + `/ready`), proxy Vite `503 api_unreachable`, pagina `Stato dei servizi` con auto-ripristino e pipeline CI (`.github/workflows/ci.yml`). [Guida e contratto infrastrutturale](INFRASTRUCTURE.md).
+
+## Sprint 07 · THE CYPHER
+
+Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](sprint-07-cypher-summary.md).
+
 ## Sprint 07 · Integrazione dei primi tre Personal Worlds
 
 THE BODY, THE ACADEMY e THE BRIEFCASE sono su `dev`. Migrazioni definitive: `0022_world_body`, `0023_world_academy`, `0024_world_briefcase` e `0025_briefcase_tooling_links`. Verificati lint, typecheck, build e registro web. Il controllo congiunto su PostgreSQL 17 isolato ha confermato API, strumenti e permessi JARVIS dei tre mondi. L’upgrade da `0023` ha preservato i dati sintetici di Academy e Body e ha prodotto lo stesso schema dell’installazione da zero.
