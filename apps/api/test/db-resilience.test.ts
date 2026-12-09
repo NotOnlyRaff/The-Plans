@@ -117,6 +117,8 @@ describe("HOTFIX INFRA-01 · resilienza database e classificazione errori", () =
         "/world/academy/overview",
         "/world/briefcase/career/timeline",
         "/world/cypher/dashboard",
+        "/world/mind/overview",
+        "/world/break/overview",
       ]) {
         const res = await app.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
         expect(res.statusCode).toBe(503);

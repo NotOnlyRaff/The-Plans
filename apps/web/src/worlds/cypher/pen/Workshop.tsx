@@ -4,6 +4,7 @@ import type { WorldProject } from "@the-plan/contracts";
 import { base, href, mutate, request, useData, useRecords } from "../api";
 import { errorText, useAction, Feedback } from "../ui";
 import { Sheet, type EditorApi } from "./Editor";
+import { BreakBeat } from "../flow/BreakBeat";
 
 /** Writing Workshop: la pagina con i pannelli contestuali, tutti richiudibili. */
 export default function Workshop({ api }: { api: EditorApi }) {
@@ -42,7 +43,7 @@ function Details({ api }: { api: EditorApi }) {
       </div>
       <label>Progetto artistico<select value={draft.projectId ?? ""} onChange={(e) => update({ projectId: e.target.value || null })}>
         <option value="">Nessuno</option>{projects.data?.filter((p) => !p.archivedAt).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
-      <p className="cy-note">La strumentale è un riferimento testuale: il collegamento ai beat di THE BREAK arriverà con la sua integrazione.</p>
+      <BreakBeat value={draft.beatRef} onChange={(beatRef) => update({ beatRef })} />
     </div>
   </details>;
 }

@@ -1,0 +1,38 @@
+[data-world="break"] .break-lab { display: grid; gap: 1rem; min-width: 0; }
+.break-lab .break-lab-card { padding: clamp(1rem, 3vw, 1.75rem); background: var(--brk-panel); border: 1px solid var(--brk-rule); border-radius: .55rem; min-width: 0; }
+.break-lab h2, .break-lab h3 { margin: 0 0 .6rem; font: 500 1.5rem/1.2 var(--world-serif); }
+.break-lab .break-lab-output { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; }
+.break-lab .break-lab-output > div { margin-right: auto; }
+.break-lab .break-lab-output p { margin: 0; color: var(--world-muted); }
+.break-lab .break-lab-controls, .break-lab .break-lab-drums { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem .8rem; margin-block: .6rem; }
+.break-lab .break-lab-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .7rem; margin-block: .75rem; }
+.break-lab label { display: grid; align-content: end; gap: .22rem; color: var(--world-muted); font-size: .95rem; min-width: 0; }
+.break-lab input[type="checkbox"] { justify-self: start; }
+.break-lab :is(button,input:not([type="checkbox"]),select) { max-width: 100%; min-height: 2.45rem; color: var(--world-ink); background: #141016; border: 1px solid #796352; border-radius: .35rem; padding: .38rem .55rem; font: inherit; color-scheme: dark; }
+.break-lab button[aria-pressed="true"], .break-lab button[data-active="true"] { border-color: var(--brk-gold); background: #564028; color: #fff3d8; }
+.break-lab .break-lab-range output { font-variant-numeric: tabular-nums; color: var(--brk-gold); }
+.break-lab input[type="range"] { width: 100%; min-width: 7rem; accent-color: var(--brk-gold); padding-inline: 0; }
+.break-lab .break-lab-keys { display: flex; min-width: 0; overflow-x: auto; margin-block: .85rem; isolation: isolate; padding: .2rem .2rem .6rem; touch-action: pan-x; }
+.break-lab .break-lab-key { display: flex; position: relative; flex-direction: column; justify-content: flex-end; align-items: center; gap: .35rem; width: clamp(2.1rem,4vw,4rem); height: clamp(5.5rem,15vw,9rem); flex: 0 0 auto; border: 1px solid #684c36; background: #f2e7d6; color: #23170f; border-radius: 0 0 .34rem .34rem; padding: .4rem .1rem; }
+.break-lab .break-lab-key[data-black="true"] { z-index: 1; background: #261b20; color: #fff0d6; margin-inline: -.72rem; width: 1.44rem; height: clamp(3.2rem,9vw,5.25rem); }
+.break-lab .break-lab-key:is([data-active="true"],[data-selected="true"]) { background: #d29d57; color: #15100b; }
+.break-lab .break-lab-key:focus-visible { z-index: 3; }
+.break-lab kbd { font-size: .7rem; }
+.break-lab .break-lab-score, .break-lab .break-lab-scope { margin: .7rem 0; border: 1px solid var(--brk-rule); background: #0e1014; padding: .5rem; border-radius: .45rem; }
+.break-lab :is(svg,canvas) { width: 100%; display: block; max-height: 20rem; }
+.break-lab .break-lab-score :is(line,path) { stroke: #e4c594; }
+.break-lab .break-lab-score :is(text,ellipse) { fill: #f7ddb7; }
+.break-lab .break-lab-score ellipse[data-open="true"] { fill: #0e1014; stroke: #f7ddb7; }
+.break-lab figcaption { color: var(--world-muted); overflow-wrap: anywhere; }
+.break-lab .break-lab-sequencer { overflow-x: auto; margin: .85rem 0; }
+.break-lab .break-lab-sequencer table { border-collapse: separate; border-spacing: .2rem; }
+.break-lab .break-lab-sequencer td button { min-width: 2rem; min-height: 2.35rem; padding: .24rem; }
+.break-lab .break-lab-sequencer button[data-velocity="1"] { background: #413023; }
+.break-lab .break-lab-sequencer button[data-velocity="2"] { background: #7d5030; }
+.break-lab .break-lab-sequencer button[data-velocity="3"] { background: #b98550; color: #171112; }
+.break-lab .break-lab-sequencer [data-cursor="true"] { outline: 1px solid var(--brk-gold); }
+.break-lab :is(.break-lab-tones,.break-lab-circle,.break-lab-chops,.break-lab-progression) { display: flex; gap: .4rem; flex-wrap: wrap; align-items: start; padding-inline-start: 1.15rem; }
+.break-lab .break-lab-archive { border-top: 1px solid var(--brk-rule); margin-top: 1rem; padding-top: .5rem; }
+.break-lab .break-lab-playhead { stroke: #ffa65d !important; stroke-width: 2; }
+.break-lab .break-lab-sample-marker { stroke: #bca4d7 !important; stroke-width: 1.5; }
+.break-lab .break-lab-sample-clip { fill: #41312188; }

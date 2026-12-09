@@ -5,6 +5,7 @@ import { RequestError, announceMissionChange } from "../../../missions/missionCl
 import { base, formatDate, formatDuration, href, mutate, useData } from "../api";
 import { Feedback, Heading, Panel, State, errorText, useAction } from "../ui";
 import { envelope, measure, recorderType, type Measures } from "./measure";
+import { BreakBeat } from "../flow/BreakBeat";
 import "./mic.css";
 
 /** 07.E.9 · THE MIC: registrazione solo su richiesta esplicita, file locali privati, misure verificabili. */
@@ -267,6 +268,7 @@ function MetaForm({ take, onSave, busy }: { take: CypherTake; onSave: (p: Partia
       <label>Strumentale<input value={beatRef} onChange={(e) => setBeatRef(e.target.value)} /></label>
       <label>Allineamento (ms)<input type="number" value={offset} min={-10000} max={10000} onChange={(e) => setOffset(Number(e.target.value) || 0)} /></label>
     </div>
+    <BreakBeat value={beatRef} onChange={setBeatRef} />
     <label>Note sulla performance<textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
     <div className="cy-actions"><button type="submit" className="cy-primary" disabled={busy}>Salva</button>
       <button type="button" aria-pressed={take.favorite} onClick={() => void onSave({ favorite: !take.favorite })}>{take.favorite ? "★ Preferita" : "☆ Preferita"}</button></div>

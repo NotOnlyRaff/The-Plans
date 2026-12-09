@@ -1,7 +1,6 @@
 /**
- * Adattatore della base ritmica. THE BREAK (beat, campioni, sessioni di produzione) è sviluppato in parallelo:
- * finché non espone un contratto, THE CYPHER usa solo questo metronomo locale (Web Audio, nessun file) e un
- * riferimento testuale alla strumentale. Il giorno dell'integrazione basterà fornire un'altra `BeatSource`.
+ * Adattatore della griglia ritmica. Le versioni audio di THE BREAK sono ascoltate
+ * separatamente. La griglia mantiene il metronomo locale e non presume sincronia audio.
  */
 export interface BeatSource {
   readonly label: string;

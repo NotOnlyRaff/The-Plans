@@ -5,9 +5,10 @@ import { analyzeWord } from "../lang/phonetics";
 import { base, formatDate, href, mutate, request, useData } from "../api";
 import { Feedback, Heading, Panel, State, errorText, useAction } from "../ui";
 import { Metronome, type BeatSource } from "./beat";
+import { BreakBeat } from "./BreakBeat";
 import "./flow.css";
 
-/** 07.E.6 · THE FLOW: griglia ritmica delle sillabe, variazioni e metronomo locale (adattatore fino a THE BREAK). */
+/** 07.E.6 · THE FLOW: griglia ritmica delle sillabe, variazioni e metronomo locale. */
 export default function Flow({ rest, query }: { rest: string[]; query: URLSearchParams }) {
   const [id] = rest;
   if (id) return <Editor key={id} id={id} />;
@@ -117,7 +118,8 @@ function Editor({ id }: { id: string }) {
         <label>Battute<input type="number" min={1} max={64} value={flow.bars} onChange={(e) => change({ bars: Math.max(1, Math.min(64, Number(e.target.value) || 4)) })} /></label>
         <label>Strumentale<input value={flow.beatRef} onChange={(e) => change({ beatRef: e.target.value })} placeholder="riferimento testuale" /></label>
       </div>
-      <p className="cy-note">Base ritmica: metronomo locale. Il collegamento ai beat di THE BREAK passerà dallo stesso adattatore quando sarà disponibile.</p>
+      <BreakBeat value={flow.beatRef} onChange={(beatRef) => change({ beatRef })} />
+      <p className="cy-note">La griglia segue il metronomo locale. Una versione di THE BREAK con file audio si può ascoltare separatamente.</p>
     </Panel>
     <Panel title="Colloca una riga">
       <div className="cy-form__row">
