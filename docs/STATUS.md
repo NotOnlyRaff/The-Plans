@@ -4,7 +4,7 @@
 
 Il ramo `feature/world-break` integra THE BREAK con la base `origin/dev` a `12663f9`, che contiene THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND e INFRA-01. Il sesto mondo usa la migrazione proposta `0028_world_break`. Il collegamento BREAK–CYPHER impiega riferimenti a versioni e riproduce solo file audio effettivamente disponibili. Il merge della PR resta subordinato alla revisione del proprietario. [Consegna e verifiche](sprint-07-break-summary.md).
 
-Il backlog della chiusura comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi. La verifica di integrazione completa è il criterio bloccante per la PR.
+Il backlog della chiusura comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, collegamento facoltativo BREAK–MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi. La verifica di integrazione completa è il criterio bloccante per la PR.
 
 ## Sprint 07.F · THE MIND
 

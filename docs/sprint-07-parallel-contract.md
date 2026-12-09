@@ -2,11 +2,11 @@
 
 **Versione del contratto:** 1.5.0 · 9 dicembre 2026 (1.0.0 al checkpoint comune)
 **Responsabile dell'integrazione:** il proprietario (Raffaele) o l'assistente che lui incarica del merge su `dev`.
-**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`) e THE BRIEFCASE (area `lavoro`).
+**Mondi coperti:** THE BODY (area `allenamento-fisico`), THE ACADEMY (area `universita`), THE BRIEFCASE (area `lavoro`), THE CYPHER (area `rap`), THE MIND (area `lavoro-mentale`) e THE BREAK (area `musica`, proposto su `feature/world-break`).
 
 > **Aggiornamento del 7 dicembre 2026.** Il proprietario ha sospeso lo sviluppo parallelo: THE ACADEMY è stato sviluppato da un solo assistente, in sequenza dopo THE BODY. Quindi la migrazione è direttamente la `0023_world_academy` (nessuna rigenerazione all'integrazione), il ramo è quello di sessione `claude/project-thread-4wevh7` invece di `feature/world-academy`, e l'unico file di THE BODY toccato è `body/notion.ts`, per spostare il parser CSV in `apps/api/src/worlds/csv.ts`, condiviso dai due import. Vedi la [sintesi di THE ACADEMY](sprint-07-academy-summary.md). Le regole di proprietà qui sotto restano valide per un'eventuale ripresa dello sviluppo parallelo.
 
-Su `dev` la sequenza canonica è `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`. Le sezioni sullo sviluppo parallelo mantengono il contesto storico e le istruzioni per un eventuale uso futuro. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
+Su `dev` la sequenza canonica pubblicata è `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher` e `0027_world_mind`; il ramo di integrazione `feature/world-break` propone `0028_world_break`. Le sezioni sullo sviluppo parallelo mantengono il contesto storico e le istruzioni per un eventuale uso futuro. Lo Sprint 06 non va riprogettato: i mondi si appoggiano ai motori esistenti.
 
 ## 1. Checkpoint
 
