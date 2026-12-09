@@ -1,10 +1,10 @@
 # Stato di THE PLAN
 
-## Sprint 07 · Integrazione finale proposta
+## Sprint 07 · Chiusura completa su `dev` (PR #7)
 
-Il ramo `feature/world-break` integra THE BREAK con la base `origin/dev` a `12663f9`, che contiene THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND e INFRA-01. Il sesto mondo usa la migrazione proposta `0028_world_break`. Il collegamento BREAK–CYPHER impiega riferimenti a versioni e riproduce solo file audio effettivamente disponibili. Il merge della PR resta subordinato alla revisione del proprietario. [Consegna e verifiche](sprint-07-break-summary.md).
+Lo Sprint 07 è **chiuso e integrato su `dev`** con la PR #7 (`fc3fe52`), che unisce THE BREAK (`0028_world_break`) agli altri cinque Personal Worlds già presenti (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND) e a HOTFIX INFRA-01. Tutti e sei i mondi sono attivi sul registro API/Web, coperti da `CORE_TABLES`, dal Migration Guard (`29` migrazioni `0000`–`0028`) e dalla pipeline CI estesa ai database specialistici (`175/175` Web, `258/258` API su Windows, `257 passed | 1 skipped` DPAPI su Ubuntu). Il collegamento BREAK–CYPHER impiega riferimenti `break:<versionId>` e riproduce solo file audio effettivamente disponibili. [Consegna e verifiche](sprint-07-break-summary.md).
 
-Il backlog della chiusura comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, collegamento facoltativo BREAK–MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi. La verifica di integrazione completa è il criterio bloccante per la PR.
+Il backlog post-Sprint 07 comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, collegamento facoltativo BREAK–MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi.
 
 ## Sprint 07.F · THE MIND
 
