@@ -15,3 +15,4 @@ export * from "./academy-schema.js";
 export * from "./briefcase-schema.js";
 export * from "./briefcase-finance-schema.js";
 export * from "./cypher-schema.js";
+export * from "./mind-schema.js";

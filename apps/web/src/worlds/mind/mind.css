@@ -1,0 +1,673 @@
+/* Sprint 07.F · THE MIND — Inner Operating System (THE INNER UNIVERSE + THE MIND PALACE)
+ * Scoped strictly under [data-world="mind"]. Preserves the Living Universe StarField behind it.
+ * Palette: night blue (#070b18), deep violet (#15112c / #9d86ff), silver (#c7d4ea), lunar white (#edf3ff).
+ * High-contrast dark translucent scrims ensure >= 4.5:1 legibility; respects prefers-reduced-motion & Eco mode.
+ */
+
+[data-world="mind"] {
+  --world-accent: #9bb8ff;
+  --world-ink: #edf3ff;
+  --world-muted: #a6b6d4;
+  --world-line: rgb(180 198 238 / 18%);
+  --world-panel: rgb(10 14 30 / 82%);
+  --world-panel-strong: rgb(9 12 26 / 94%);
+  --mind-violet: #b69dff;
+  --mind-lunar: #dce8ff;
+  --mind-silver: #9eb1d1;
+  --mind-teal: #93e4d8;
+  --mind-danger: #f59ea8;
+  --mind-ok: #8de0c2;
+  --mind-rim: rgb(220 232 255 / 14%);
+  --mind-glow: rgb(155 184 255 / 16%);
+}
+
+.mind-root {
+  width: min(100% - 2rem, 84rem);
+  margin: 0 auto;
+  padding: 1rem 0 3.2rem;
+  display: grid;
+  gap: 1.15rem;
+}
+
+/* Top contemplative control strip */
+.mind-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--world-radius);
+  background: linear-gradient(135deg, rgb(12 16 36 / 84%), rgb(20 15 44 / 76%));
+  border: 1px solid var(--mind-rim);
+  box-shadow: 0 12px 34px rgb(4 6 18 / 38%), inset 0 1px 0 rgb(255 255 255 / 7%);
+  backdrop-filter: blur(14px);
+}
+
+.mind-topbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mind-motto {
+  font: 400 0.84rem/1.3 var(--world-serif);
+  font-style: italic;
+  color: var(--mind-silver);
+  letter-spacing: 0.02em;
+}
+
+/* Buttons & inputs */
+.mind-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.46rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--mind-rim);
+  background: rgb(18 24 48 / 76%);
+  color: var(--world-ink);
+  font-size: 0.84rem;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.mind-btn:hover {
+  background: rgb(28 36 70 / 88%);
+  border-color: rgb(180 198 238 / 38%);
+}
+
+.mind-btn:focus-visible,
+.mind-input:focus-visible,
+.mind-textarea:focus-visible,
+.mind-select:focus-visible,
+.mind-portal:focus-visible {
+  outline: 2px solid var(--world-accent);
+  outline-offset: 2px;
+}
+
+.mind-btn--primary {
+  background: linear-gradient(135deg, rgb(128 156 248 / 34%), rgb(164 134 246 / 32%));
+  border-color: rgb(186 205 255 / 45%);
+  color: #f6f9ff;
+}
+
+.mind-btn--primary:hover {
+  background: linear-gradient(135deg, rgb(138 166 255 / 46%), rgb(176 146 255 / 42%));
+}
+
+.mind-btn--active {
+  background: rgb(155 184 255 / 24%);
+  border-color: var(--world-accent);
+  color: #fff;
+}
+
+.mind-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--world-muted);
+}
+
+.mind-btn--ghost:hover {
+  background: rgb(255 255 255 / 7%);
+  color: var(--world-ink);
+}
+
+.mind-btn--danger {
+  border-color: rgb(245 158 168 / 40%);
+  color: #ffd7dc;
+  background: rgb(90 22 36 / 45%);
+}
+
+.mind-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.mind-input,
+.mind-textarea,
+.mind-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.56rem 0.78rem;
+  border-radius: 10px;
+  border: 1px solid var(--mind-rim);
+  background: rgb(7 11 24 / 86%);
+  color: var(--world-ink);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.mind-textarea {
+  min-height: 7.5rem;
+  resize: vertical;
+  line-height: 1.62;
+}
+
+.mind-label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--mind-silver);
+}
+
+/* Glass surfaces (no glass-on-glass clutter) */
+.mind-panel {
+  padding: 1.2rem 1.3rem;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgb(11 15 32 / 86%), rgb(16 14 36 / 82%));
+  border: 1px solid var(--mind-rim);
+  box-shadow: 0 18px 42px rgb(3 5 16 / 42%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  backdrop-filter: blur(14px);
+}
+
+.mind-panel--subtle {
+  padding: 0.95rem 1.05rem;
+  border-radius: 13px;
+  background: rgb(9 13 28 / 76%);
+  border: 1px solid rgb(180 198 238 / 12%);
+}
+
+.mind-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.mind-title {
+  margin: 0;
+  font: 500 clamp(1.35rem, 2.5vw, 1.9rem)/1.2 var(--world-serif);
+  color: var(--mind-lunar);
+  letter-spacing: 0.02em;
+}
+
+.mind-subtitle {
+  margin: 0.28rem 0 0;
+  color: var(--world-muted);
+  font-size: 0.9rem;
+  max-width: 62ch;
+  line-height: 1.5;
+}
+
+.mind-eyebrow {
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--mind-violet);
+  margin-bottom: 0.25rem;
+}
+
+/* Badges & states */
+.mind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  background: rgb(155 184 255 / 14%);
+  border: 1px solid rgb(155 184 255 / 24%);
+  color: var(--mind-lunar);
+}
+
+.mind-badge--private {
+  background: rgb(15 23 42 / 85%);
+  border-color: rgb(148 163 184 / 30%);
+  color: #cbd5e1;
+}
+
+.mind-badge--shared {
+  background: rgb(147 228 216 / 14%);
+  border-color: rgb(147 228 216 / 38%);
+  color: #b7f4e8;
+}
+
+.mind-badge--draft {
+  background: rgb(250 204 21 / 14%);
+  border-color: rgb(250 204 21 / 38%);
+  color: #fde68a;
+}
+
+.mind-badge--saved {
+  background: rgb(141 224 194 / 14%);
+  border-color: rgb(141 224 194 / 36%);
+  color: #a7f3d0;
+}
+
+.mind-badge--error {
+  background: rgb(245 158 168 / 16%);
+  border-color: rgb(245 158 168 / 42%);
+  color: #fecdd3;
+}
+
+.mind-alert {
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgb(245 158 168 / 38%);
+  background: rgb(62 16 28 / 65%);
+  color: #ffe4e6;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.mind-info {
+  padding: 0.78rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgb(155 184 255 / 26%);
+  background: rgb(16 24 50 / 68%);
+  color: #dce8ff;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+/* Mind Palace central experience */
+.mind-palace {
+  position: relative;
+  overflow: hidden;
+  padding: 1.05rem 1.25rem;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 50% 44%, rgb(118 102 214 / 22%) 0%, rgb(38 56 120 / 14%) 36%, rgb(8 12 28 / 86%) 78%);
+  border: 1px solid var(--mind-rim);
+  box-shadow: 0 24px 64px rgb(2 4 14 / 55%), inset 0 1px 0 rgb(255 255 255 / 9%);
+}
+
+.mind-palace__canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 8.8;
+  min-height: 330px;
+  max-height: 405px;
+}
+
+.mind-palace__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mind-palace__ring {
+  fill: none;
+  stroke: rgb(186 205 255 / 18%);
+  stroke-width: 1;
+}
+
+.mind-palace__ring--dashed {
+  stroke-dasharray: 4 7;
+  stroke: rgb(182 157 255 / 22%);
+}
+
+.mind-palace__pulse {
+  animation: mindPulse 9s ease-in-out infinite;
+  transform-origin: 400px 240px;
+}
+
+.mind-portal {
+  cursor: pointer;
+  transition: transform 0.28s ease, opacity 0.25s ease;
+}
+
+.mind-portal:hover .mind-portal__halo,
+.mind-portal:focus-visible .mind-portal__halo {
+  fill-opacity: 0.26;
+  stroke-opacity: 0.92;
+}
+
+.mind-palace__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.8rem;
+}
+
+.mind-room-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  background: rgb(11 16 34 / 82%);
+  border: 1px solid var(--mind-rim);
+  text-decoration: none;
+  color: var(--world-ink);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.mind-room-card:hover {
+  border-color: rgb(186 205 255 / 44%);
+  background: rgb(18 24 50 / 90%);
+}
+
+.mind-room-card__title {
+  font: 500 1rem/1.25 var(--world-serif);
+  color: var(--mind-lunar);
+}
+
+.mind-room-card__desc {
+  font-size: 0.82rem;
+  color: var(--world-muted);
+  line-height: 1.45;
+}
+
+/* Split layout for rooms */
+.mind-split {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.mind-stack {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.mind-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.mind-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.mind-item {
+  display: grid;
+  gap: 0.32rem;
+  padding: 0.82rem 0.92rem;
+  border-radius: 12px;
+  border: 1px solid rgb(180 198 238 / 12%);
+  background: rgb(9 13 28 / 76%);
+  color: var(--world-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.mind-item:hover {
+  border-color: rgb(180 198 238 / 32%);
+  background: rgb(16 22 46 / 84%);
+}
+
+.mind-item--selected {
+  border-color: var(--world-accent);
+  background: rgb(22 30 62 / 90%);
+}
+
+.mind-item__title {
+  font: 500 0.96rem/1.3 var(--world-serif);
+  color: var(--mind-lunar);
+}
+
+.mind-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  color: var(--world-muted);
+}
+
+.mind-item__preview {
+  font-size: 0.83rem;
+  color: var(--mind-silver);
+  line-height: 1.45;
+}
+
+/* Discreet mode visual veil */
+.mind-discreet-blur {
+  filter: blur(6px);
+  user-select: none;
+}
+
+/* Immersive distraction-free writing mode */
+.mind-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  line-height: 1.42;
+  cursor: pointer;
+}
+
+.mind-check input[type="checkbox"] {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.mind-immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: radial-gradient(circle at 50% 20%, rgb(24 22 54 / 99%), rgb(6 9 20 / 100%));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(1rem, 3vw, 2.2rem);
+  overflow-y: auto;
+}
+
+.mind-immersive__sheet {
+  width: min(100%, 46rem);
+  margin: 1rem auto;
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.mind-immersive__title {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgb(186 205 255 / 16%);
+  border-radius: 0;
+  font: 500 1.75rem/1.3 var(--world-serif);
+  padding: 0.4rem 0;
+  color: var(--mind-lunar);
+}
+
+.mind-immersive__body {
+  min-height: 55vh;
+  background: transparent;
+  border: none;
+  font: 400 1.05rem/1.85 Georgia, "Iowan Old Style", serif;
+  color: #e8effc;
+  padding: 0.4rem 0;
+}
+
+/* Thought Universe interactive 2.5D map */
+.mind-universe-stage {
+  position: relative;
+  height: 520px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--mind-rim);
+  background: radial-gradient(circle at 50% 50%, rgb(24 20 56 / 75%), rgb(6 9 22 / 92%));
+  cursor: grab;
+  touch-action: none;
+}
+
+.mind-universe-stage:active {
+  cursor: grabbing;
+}
+
+.mind-universe-controls {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  display: flex;
+  gap: 0.35rem;
+}
+
+/* Observatory visual meters & chips */
+.mind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.mind-chip {
+  padding: 0.34rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--mind-rim);
+  background: rgb(12 18 38 / 78%);
+  color: var(--mind-silver);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.mind-chip--on {
+  background: rgb(155 184 255 / 24%);
+  border-color: var(--world-accent);
+  color: #fff;
+}
+
+.mind-scale {
+  display: grid;
+  grid-template-columns: minmax(110px, 145px) 1fr;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.mind-scale__dots {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.mind-scale__dot {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--mind-rim);
+  background: rgb(10 15 32 / 80%);
+  color: var(--mind-silver);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.mind-scale__dot--on {
+  background: rgb(155 184 255 / 32%);
+  border-color: var(--world-accent);
+  color: #fff;
+}
+
+.mind-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 0.65rem;
+}
+
+/* Quiet Room breathing sanctuary */
+.mind-quiet-sanctuary {
+  display: grid;
+  place-items: center;
+  gap: 1.4rem;
+  padding: 2rem 1.2rem;
+  min-height: 360px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 45%, rgb(38 42 86 / 36%), rgb(8 11 24 / 86%) 72%);
+  border: 1px solid rgb(186 205 255 / 14%);
+  text-align: center;
+}
+
+.mind-breath-orb {
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 38% 35%, rgb(196 218 255 / 34%), rgb(138 118 228 / 18%) 55%, rgb(12 16 36 / 35%) 100%);
+  border: 1px solid rgb(206 222 255 / 34%);
+  box-shadow: 0 0 42px rgb(155 184 255 / 18%);
+  transition: transform 1.2s ease-in-out;
+}
+
+.mind-breath-orb__label {
+  font: 500 1.05rem/1.3 var(--world-serif);
+  color: var(--mind-lunar);
+}
+
+/* Drawers (Vault & JARVIS Companion) */
+.mind-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgb(3 5 14 / 68%);
+  display: flex;
+  justify-content: flex-end;
+  backdrop-filter: blur(4px);
+}
+
+.mind-drawer {
+  width: min(100%, 30rem);
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.35rem;
+  background: linear-gradient(175deg, rgb(10 14 30 / 98%), rgb(15 12 34 / 98%));
+  border-left: 1px solid var(--mind-rim);
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+/* Timeline (Memory Palace) */
+.mind-timeline {
+  display: grid;
+  gap: 0.75rem;
+  border-left: 2px solid rgb(155 184 255 / 26%);
+  padding-left: 1rem;
+}
+
+@keyframes mindPulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.025); }
+}
+
+/* Reduced motion & Eco mode: disable ambient animations completely */
+@media (prefers-reduced-motion: reduce) {
+  .mind-palace__pulse,
+  .mind-breath-orb,
+  .mind-btn,
+  .mind-portal {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[data-quality="eco"] .mind-palace__pulse,
+[data-quality="eco"] .mind-breath-orb {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (max-width: 860px) {
+  .mind-split {
+    grid-template-columns: 1fr;
+  }
+  .mind-palace__canvas {
+    min-height: 290px;
+  }
+  .mind-universe-stage {
+    height: 410px;
+  }
+}
+
+@media (max-width: 560px) {
+  .mind-root {
+    width: calc(100% - 1rem);
+    padding-top: 0.65rem;
+  }
+  .mind-panel {
+    padding: 0.95rem;
+  }
+  .mind-scale {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+}

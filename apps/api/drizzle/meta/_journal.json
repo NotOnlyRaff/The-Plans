@@ -190,6 +190,13 @@
       "when": 1796749332649,
       "tag": "0026_world_cypher",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796756950665,
+      "tag": "0027_world_mind",
+      "breakpoints": true
     }
   ]
 }

@@ -42,6 +42,7 @@ const CORE_TABLES = [
   "academy_subjects",
   "briefcase_records",
   "cypher_texts",
+  "mind_entries",
 ] as const;
 
 export function readJournalManifest(migrationsFolder = defaultMigrationsFolder): JournalEntry[] {

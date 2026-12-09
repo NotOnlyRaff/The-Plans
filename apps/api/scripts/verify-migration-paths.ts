@@ -111,7 +111,7 @@ for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["
 
 // Sprint 06.5 + 07 · upgrade from 0018, 0019, and 0022 (Personal Worlds): synthetic strategic data,
 // an existing mission proposal and existing permissions must survive unchanged (same hash, same grants).
-for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19], ["J · aggiornamento da 0022", 22]] as const) {
+for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19], ["J · aggiornamento da 0022", 22], ["K · aggiornamento da 0026", 26]] as const) {
   const name = `audit_mig_${lastIdx}`;
   await withDb(name, async (pool) => {
     await migrateTo(pool, folderUpTo(lastIdx));

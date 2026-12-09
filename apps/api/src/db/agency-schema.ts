@@ -22,7 +22,7 @@ export const aiAgentPermissions = thePlan.table("ai_agent_permissions", {
 }, (t) => [
   check("ai_agent_permission_env", sql`${t.environment} in ${environments}`),
   // Sprint 05.7 · tre livelli: lettura locale (read.*), condivisione con il modello (share.*), proposte (propose.*).
-  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy','read.body','share.body','read.health','share.health','propose.body','read.academy','share.academy','propose.academy','read.briefcase','share.briefcase','propose.briefcase','read.cypher','share.cypher','propose.cypher')`),
+  check("ai_agent_permission_key", sql`${t.permission} in ('read.missions','read.areas','read.calendar','read.history','read.imports','read.memory','read.conversations','share.missions','share.areas','share.calendar','share.history','share.imports','share.memory','share.conversations','propose.missions','propose.planning','read.strategy','read.economy','share.strategy','share.economy','propose.strategy','read.body','share.body','read.health','share.health','propose.body','read.academy','share.academy','propose.academy','read.briefcase','share.briefcase','propose.briefcase','read.cypher','share.cypher','propose.cypher','read.mind','share.mind','propose.mind')`),
   uniqueIndex("ai_agent_permission_unique").on(t.environment, t.permission, t.connectionScope),
 ]);
 
