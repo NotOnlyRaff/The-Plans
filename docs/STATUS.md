@@ -1,5 +1,11 @@
 # Stato di THE PLAN
 
+## Sprint 07.9 · Audit repository e ambiente Windows
+
+Audit del 16 dicembre 2026 sul checkpoint `ad963f7`. Il checkout principale `dev` è l’unica worktree. Rimosse cinque worktree integrate e sei branch locali conclusi. La build è stata rigenerata e lo smoke con Chrome ha verificato il Command Center, la navigazione e tutti e sei i Personal Worlds su Demo Universe sintetica.
+
+Resta aperto il bootstrap da un database demo vuoto. Il launcher funziona dopo la preparazione canonica, verificata su un cluster dedicato. Il rapporto raccoglie i risultati completi, le verifiche browser storiche e le risorse preservate. Sprint 08 in attesa di incarico. [Rapporto Sprint 07.9](sprint-07.9-repository-cleanup-report.md)
+
 ## Sprint 07 · Chiusura completa su `dev` (PR #7)
 
 Lo Sprint 07 è **chiuso e integrato su `dev`** con la PR #7 (`fc3fe52`), che unisce THE BREAK (`0028_world_break`) agli altri cinque Personal Worlds già presenti (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND) e a HOTFIX INFRA-01. Tutti e sei i mondi sono attivi sul registro API/Web, coperti da `CORE_TABLES`, dal Migration Guard (`29` migrazioni `0000`–`0028`) e dalla pipeline CI estesa ai database specialistici (`175/175` Web, `258/258` API su Windows, `257 passed | 1 skipped` DPAPI su Ubuntu). Il collegamento BREAK–CYPHER impiega riferimenti `break:<versionId>` e riproduce solo file audio effettivamente disponibili. [Consegna e verifiche](sprint-07-break-summary.md).

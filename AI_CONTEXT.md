@@ -1,8 +1,8 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.7.0 · 9 dicembre 2026
+**Versione:** 1.7.1 · 16 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint di origine:** `origin/dev` a `fc3fe52` (PR #7) con **Sprint 07 completato** (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND, THE BREAK) e **HOTFIX INFRA-01**. Ultima migrazione pubblicata: `0028_world_break` (`29` migrazioni canoniche `0000`–`0028`).
+**Checkpoint del codice:** `origin/dev` a `ad963f7` (PR #8). La PR #7 ha integrato tutti e sei i Personal Worlds e concluso lo Sprint 07. È incluso **HOTFIX INFRA-01**. Ultima migrazione pubblicata: `0028_world_break` (`29` migrazioni canoniche `0000`–`0028`). L’esito dell’audit locale è nel [rapporto Sprint 07.9](docs/sprint-07.9-repository-cleanup-report.md).
 **Lavoro successivo:** Sprint 08 — Personalization Experience (non ancora avviato; richiede incarico esplicito del proprietario).
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
@@ -394,12 +394,13 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.7.0
+### Stato corrente v1.7.1
 
-- **`dev` (`fc3fe52`, PR #7) completa lo Sprint 07:** tutti e sei i Personal Worlds (**THE BODY**, **THE ACADEMY**, **THE BRIEFCASE**, **THE CYPHER**, **THE MIND**, **THE BREAK**) sono integrati insieme a **HOTFIX INFRA-01** (`pnpm doctor`, Smart Startup, Migration Guard, resilienza pool e `pnpm check:infra`).
+- **Sprint 07 integrato su `dev` (`ad963f7`, PR #8)** con **THE BODY**, **THE ACADEMY**, **THE BRIEFCASE**, **THE CYPHER**, **THE MIND**, **THE BREAK** e **HOTFIX INFRA-01**. Lo Sprint 07.9 ha verificato l’ascendenza e rimosso cinque worktree integrate e sei branch locali conclusi, preservando `dev`, `main` e il backup Git. I rischi residui e le verifiche di regressione sono nel [rapporto Sprint 07.9](docs/sprint-07.9-repository-cleanup-report.md).
 - **Migrazioni canoniche pubblicate (`29` file, `0000`–`0028`):** `0022_world_body`, `0023_world_academy`, `0024_world_briefcase`, `0025_briefcase_tooling_links`, `0026_world_cypher`, `0027_world_mind`, `0028_world_break`. Il vincolo dei permessi `ai_agent_permission_key` comprende tutti e sei i mondi; il trigger differito di Briefcase è preservato; `pnpm verify:migrations` (`A`–`M`) e `pnpm check:infra` sono superati.
 - **Integrazione BREAK–CYPHER & fixture economiche:** `BeatSource` in THE CYPHER supporta i riferimenti `break:<versionId>`, riproduce il file WAV solo quando realmente disponibile e conserva il fallback metronomico/informativo; l'isolamento delle fixture economiche (`briefcase` ↔ `economic`) è corretto e verificato in entrambi gli ordini (`3/3`). Il collegamento facoltativo BREAK–MIND resta nel backlog.
-- **CI (`.github/workflows/ci.yml`):** include `THE_PLAN_BREAK_TEST_DATABASE_URL`, `THE_PLAN_CYPHER_TEST_DATABASE_URL` e `THE_PLAN_MIND_TEST_DATABASE_URL` per eseguire automaticamente tutte le suite dei sei mondi (`175/175` Web, `257 passed | 1 skipped` su Ubuntu, `258/258` su Windows incluso DPAPI).
+- **CI (`.github/workflows/ci.yml`):** include `THE_PLAN_BREAK_TEST_DATABASE_URL`, `THE_PLAN_CYPHER_TEST_DATABASE_URL` e `THE_PLAN_MIND_TEST_DATABASE_URL` per eseguire le suite di tutti i mondi. La baseline è `175/175` Web e `258/258` API su Windows, compreso DPAPI. In Ubuntu DPAPI è saltato (`257` API superati).
+- **Avvio isolato:** con pnpm 11.25.0 usa `pnpm run doctor` per la diagnostica applicativa. Su una demo nuova `demo:start` fallisce prima di creare il marker. Il launcher, la navigazione e i sei mondi sono stati verificati con Chrome dopo la preparazione canonica su una Demo Universe sintetica dedicata. L’avvio e lo schema del database personale restano fuori da questa verifica.
 - I provider AI reali, i test hardware fisici (MIDI/microfono) e il database personale (`5432`) restano fuori dal collaudo automatico. Il prossimo incarico è lo **Sprint 08 — Personalization Experience**, previo avvio esplicito del proprietario.
 
 ### Piano operativo dello Sprint 06 (approvato: opzione B, specializzazione tecnica)
