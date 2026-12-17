@@ -1,8 +1,13 @@
 import { useMemo, useState } from "react";
-import type { BodyExerciseSummary, BodyPlanBlock, BodyPlanDay, BodyPlanExercise, BodyPlanPhase, BodyPlanSession, BodyPlanWeek, BodyPrescription, BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodyVersionDiff } from "@the-plan/contracts/world-body";
+import type { BodyExerciseSummary, BodyPlanBlock, BodyPlanDay, BodyPlanExercise, BodyPlanPhase, BodyPlanSession, BodyPlanWeek, BodyPrescription, BodyProgram, BodyProgramInput, BodyProgramStructure, BodyProgramSummary, BodySessionSummary, BodyVersionDiff } from "@the-plan/contracts/world-body";
 import { RequestError, useMissionData, versionConflict } from "../../../missions/missionClient";
 import { worldHref } from "../../registry";
-import { bodySend, formatDate, patternLabel, useBody } from "../api";
+import { bodySend, formatDate, useBody } from "../api";
+import { ExercisePicker } from "../exercises/ExercisePicker";
+import { MissionLink } from "../missions";
+import { History } from "./History";
+
+type Navigate = (path: string, params?: Record<string, string | undefined>) => void;
 
 const kindText = { single: "Allenamento singolo", weekly: "Settimana tipo", progressive: "Programma progressivo" } as const;
 const statusText = { draft: "Bozza", active: "Attivo", completed: "Concluso", archived: "Archiviato" } as const;
@@ -31,40 +36,67 @@ function move<T>(list: T[], index: number, delta: number) {
   return next;
 }
 
-/** Sprint 07 · Workout Architect: one engine for single workouts, weekly templates and progressive programs. */
-export function WorkoutArchitect({ id, navigate }: { id: string | null; navigate: (path: string, params?: Record<string, string | undefined>) => void }) {
+/** Sprint 07 / 07.15 · Schede: programs and history side by side, one engine for single workouts, weekly templates and progressive programs. */
+export function WorkoutArchitect({ id, query, navigate }: { id: string | null; query: URLSearchParams; navigate: Navigate }) {
   if (id === "nuovo") return <ProgramEditor program={null} navigate={navigate} />;
   if (id) return <ProgramView id={id} navigate={navigate} />;
-  return <ProgramList navigate={navigate} />;
-}
-
-function ProgramList({ navigate }: { navigate: (path: string, params?: Record<string, string | undefined>) => void }) {
-  const [archived, setArchived] = useState(false);
-  const list = useBody<{ items: BodyProgramSummary[] }>(`/programs?archived=${archived}`);
+  const history = query.get("vista") === "storico";
   return (
-    <div className="architect">
+    <div className="schede">
       <header className="body-head">
-        <h1 id="page-title" tabIndex={-1}>Schede e programmi</h1>
+        <h1 id="page-title" tabIndex={-1}>Schede</h1>
         <div className="actions">
-          <button className="primary" onClick={() => navigate("schede/nuovo")}>Nuova scheda</button>
-          <a className="button" href={worldHref("body", "schede/importa")}>Importa da Notion</a>
+          <a className="bd-link" href={worldHref("body", "schede/importa")}>Importa da Notion</a>
+          <a className="button primary" href={worldHref("body", "schede/nuovo")}>+ Nuova scheda</a>
         </div>
       </header>
-      <label className="eco"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Mostra archiviati</label>
-      {list.error && <p className="body-error" role="alert">{list.error}</p>}
-      {list.data?.items.length === 0 && <p className="empty">Nessuna scheda. Crea un allenamento singolo, una settimana tipo o un programma progressivo: usano lo stesso motore.</p>}
-      <ul className="program-list">
-        {list.data?.items.map((p) => (
-          <li key={p.id}><a href={worldHref("body", `schede/${p.id}`)}>
-            <strong>{p.title}</strong><span>{kindText[p.kind]} · {statusText[p.status]} · v{p.currentVersion} · {p.sessions} sessioni registrate</span>
-          </a></li>
-        ))}
-      </ul>
+      <nav className="tabs" aria-label="Viste di Schede">
+        <a href={worldHref("body", "schede")} aria-current={history ? undefined : "page"}>Le mie Schede</a>
+        <a href={worldHref("body", "schede", { vista: "storico" })} aria-current={history ? "page" : undefined}>Storico & Sessioni</a>
+      </nav>
+      {history ? <History query={query} navigate={navigate} /> : <ProgramList />}
     </div>
   );
 }
 
-function ProgramView({ id, navigate }: { id: string; navigate: (path: string, params?: Record<string, string | undefined>) => void }) {
+function ProgramList() {
+  const [archived, setArchived] = useState(false);
+  const list = useBody<{ items: BodyProgramSummary[] }>(`/programs?archived=${archived}`);
+  const sessions = useBody<{ items: BodySessionSummary[] }>("/sessions");
+  const coming = (sessions.data?.items ?? []).filter((s) => ["planned", "in_progress", "paused"].includes(s.status)).sort((a, b) => Number(a.status === "planned") - Number(b.status === "planned") || (a.plannedFor ?? "9").localeCompare(b.plannedFor ?? "9"));
+  return (
+    <>
+      {coming.length > 0 && (
+        <section aria-labelledby="in-programma">
+          <h2 id="in-programma">In programma<b>{coming.length}</b></h2>
+          <ul className="rows">
+            {coming.map((s) => (
+              <li key={s.id}>
+                <a href={worldHref("body", `allenamento/${s.id}`)}><strong>{s.title}</strong><span>{s.status === "planned" ? s.plannedFor ? formatDate(s.plannedFor) : "senza data" : "in corso"}</span></a>
+                <MissionLink quiet title={`Completare ${s.title}`}>+ Crea Missione allenamento</MissionLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="le-schede">
+        <div className="section-head"><h2 id="le-schede">Le mie Schede</h2><label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Mostra archiviate</label></div>
+        {list.error && <p className="body-error" role="alert">{list.error}</p>}
+        {list.data?.items.length === 0 && <p className="empty">Nessuna scheda. Crea un allenamento singolo, una settimana tipo o un programma progressivo.</p>}
+        <ul className="rows">
+          {list.data?.items.map((p) => (
+            <li key={p.id}>
+              <a href={worldHref("body", `schede/${p.id}`)}><strong>{p.title}</strong><span>{kindText[p.kind]} · {statusText[p.status].toLowerCase()} · {p.sessions === 1 ? "1 sessione registrata" : `${p.sessions} sessioni registrate`}</span></a>
+              {p.status !== "archived" && <MissionLink quiet title={`Completare Scheda ${p.title}`}>+ Crea Missione allenamento</MissionLink>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function ProgramView({ id, navigate }: { id: string; navigate: Navigate }) {
   const [version, setVersion] = useState<number | null>(null);
   const program = useBody<BodyProgram>(`/programs/${id}${version ? `?version=${version}` : ""}`);
   const [editing, setEditing] = useState(false);
@@ -72,6 +104,7 @@ function ProgramView({ id, navigate }: { id: string; navigate: (path: string, pa
   const diff = useBody<BodyVersionDiff>(compare ? `/programs/${id}/compare?from=${compare[0]}&to=${compare[1]}` : null);
   const [plan, setPlan] = useState({ path: "", date: new Date().toISOString().slice(0, 10), time: "", minutes: 60, calendar: true });
   const [message, setMessage] = useState<string | null>(null);
+  const [planned, setPlanned] = useState<string | null>(null);
   const exercises = useBody<{ items: BodyExerciseSummary[] }>("/exercises?archived=true");
   const names = useMemo(() => new Map((exercises.data?.items ?? []).map((e) => [e.id, e.nameIt])), [exercises.data]);
   if (program.error) return <p className="body-error" role="alert">{program.error}</p>;
@@ -81,25 +114,30 @@ function ProgramView({ id, navigate }: { id: string; navigate: (path: string, pa
   const sessions = paths(p.structure);
   const viewingOld = version !== null && version !== p.currentVersion;
   const schedule = async (startNow: boolean) => {
-    setMessage(null);
+    setMessage(null); setPlanned(null);
     const path = plan.path || sessions[0]!.path;
     try {
       const startsAt = plan.time ? new Date(`${plan.date}T${plan.time}`).toISOString() : undefined;
       const endsAt = startsAt ? new Date(Date.parse(startsAt) + plan.minutes * 60000).toISOString() : undefined;
       const created = await bodySend<{ id: string }>(`/programs/${id}/schedule`, "POST", { path, version: version ?? p.currentVersion, date: startsAt ? undefined : plan.date, startsAt, endsAt, calendar: !startNow && plan.calendar });
       if (startNow) { await bodySend(`/sessions/${created.id}/transition`, "POST", { action: "start" }); navigate(`allenamento/${created.id}`); }
-      else setMessage(plan.calendar ? "Sessione pianificata e aggiunta al calendario (Temporal Command)." : "Sessione pianificata.");
+      else {
+        setPlanned(`Completare ${p.title}: ${p.structure.phases.flatMap((ph) => ph.weeks.flatMap((w) => w.days.flatMap((d) => d.sessions.filter((x) => path === `${ph.key}/${w.key}/${d.key}/${x.key}`).map((x) => x.title))))[0] ?? "sessione"}`);
+        setMessage(plan.calendar ? "Sessione pianificata e aggiunta al calendario (Temporal Command)." : "Sessione pianificata.");
+      }
     } catch (e) { setMessage(e instanceof RequestError ? e.message : "Pianificazione non riuscita."); }
   };
   return (
     <div className="architect">
       <header className="body-head">
         <div>
-          <p className="eyebrow"><a href={worldHref("body", "schede")}>Schede</a> · {kindText[p.kind]} · {statusText[p.status]}</p>
+          <a className="back" href={worldHref("body", "schede")}>← Schede</a>
           <h1 id="page-title" tabIndex={-1}>{p.title}</h1>
+          <p className="body-note">{kindText[p.kind]} · {statusText[p.status].toLowerCase()}</p>
         </div>
         <div className="actions">
-          {!viewingOld && p.status !== "archived" && <button className="primary" onClick={() => setEditing(true)}>Modifica</button>}
+          <MissionLink primary title={`Completare Scheda ${p.title}`}>+ Crea Missione allenamento</MissionLink>
+          {!viewingOld && p.status !== "archived" && <button onClick={() => setEditing(true)}>Modifica</button>}
           <button onClick={() => void bodySend<{ id: string }>(`/programs/${id}/duplicate`, "POST").then((r) => navigate(`schede/${r.id}`))}>Duplica</button>
           {p.status === "draft" && <button onClick={() => void bodySend(`/programs/${id}/status`, "POST", { status: "active", version: p.version })}>Attiva</button>}
           <button onClick={() => void bodySend(`/programs/${id}/status`, "POST", { status: p.status === "archived" ? "draft" : "archived", version: p.version })}>{p.status === "archived" ? "Ripristina" : "Archivia"}</button>
@@ -107,6 +145,22 @@ function ProgramView({ id, navigate }: { id: string; navigate: (path: string, pa
       </header>
       {p.notes && <p className="lead">{p.notes}</p>}
       {p.goalId && <p className="body-note">Collegata a un obiettivo dell’area Allenamento Fisico · <a href="#/settori/allenamento-fisico">apri l’area</a></p>}
+      <section className="panel" aria-label="Pianifica o avvia">
+        <h2>Pianifica o avvia</h2>
+        <div className="row">
+          <label>Sessione<select value={plan.path} onChange={(e) => setPlan({ ...plan, path: e.target.value })}>{sessions.map((s) => <option key={s.path} value={s.path}>{s.label}</option>)}</select></label>
+          <label>Giorno<input type="date" value={plan.date} onChange={(e) => setPlan({ ...plan, date: e.target.value })} /></label>
+          <label>Ora (facoltativa)<input type="time" value={plan.time} onChange={(e) => setPlan({ ...plan, time: e.target.value })} /></label>
+          {plan.time && <label>Durata (min)<input type="number" min={10} max={300} value={plan.minutes} onChange={(e) => setPlan({ ...plan, minutes: Number(e.target.value) })} /></label>}
+        </div>
+        <label className="check"><input type="checkbox" checked={plan.calendar} onChange={(e) => setPlan({ ...plan, calendar: e.target.checked })} /> Aggiungi al calendario di Temporal Command</label>
+        <div className="actions">
+          <button className="primary" onClick={() => void schedule(true)}>Avvia ora</button>
+          <button onClick={() => void schedule(false)}>Pianifica</button>
+        </div>
+        {message && <p className="body-note" role="status">{message} {planned && <MissionLink quiet title={planned}>+ Crea Missione allenamento</MissionLink>}</p>}
+      </section>
+      <StructureView structure={p.structure} names={names} />
       <section className="versions" aria-label="Versioni">
         <label>Versione <select value={version ?? p.currentVersion} onChange={(e) => setVersion(Number(e.target.value))}>
           {p.versions.map((v) => <option key={v.number} value={v.number}>v{v.number} · {formatDate(v.createdAt)}{v.note ? ` · ${v.note}` : ""}{v.number === p.currentVersion ? " (corrente)" : ""}</option>)}
@@ -121,22 +175,6 @@ function ProgramView({ id, navigate }: { id: string; navigate: (path: string, pa
           <button onClick={() => setCompare(null)}>Chiudi</button>
         </section>
       )}
-      <section className="plan-box" aria-label="Pianifica o avvia">
-        <h2>Pianifica o avvia</h2>
-        <div className="row">
-          <label>Sessione<select value={plan.path} onChange={(e) => setPlan({ ...plan, path: e.target.value })}>{sessions.map((s) => <option key={s.path} value={s.path}>{s.label}</option>)}</select></label>
-          <label>Giorno<input type="date" value={plan.date} onChange={(e) => setPlan({ ...plan, date: e.target.value })} /></label>
-          <label>Ora (facoltativa)<input type="time" value={plan.time} onChange={(e) => setPlan({ ...plan, time: e.target.value })} /></label>
-          {plan.time && <label>Durata (min)<input type="number" min={10} max={300} value={plan.minutes} onChange={(e) => setPlan({ ...plan, minutes: Number(e.target.value) })} /></label>}
-        </div>
-        <label className="check"><input type="checkbox" checked={plan.calendar} onChange={(e) => setPlan({ ...plan, calendar: e.target.checked })} /> Aggiungi al calendario di Temporal Command</label>
-        <div className="actions">
-          <button onClick={() => void schedule(false)}>Pianifica</button>
-          <button className="primary" onClick={() => void schedule(true)}>Avvia ora</button>
-        </div>
-        {message && <p className="body-note" role="status">{message}</p>}
-      </section>
-      <StructureView structure={p.structure} names={names} />
     </div>
   );
 }
@@ -186,7 +224,7 @@ function StructureView({ structure, names }: { structure: BodyProgramStructure; 
   );
 }
 
-function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | null; navigate: (path: string, params?: Record<string, string | undefined>) => void; onDone?: () => void }) {
+function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | null; navigate: Navigate; onDone?: () => void }) {
   const [title, setTitle] = useState(program?.title ?? "");
   const [kind, setKind] = useState<BodyProgramInput["kind"]>(program?.kind ?? "weekly");
   const [notes, setNotes] = useState(program?.notes ?? "");
@@ -216,7 +254,10 @@ function ProgramEditor({ program, navigate, onDone }: { program: BodyProgram | n
   return (
     <div className="architect architect--edit">
       <header className="body-head">
-        <h1 id="page-title" tabIndex={-1}>{program ? `Modifica «${program.title}»` : "Nuova scheda"}</h1>
+        <div>
+          {!program && <a className="back" href={worldHref("body", "schede")}>← Schede</a>}
+          <h1 id="page-title" tabIndex={-1}>{program ? `Modifica «${program.title}»` : "Nuova scheda"}</h1>
+        </div>
         <div className="actions">
           {onDone && <button onClick={onDone}>Annulla</button>}
           <button className="primary" onClick={() => void save()} disabled={!title.trim()}>Salva{program ? " come nuova versione" : ""}</button>
@@ -323,6 +364,7 @@ const parseNumber = (value: string) => (value.trim() === "" ? null : Number(valu
 
 function ExerciseRow({ item, name, onChange, onSubstitute, onUp, onDown, onRemove }: { item: BodyPlanExercise; name: string; onChange: (p: BodyPrescription) => void; onSubstitute: () => void; onUp: () => void; onDown: () => void; onRemove: () => void }) {
   const p = item.prescription;
+  const [more] = useState(() => Boolean(p.durationSeconds || p.rpe || p.rir || p.tempo || p.rom || p.notes || (p.side && p.side !== "both")));
   const field = (key: keyof BodyPrescription, label: string, width = 4) => (
     <label className="mini" style={{ width: `${width}rem` }}>{label}<input inputMode="decimal" value={numberField(p[key] as number | null)} onChange={(e) => onChange({ ...p, [key]: parseNumber(e.target.value) })} /></label>
   );
@@ -330,25 +372,18 @@ function ExerciseRow({ item, name, onChange, onSubstitute, onUp, onDown, onRemov
     <div className="edit-exercise">
       <div className="edit-row"><strong>{name}</strong><button onClick={onSubstitute}>Sostituisci</button><Mover onUp={onUp} onDown={onDown} onRemove={onRemove} label="esercizio" /></div>
       <div className="edit-params">
-        {field("sets", "Serie")}{field("repsMin", "Rip. min")}{field("repsMax", "Rip. max")}{field("loadKg", "Kg")}{field("durationSeconds", "Sec")}{field("restSeconds", "Recupero s", 5)}{field("rpe", "RPE")}{field("rir", "RIR")}
+        {field("sets", "Serie")}{field("repsMin", "Rip. min")}{field("repsMax", "Rip. max")}{field("loadKg", "Kg")}{field("restSeconds", "Recupero s", 6)}
+      </div>
+      <details className="drawer drawer--small" open={more}>
+        <summary>Altri parametri</summary>
+        <div className="edit-params">
+        {field("durationSeconds", "Durata s", 5)}{field("rpe", "RPE")}{field("rir", "RIR")}
         <label className="mini" style={{ width: "5rem" }}>Tempo<input value={p.tempo ?? ""} onChange={(e) => onChange({ ...p, tempo: e.target.value })} placeholder="3-1-1" /></label>
         <label className="mini" style={{ width: "7rem" }}>Lato<select value={p.side ?? "both"} onChange={(e) => onChange({ ...p, side: e.target.value as BodyPrescription["side"] })}><option value="both">Entrambi</option><option value="left">Sinistro</option><option value="right">Destro</option><option value="alternating">Alternato</option></select></label>
         <label className="mini" style={{ width: "8rem" }}>ROM<input value={p.rom ?? ""} onChange={(e) => onChange({ ...p, rom: e.target.value })} placeholder="es. 0–90°" /></label>
         <label className="mini" style={{ width: "12rem" }}>Note<input value={p.notes ?? ""} onChange={(e) => onChange({ ...p, notes: e.target.value })} /></label>
-      </div>
-    </div>
-  );
-}
-
-export function ExercisePicker({ items, onPick, onClose }: { items: BodyExerciseSummary[]; onPick: (id: string) => void; onClose: () => void }) {
-  const [q, setQ] = useState("");
-  const list = items.filter((e) => e.nameIt.toLocaleLowerCase("it").includes(q.toLocaleLowerCase("it"))).slice(0, 40);
-  return (
-    <div className="picker" role="dialog" aria-modal="true" aria-label="Scegli un esercizio">
-      <div className="picker__box">
-        <div className="edit-row"><input autoFocus type="search" placeholder="Cerca esercizio" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cerca esercizio" /><button onClick={onClose}>Chiudi</button></div>
-        <ul>{list.map((e) => <li key={e.id}><button onClick={() => onPick(e.id)}>{e.nameIt} <small>{patternLabel[e.pattern] ?? e.pattern}</small></button></li>)}</ul>
-      </div>
+        </div>
+      </details>
     </div>
   );
 }

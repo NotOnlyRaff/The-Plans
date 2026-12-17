@@ -2,43 +2,42 @@ import { useMemo, useState } from "react";
 import type { BodyAnatomy, BodyInjury, BodyInjuryEvent, BodyInjurySummary, BodyJournalEntry, BodyJourney, BodyMeasurement, BodyRecoveryPhase } from "@the-plan/contracts/world-body";
 import { RequestError } from "../../../missions/missionClient";
 import { worldHref } from "../../registry";
+import { KneeSchematic, kneeSchematicIds } from "../anatomy/KneeSchematic";
 import { bodySend, bodyUpload, fileUrl, formatDate, sideLabel, useBody } from "../api";
-import { LineChart, num } from "./charts";
+import { MissionLink } from "../missions";
+import { chartWidth, LineChart, num } from "./charts";
+import { StructurePicker } from "./StructurePicker";
 
 const statusText = { active: "Attivo", recovering: "In recupero", resolved: "Risolto", chronic: "Cronico", unknown: "Non noto" } as const;
 const eventText: Record<BodyInjuryEvent["kind"], string> = { onset: "Esordio", diagnosis: "Diagnosi", procedure: "Intervento", revision: "Revisione", visit: "Visita", imaging: "Esame strumentale", therapy: "Terapia", milestone: "Traguardo", setback: "Ricaduta", note: "Nota" };
 const measureText: Record<BodyMeasurement["kind"], string> = { rom: "Ampiezza di movimento", circumference: "Circonferenza", strength: "Forza", pain: "Dolore", hop: "Test di salto", balance: "Equilibrio", bodyweight: "Peso corporeo", other: "Altro" };
 
+/** Closed episodes stay in the archive, but nobody needs a new mission for them. */
+const isOpen = (injury: { status: BodyInjurySummary["status"]; archived: boolean }) => !injury.archived && injury.status !== "resolved";
+
 function Safeguard() {
-  return (
-    <p className="callout callout--health" role="note">
-      Spazio personale per documentare ciò che ti hanno indicato i professionisti. THE PLAN non fa diagnosi, non prescrive esercizi o terapie,
-      non fa avanzare le fasi e non decide il ritorno allo sport. I dati restano nel tuo database locale.
-    </p>
-  );
+  return <p className="body-note" role="note">Qui documenti ciò che ti hanno indicato i professionisti. THE PLAN non fa diagnosi, non prescrive terapie e non decide il ritorno allo sport; i dati restano nel tuo database locale.</p>;
 }
 
 type Nav = (path: string, params?: Record<string, string | undefined>) => void;
 
-/** Sprint 07 · Injury & Recovery: Injury Archive, Recovery Journey, Clinical Library and Recovery Journal. */
+const views = [["archivio", "Episodi"], ["diario", "Diario"], ["misure", "Misure"], ["biblioteca", "Biblioteca clinica"]] as const;
+
+/** Sprint 07 / 07.15 · Recupero: episodes with their timeline and recovery path, journal, measurements and clinical library. */
 export function Recovery({ id, query, navigate }: { id: string | null; query: URLSearchParams; navigate: Nav }) {
   if (id) return <InjuryDetail id={id} navigate={navigate} />;
-  const tab = query.get("vista") ?? "archivio";
+  const view = query.get("vista") ?? "archivio";
   return (
     <div className="recovery">
-      <header className="body-head">
-        <h1 id="page-title" tabIndex={-1}>Infortuni e recupero</h1>
-        <div className="seg" role="tablist" aria-label="Ambienti">
-          {[["archivio", "Archivio infortuni"], ["diario", "Diario"], ["misure", "Misure"], ["biblioteca", "Biblioteca clinica"]].map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => navigate("recupero", { vista: k })}>{l}</button>
-          ))}
-        </div>
-      </header>
+      <header className="body-head"><h1 id="page-title" tabIndex={-1}>Recupero</h1></header>
+      <nav className="tabs" aria-label="Viste di Recupero">
+        {views.map(([key, label]) => <a key={key} href={worldHref("body", "recupero", key === "archivio" ? undefined : { vista: key })} aria-current={view === key ? "page" : undefined}>{label}</a>)}
+      </nav>
+      {view === "archivio" && <Archive navigate={navigate} />}
+      {view === "diario" && <Journal injuryId={null} />}
+      {view === "misure" && <Measurements injuryId={null} />}
+      {view === "biblioteca" && <Library navigate={navigate} />}
       <Safeguard />
-      {tab === "archivio" && <Archive navigate={navigate} />}
-      {tab === "diario" && <Journal injuryId={null} />}
-      {tab === "misure" && <Measurements injuryId={null} />}
-      {tab === "biblioteca" && <Library />}
     </div>
   );
 }
@@ -47,30 +46,26 @@ function Archive({ navigate }: { navigate: Nav }) {
   const [archived, setArchived] = useState(false);
   const list = useBody<{ items: BodyInjurySummary[] }>(`/injuries?archived=${archived}`);
   const [creating, setCreating] = useState(false);
-  return (
-    <section aria-label="Archivio infortuni">
-      <div className="actions"><button className="primary" onClick={() => setCreating(!creating)}>Nuovo episodio</button><label className="eco"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Mostra archiviati</label></div>
-      {creating && <InjuryForm onSaved={(newId) => navigate(`recupero/${newId}`)} />}
-      {list.data?.items.length === 0 && <p className="empty">Nessun episodio registrato. Ogni episodio (anche bilaterale o ripetuto) è una scheda separata con la propria cronologia.</p>}
-      <ul className="injury-list">
-        {list.data?.items.map((i) => (
-          <li key={i.id}><a href={worldHref("body", `recupero/${i.id}`)}>
-            <strong>{i.title}</strong>
-            <span>{statusText[i.status]} · lato {sideLabel[i.side]?.toLowerCase()} · esordio {formatDate(i.onsetOn, i.onsetPrecision)} · {i.events} eventi{i.archived ? " · archiviato" : ""}</span>
-          </a></li>
-        ))}
-      </ul>
-    </section>
+  const open = (list.data?.items ?? []).filter(isOpen);
+  const closed = (list.data?.items ?? []).filter((i) => !isOpen(i));
+  const row = (i: BodyInjurySummary) => (
+    <li key={i.id}>
+      <a href={worldHref("body", `recupero/${i.id}`)}><strong>{i.title}</strong><span><em className={`state state--${i.status}`}>{statusText[i.status]}</em>{[i.side === "unknown" || i.side === "none" ? null : `lato ${sideLabel[i.side]!.toLowerCase()}`, i.onsetOn ? `esordio ${formatDate(i.onsetOn, i.onsetPrecision)}` : null, i.events === 1 ? "1 evento" : `${i.events} eventi`, i.archived ? "archiviato" : null].filter(Boolean).join(" · ")}</span></a>
+      {isOpen(i) && <MissionLink quiet title={`Fisioterapia: ${i.title}`}>+ Crea Missione fisioterapia / recupero</MissionLink>}
+    </li>
   );
-}
-
-function StructurePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const anatomy = useBody<BodyAnatomy>("/anatomy");
-  const options = anatomy.data?.structures ?? [];
   return (
-    <label>Strutture coinvolte<select multiple size={6} value={value} onChange={(e) => onChange([...e.target.selectedOptions].map((o) => o.value))}>
-      {options.map((s) => <option key={s.id} value={s.id}>{s.kind === "region" ? s.nameIt.toUpperCase() : s.nameIt}</option>)}
-    </select></label>
+    <>
+      <div className="section-head">
+        <h2>Episodi aperti{open.length > 0 && <b>{open.length}</b>}</h2>
+        <div className="actions"><label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Mostra archiviati</label><button className="primary" aria-expanded={creating} onClick={() => setCreating(!creating)}>{creating ? "Chiudi" : "+ Nuovo episodio"}</button></div>
+      </div>
+      {creating && <InjuryForm onSaved={(newId) => navigate(`recupero/${newId}`)} />}
+      {list.error && <p className="body-error" role="alert">{list.error}</p>}
+      {list.data && open.length === 0 && <p className="empty">Nessun episodio aperto. Ogni infortunio, anche ripetuto, è una scheda con la propria cronologia.</p>}
+      <ul className="rows">{open.map(row)}</ul>
+      {closed.length > 0 && <><h2>Conclusi<b>{closed.length}</b></h2><ul className="rows">{closed.map(row)}</ul></>}
+    </>
   );
 }
 
@@ -124,44 +119,57 @@ function InjuryDetail({ id, navigate }: { id: string; navigate: Nav }) {
   if (injury.error) return <p className="body-error" role="alert">{injury.error}</p>;
   const i = injury.data;
   if (!i) return <p className="body-loading" aria-busy="true">Carico l’episodio…</p>;
+  const knee = i.structures.some((s) => s === "knee" || s === "knee-joint" || (kneeSchematicIds as readonly string[]).includes(s));
   return (
     <div className="recovery">
       <header className="body-head">
         <div>
-          <p className="eyebrow"><a href={worldHref("body", "recupero")}>Archivio</a> · {statusText[i.status]} · lato {sideLabel[i.side]?.toLowerCase()}</p>
+          <a className="back" href={worldHref("body", "recupero")}>← Recupero</a>
           <h1 id="page-title" tabIndex={-1}>{i.title}</h1>
-          <p className="body-note">Esordio: {formatDate(i.onsetOn, i.onsetPrecision)}</p>
+          <p className="body-note"><em className={`state state--${i.status}`}>{statusText[i.status]}</em>lato {sideLabel[i.side]?.toLowerCase()} · esordio: {formatDate(i.onsetOn, i.onsetPrecision).toLowerCase()}</p>
         </div>
-        <div className="actions"><button onClick={() => setEditing(!editing)}>{editing ? "Chiudi" : "Modifica"}</button></div>
+        <div className="actions">
+          {isOpen(i) && <MissionLink primary title={`Fisioterapia: ${i.title}`}>+ Crea Missione fisioterapia / recupero</MissionLink>}
+          <button onClick={() => setEditing(!editing)}>{editing ? "Chiudi" : "Modifica"}</button>
+        </div>
       </header>
-      <Safeguard />
       {editing && <InjuryForm initial={i} onSaved={() => setEditing(false)} />}
       {i.notes && <p className="lead">{i.notes}</p>}
-      <p>{i.structures.map((s) => <a key={s} className="chip" href={worldHref("body", "anatomia", { s })}>{names.get(s) ?? s}</a>)}</p>
-
-      <section aria-label="Cronologia">
-        <div className="section-head"><h2>Cronologia</h2><button onClick={() => setEventForm({ supersedes: null })}>Aggiungi evento</button></div>
-        <p className="body-note">Gli eventi non si sovrascrivono: una correzione crea una nuova versione e la precedente resta visibile.</p>
-        {eventForm && <EventForm injuryId={id} supersedes={eventForm.supersedes} onDone={() => setEventForm(null)} />}
-        <ol className="timeline">
-          {i.timeline.map((e) => (
-            <li key={e.id} className={e.supersededBy ? "is-superseded" : undefined}>
-              <span className="timeline__date">{formatDate(e.occurredOn, e.precision)}</span>
-              <div>
-                <strong>{eventText[e.kind]} · {e.title}</strong>{e.side !== "unknown" && e.side !== "none" ? ` · ${sideLabel[e.side]?.toLowerCase()}` : ""}
-                {e.supersededBy && <em> (corretto)</em>}{e.supersedes && <em> (correzione)</em>}
-                {e.professional && <p className="body-note">{e.professional}</p>}
-                {e.details && <p>{e.details}</p>}
-                {e.files.length > 0 && <ul className="files">{e.files.map((f) => <li key={f.id}><a href={fileUrl(f.url)} target="_blank" rel="noreferrer">{f.title}</a> <small>{f.mime === "application/pdf" ? "PDF" : "immagine"}</small></li>)}</ul>}
-                {!e.supersededBy && <span className="actions">
-                  <button className="link" onClick={() => setEventForm({ supersedes: e })}>Correggi</button>
-                  <label className="link upload-inline">Allega documento<input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(ev) => { const f = ev.target.files?.[0]; if (f) void bodyUpload("injury_event", e.id, f, { title: f.name }); }} /></label>
-                </span>}
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <div className={knee ? "involved" : undefined}>
+        <div>
+          {i.structures.length > 0 && (
+            <section aria-label="Strutture coinvolte">
+              <h2>Strutture coinvolte</h2>
+              <div className="pills">{i.structures.map((s) => <a key={s} className="pill" href={worldHref("body", "", { s, modo: "recupero" })}>{names.get(s) ?? s}</a>)}</div>
+              <p><a className="bd-link" href={worldHref("body", "", { modo: "recupero" })}>Vedi sul Corpo 3D ↗</a></p>
+            </section>
+          )}
+          <section aria-label="Cronologia">
+            <div className="section-head"><h2>Cronologia</h2><button onClick={() => setEventForm({ supersedes: null })}>Aggiungi evento</button></div>
+            <p className="body-note">Gli eventi non si sovrascrivono: una correzione crea una nuova versione e la precedente resta visibile.</p>
+            {eventForm && <EventForm injuryId={id} supersedes={eventForm.supersedes} onDone={() => setEventForm(null)} />}
+            <ol className="timeline">
+              {i.timeline.map((e) => (
+                <li key={e.id} className={e.supersededBy ? "is-superseded" : undefined}>
+                  <span className="timeline__date">{formatDate(e.occurredOn, e.precision)}</span>
+                  <div>
+                    <strong>{eventText[e.kind]} · {e.title}</strong>{e.side !== "unknown" && e.side !== "none" ? ` · ${sideLabel[e.side]?.toLowerCase()}` : ""}
+                    {e.supersededBy && <em> (corretto)</em>}{e.supersedes && <em> (correzione)</em>}
+                    {e.professional && <p className="body-note">{e.professional}</p>}
+                    {e.details && <p>{e.details}</p>}
+                    {e.files.length > 0 && <ul className="files">{e.files.map((f) => <li key={f.id}><a href={fileUrl(f.url)} target="_blank" rel="noreferrer">{f.title}</a> <small>{f.mime === "application/pdf" ? "PDF" : "immagine"}</small></li>)}</ul>}
+                    {!e.supersededBy && <span className="actions">
+                      <button className="link" onClick={() => setEventForm({ supersedes: e })}>Correggi</button>
+                      <label className="link upload-inline">Allega documento<input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(ev) => { const f = ev.target.files?.[0]; if (f) void bodyUpload("injury_event", e.id, f, { title: f.name }); }} /></label>
+                    </span>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        {knee && <KneeSchematic selected={null} injured={new Set(i.structures)} onPick={(s) => navigate("", { s, modo: "recupero" })} />}
+      </div>
 
       <section aria-label="Percorsi di recupero">
         <div className="section-head"><h2>Percorso di recupero</h2><button onClick={() => setJourneyForm(!journeyForm)}>Nuovo percorso</button></div>
@@ -172,7 +180,7 @@ function InjuryDetail({ id, navigate }: { id: string; navigate: Nav }) {
 
       <section aria-label="Misure"><h2>Misure</h2><Measurements injuryId={id} /></section>
       <section aria-label="Diario"><h2>Diario</h2><Journal injuryId={id} /></section>
-      <p><button className="link" onClick={() => navigate("anatomia", { s: i.structures[0] ?? undefined, modo: "recupero" })}>Vedi sul corpo →</button></p>
+      <Safeguard />
     </div>
   );
 }
@@ -223,7 +231,7 @@ function Journey({ journey, names }: { journey: BodyJourney; names: Map<string, 
   const [restriction, setRestriction] = useState({ description: "", limitText: "", source: "", structureId: "", validTo: "" });
   const setPhase = (p: BodyRecoveryPhase, status: BodyRecoveryPhase["status"]) => bodySend(`/phases/${p.id}`, "PUT", { ...p, status, startedOn: status === "active" && !p.startedOn ? new Date().toISOString().slice(0, 10) : p.startedOn, endedOn: status === "completed" ? new Date().toISOString().slice(0, 10) : p.endedOn });
   return (
-    <article className="journey">
+    <article className="panel journey">
       <h3>{journey.title} <small>{journey.indicatedBy ? `indicato da ${journey.indicatedBy}` : ""}</small></h3>
       <ol className="phases">
         {journey.phases.map((p) => (
@@ -273,7 +281,7 @@ function Measurements({ injuryId }: { injuryId: string | null }) {
   return (
     <div className="measurements">
       {series.length === 0 && <p className="empty">Nessuna misura. Una misura non registrata resta assente: non viene mai considerata zero.</p>}
-      {series.map(([label, points]) => <Series key={label} label={label} points={points} />)}
+      {series.length > 0 && <div className="measurements__series">{series.map(([label, points]) => <Series key={label} label={label} points={points} />)}</div>}
       <form className="body-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="row">
           <label>Data<input type="date" value={form.measuredOn} onChange={(e) => setForm({ ...form, measuredOn: e.target.value })} /></label>
@@ -298,11 +306,11 @@ function Series({ label, points }: { label: string; points: BodyMeasurement[] })
   return (
     <figure className="series">
       <figcaption>{label}</figcaption>
-      <LineChart dates={points.map((p) => p.measuredOn)} unit={last.unit} height={200}
+      <LineChart dates={points.map((p) => p.measuredOn)} unit={last.unit} width={Math.min(chartWidth(), 640)} height={200}
         label={`${label}: ${points.map((p) => `${formatDate(p.measuredOn)} ${num(p.value)} ${p.unit}`).join(", ")}`}
         series={[{ key: "m", className: "line-chart__measure", values: points.map((p) => p.value),
           title: (i, v) => `${formatDate(points[i]!.measuredOn)} · ${num(v)} ${points[i]!.unit}${points[i]!.method ? ` (${points[i]!.method})` : ""}` }]} />
-      <small>{points.length} misure · ultima {num(last.value)} {last.unit} il {formatDate(last.measuredOn)}</small>
+      <small>{points.length === 1 ? "1 misura" : `${points.length} misure`} · ultima {num(last.value)} {last.unit} il {formatDate(last.measuredOn)}</small>
     </figure>
   );
 }
@@ -334,16 +342,24 @@ function Journal({ injuryId }: { injuryId: string | null }) {
 }
 
 /** Clinical Library: educational knee/ankle/hip content from the catalog and its sources; never a protocol. */
-function Library() {
+function Library({ navigate }: { navigate: Nav }) {
   const anatomy = useBody<BodyAnatomy>("/anatomy");
   const topics = ["knee", "acl", "medial-meniscus", "patellar-tendon", "ankle-lateral-ligaments", "calcaneal-tendon", "hip-joint", "rotator-cuff"];
   const names = new Map((anatomy.data?.structures ?? []).map((s) => [s.id, s.nameIt]));
   return (
-    <section className="library" aria-label="Biblioteca clinica">
-      <p>Schede educative sulle strutture più coinvolte negli infortuni sportivi. Le fonti cliniche sono citate per contesto: tempi, carichi e criteri reali li stabilisce chi ti segue.</p>
-      <ul className="library__topics">{topics.map((t) => <li key={t}><a href={worldHref("body", "anatomia", { s: t })}>{names.get(t) ?? t}</a></li>)}</ul>
-      <h2>Fonti</h2>
-      <ul className="sources">{anatomy.data?.sources.map((s) => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> · {s.publisher} ({s.year}) · {s.license}<br /><small>{s.use}</small></li>)}</ul>
-    </section>
+    <div className="involved">
+      <div>
+        <section aria-label="Schede educative">
+          <h2>Schede educative</h2>
+          <p>Le strutture più coinvolte negli infortuni sportivi. Tempi, carichi e criteri reali li stabilisce chi ti segue.</p>
+          <div className="pills">{topics.map((t) => <a key={t} className="pill" href={worldHref("body", "", { s: t })}>{names.get(t) ?? t}</a>)}</div>
+        </section>
+        <section aria-label="Fonti">
+          <h2>Fonti</h2>
+          <ul className="sources">{anatomy.data?.sources.map((s) => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> · {s.publisher} ({s.year}) · {s.license}<br /><small>{s.use}</small></li>)}</ul>
+        </section>
+      </div>
+      <KneeSchematic selected={null} injured={new Set()} onPick={(s) => navigate("", { s })} />
+    </div>
   );
 }

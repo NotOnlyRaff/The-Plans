@@ -14,6 +14,9 @@ export function niceTicks(min: number, max: number) {
   return out;
 }
 
+/** Units across the chart: fewer on a phone, so that its labels stay readable when the drawing shrinks. */
+export const chartWidth = () => (window.matchMedia("(max-width: 720px)").matches ? 430 : 900);
+
 export interface ChartSeries {
   key: string;
   className: string;
@@ -27,11 +30,11 @@ export interface ChartSeries {
  * Sprint 07 · single-axis line chart on a time scale (dates placed by day, so gaps stay visible).
  * Recessive grid, unit on the axis, a native tooltip on every point; identity is never colour alone (legend + dash).
  */
-export function LineChart({ dates, series, unit, label, height = 260 }: { dates: string[]; series: ChartSeries[]; unit: string; label: string; height?: number }) {
+export function LineChart({ dates, series, unit, label, height = 260, width: w = 900 }: { dates: string[]; series: ChartSeries[]; unit: string; label: string; height?: number; width?: number }) {
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const ticks = niceTicks(Math.min(...all, Infinity), Math.max(...all, -Infinity));
   const lo = ticks[0] ?? 0; const hi = ticks[ticks.length - 1] ?? 1;
-  const w = 900; const left = 48; const right = 30; const top = 24; const bottom = 28;
+  const left = 48; const right = 30; const top = 24; const bottom = 28;
   const times = dates.map((d) => new Date(`${d.slice(0, 10)}T12:00:00`).getTime());
   const t0 = Math.min(...times); const t1 = Math.max(...times);
   const x = (i: number) => (t1 === t0 ? (left + w - right) / 2 : left + ((times[i]! - t0) / (t1 - t0)) * (w - left - right));
