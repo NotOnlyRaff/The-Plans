@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import type { DecisionDossierInput, DecisionRisk, Probability } from "../../../../packages/contracts/decision-lab.js";
-import type { HorizonData } from "../../../../packages/contracts/strategic.js";
+import type { DecisionDossierInput, DecisionRisk, Probability } from "@the-plan/contracts/decision-lab";
+import type { HorizonData } from "@the-plan/contracts/strategic";
 import { useMissionData } from "../missions/missionClient";
 import { DateField, EditorGroup, itemsOf, NumberField, optionsOf, riskLevels, SelectField, TextField } from "./decisionFields";
 

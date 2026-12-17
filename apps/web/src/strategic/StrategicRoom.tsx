@@ -9,7 +9,7 @@ import { Seasons } from "./Seasons";
 import { Reviews, useSignalCount } from "./Reviews";
 import { EconomicCenter } from "../economic/EconomicCenter";
 import { useMissionData } from "../missions/missionClient";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import "./strategic.css";
 
 export const strategicSections = { horizon: "Orizzonte", vision: "Visione", indicators: "Indicatori", economy: "Economia", scenarios: "Scenario Lab", lab: "Decision Lab", season: "Stagioni", review: "Revisioni", decision: "Decisioni" } as const;

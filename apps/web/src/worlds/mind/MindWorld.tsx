@@ -2,19 +2,19 @@ import { lazy, Suspense, useState } from "react";
 import type { MindOverview, MindVaultSettings } from "@the-plan/contracts/world-mind";
 import type { WorldProps } from "../registry";
 import { base, href, mutate, useData } from "./api";
-import { MindPalace } from "./MindPalace";
+import { MindPalace } from "./portal/MindPalace";
 import "./mind.css";
 
-const ObservatoryRoom = lazy(() => import("./ObservatoryRoom").then((m) => ({ default: m.ObservatoryRoom })));
-const MirrorRoom = lazy(() => import("./MirrorRoom").then((m) => ({ default: m.MirrorRoom })));
-const JournalRoom = lazy(() => import("./JournalRoom").then((m) => ({ default: m.JournalRoom })));
-const ThoughtUniverseRoom = lazy(() => import("./ThoughtUniverseRoom").then((m) => ({ default: m.ThoughtUniverseRoom })));
-const PhilosophyRoom = lazy(() => import("./PhilosophyRoom").then((m) => ({ default: m.PhilosophyRoom })));
-const MemoryPalaceRoom = lazy(() => import("./MemoryPalaceRoom").then((m) => ({ default: m.MemoryPalaceRoom })));
-const QuietRoom = lazy(() => import("./QuietRoom").then((m) => ({ default: m.QuietRoom })));
-const ConnectionRoom = lazy(() => import("./ConnectionRoom").then((m) => ({ default: m.ConnectionRoom })));
-const VaultPanel = lazy(() => import("./VaultPanel").then((m) => ({ default: m.VaultPanel })));
-const CompanionPanel = lazy(() => import("./CompanionPanel").then((m) => ({ default: m.CompanionPanel })));
+const ObservatoryRoom = lazy(() => import("./rooms/ObservatoryRoom").then((m) => ({ default: m.ObservatoryRoom })));
+const MirrorRoom = lazy(() => import("./rooms/MirrorRoom").then((m) => ({ default: m.MirrorRoom })));
+const JournalRoom = lazy(() => import("./rooms/JournalRoom").then((m) => ({ default: m.JournalRoom })));
+const ThoughtUniverseRoom = lazy(() => import("./rooms/ThoughtUniverseRoom").then((m) => ({ default: m.ThoughtUniverseRoom })));
+const PhilosophyRoom = lazy(() => import("./rooms/PhilosophyRoom").then((m) => ({ default: m.PhilosophyRoom })));
+const MemoryPalaceRoom = lazy(() => import("./rooms/MemoryPalaceRoom").then((m) => ({ default: m.MemoryPalaceRoom })));
+const QuietRoom = lazy(() => import("./rooms/QuietRoom").then((m) => ({ default: m.QuietRoom })));
+const ConnectionRoom = lazy(() => import("./rooms/ConnectionRoom").then((m) => ({ default: m.ConnectionRoom })));
+const VaultPanel = lazy(() => import("./panels/VaultPanel").then((m) => ({ default: m.VaultPanel })));
+const CompanionPanel = lazy(() => import("./panels/CompanionPanel").then((m) => ({ default: m.CompanionPanel })));
 
 export default function MindWorld({ path, query }: WorldProps) {
   const [reloadKey, setReloadKey] = useState(0);

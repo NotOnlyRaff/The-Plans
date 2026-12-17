@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
-import type { DossierOutcome, ReviewCadence, ReviewData, ReviewDiff, ReviewPlanData, ReviewSnapshot, ReviewWorkspace, SignalEvaluation, StrategicSignal } from "../../../../packages/contracts/strategic-life.js";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
+import type { DossierOutcome, ReviewCadence, ReviewData, ReviewDiff, ReviewPlanData, ReviewSnapshot, ReviewWorkspace, SignalEvaluation, StrategicSignal } from "@the-plan/contracts/strategic-life";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { cadences, conditionLabels, dateTime, goalStates, inDays, message, newId, romeToday } from "./lifeLabels";
 

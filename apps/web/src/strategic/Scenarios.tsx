@@ -1,13 +1,13 @@
 
 import { lazy, Suspense, useState, type FormEvent } from "react";
-import type { HorizonData, StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { HorizonData, StrategicRecord } from "@the-plan/contracts/strategic";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
-import type { TimeAnalysis, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
-import type { EconomicAnalysis, EconomicSnapshot } from "../../../../packages/contracts/economic.js";
+import type { TimeAnalysis, TimeSnapshot } from "@the-plan/contracts/strategic-time";
+import type { EconomicAnalysis, EconomicSnapshot } from "@the-plan/contracts/economic";
 import { EconomicOutcome, EconomicStudy, type EconomicDraft } from "../economic/EconomicStudy";
 import { formatMoney, parseEstimate, parseMoney } from "../economic/money";
 import { newStudy, TemporalOutcome, TemporalStudy, type StudyDraft } from "./TemporalStudy";
-import type { ImpactAnalysis, ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
+import type { ImpactAnalysis, ImpactSnapshot } from "@the-plan/contracts/strategic-impact";
 import { ImpactOutcome, ImpactStudy, type ImpactDraft } from "./ImpactStudy";
 
 type Range = { low: number; expected: number; high: number };

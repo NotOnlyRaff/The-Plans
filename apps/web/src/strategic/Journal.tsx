@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
-import type { DecisionCondition } from "../../../../packages/contracts/decision-lab.js";
-import type { DecisionJournalData, RecordLinks } from "../../../../packages/contracts/strategic-life.js";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
+import type { DecisionCondition } from "@the-plan/contracts/decision-lab";
+import type { DecisionJournalData, RecordLinks } from "@the-plan/contracts/strategic-life";
 import { missionRequest, announceMissionChange, useMissionData } from "../missions/missionClient";
 import { ConditionEditor } from "./lifeFields";
 import { message, romeToday } from "./lifeLabels";

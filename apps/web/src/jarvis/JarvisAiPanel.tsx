@@ -4,12 +4,12 @@ import type {
   AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, streamMessage } from "./aiClient";
-import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
+import type { JarvisAgentEvent } from "@the-plan/contracts/jarvis-experience";
 import { AgentExperience } from "./AgentExperience";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
 import { perspectiveLabels, strategicModeLabels } from "./strategicLabels";
-import type { MemoryKind } from "../../../../packages/contracts/memory.js";
+import type { MemoryKind } from "@the-plan/contracts/memory";
 
 const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
 // Sprint 05.8 · sezioni secondarie caricate solo quando si aprono: la Chat (sezione iniziale) non le scarica.

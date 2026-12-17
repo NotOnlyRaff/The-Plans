@@ -1,5 +1,5 @@
 import type { AiConnection, AiConnectionStatus, AiSendRequest, AiStreamEvent } from "@the-plan/contracts";
-import type { JarvisAgentEvent } from "../../../../packages/contracts/jarvis-experience.js";
+import type { JarvisAgentEvent } from "@the-plan/contracts/jarvis-experience";
 import { RequestError } from "../missions/missionClient";
 
 export { missionRequest as aiRequest } from "../missions/missionClient";

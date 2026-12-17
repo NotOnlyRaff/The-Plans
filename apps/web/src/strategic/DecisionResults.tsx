@@ -1,5 +1,5 @@
 
-import type { DecisionDossier, DecisionRow } from "../../../../packages/contracts/decision-lab.js";
+import type { DecisionDossier, DecisionRow } from "@the-plan/contracts/decision-lab";
 import { conditionLabels, labelRef, metrics, operators } from "./decisionFields";
 import { RiskMatrix } from "./DecisionRisks";
 

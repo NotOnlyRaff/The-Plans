@@ -159,7 +159,7 @@ Database: cluster PostgreSQL 18 usa e getta nello scratchpad, porta 55491, datab
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm build`: superati (bundle web circa 576 kB, avviso Vite già noto).
 - `pnpm test` con `THE_PLAN_TEST_DATABASE_URL`: **77 test web e 68 API** superati (prima dello sprint: 72 web, 34 API).
-  Nuovi: `apps/api/test/ai-gateway.test.ts` (19), `apps/api/test/ai-conversations.integration.test.ts` (15), `apps/web/test/jarvis-ai.test.ts` (5).
+  Nuovi: `apps/api/test/ai-gateway.test.ts` (19), `apps/api/test/ai-conversations.integration.test.ts` (15), `apps/web/test/unit/jarvis-ai.test.ts` (5).
   Senza database: 39 API superati, 25 di integrazione saltati.
 - Coperti: creazione e persistenza, streaming, abort, rinomina ed eliminazione, idempotenza, un solo stream, troncamento/incomplete
   (parziale), limite d'uso, 401, 503 con retry, scadenza credenziali, modello non disponibile o non scelto, cambio account e
@@ -204,5 +204,5 @@ API: `apps/api/src/ai/` (`auth.ts`, `errors.ts`, `gateway.ts`, `persona.ts`, `re
 `apps/api/src/db/schema.ts`, `apps/api/drizzle/meta/_journal.json`. Test: `apps/api/test/ai-support.ts`, `ai-gateway.test.ts`,
 `ai-conversations.integration.test.ts`. Contratti: `packages/contracts/jarvis/ai.d.ts` (+ export in `index.d.ts`).
 Web: `apps/web/src/jarvis/{JarvisAiPanel.tsx,aiClient.ts,jarvis-ai.css}`, aggancio in `cosmic/command/Projections.tsx` e stato
-sintetico in `cosmic/command/JarvisConsole.tsx`; test `apps/web/test/jarvis-ai.test.ts`. Documentazione: questo file, `STATUS.md`,
+sintetico in `cosmic/command/JarvisConsole.tsx`; test `apps/web/test/unit/jarvis-ai.test.ts`. Documentazione: questo file, `STATUS.md`,
 `ARCHITECTURE.md`, `ROADMAP.md`, `.env.example`.

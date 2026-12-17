@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { breakHref } from "../client";
+import { breakHref } from "../api";
 import { Analyzer, EffectsLab, MidiLab, SynthLab } from "./Dsp";
 import { Ear } from "./Ear";
 import { Harmony, Piano } from "./Harmony";

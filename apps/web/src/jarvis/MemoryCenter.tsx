@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { MemoryKind, PersonalMemory } from "../../../../packages/contracts/memory.js";
+import type { MemoryKind, PersonalMemory } from "@the-plan/contracts/memory";
 import { aiRequest } from "./aiClient";
 
 const kinds: { value: MemoryKind; label: string }[] = [

@@ -1,4 +1,4 @@
-import type { GoalRelationKind } from "../../../../packages/contracts/strategic.js";
+import type { GoalRelationKind } from "@the-plan/contracts/strategic";
 
 /** Shared Italian labels for Sprint 06.4 surfaces, so every view (page and projection) names things the same way. */
 export const relationLabels: Record<GoalRelationKind, string> = {

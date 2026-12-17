@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import type { GoalRelationKind, HorizonData, HorizonEntity } from "../../../../packages/contracts/strategic.js";
-import type { RelationIssue, StrategicEvent } from "../../../../packages/contracts/strategic-life.js";
+import type { GoalRelationKind, HorizonData, HorizonEntity } from "@the-plan/contracts/strategic";
+import type { RelationIssue, StrategicEvent } from "@the-plan/contracts/strategic-life";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { GoalIndicators } from "./Indicators";
 import { dateTime, directedRelations, goalActions, goalStates, message, relationLabels } from "./lifeLabels";

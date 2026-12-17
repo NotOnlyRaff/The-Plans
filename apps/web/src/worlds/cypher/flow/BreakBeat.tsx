@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { audioUrl, useBreakRows } from "../../break/client";
+import { audioUrl, useBreakRows } from "../../break/api";
 
 const prefix = "break:";
 

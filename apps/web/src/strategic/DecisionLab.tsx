@@ -1,7 +1,7 @@
 
 import { useState, type FormEvent } from "react";
-import type { DecisionDossier, DecisionDossierInput } from "../../../../packages/contracts/decision-lab.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { DecisionDossier, DecisionDossierInput } from "@the-plan/contracts/decision-lab";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { DecisionMatrixEditor } from "./DecisionMatrixEditor";
 import { DecisionMethods, methods } from "./DecisionMethods";

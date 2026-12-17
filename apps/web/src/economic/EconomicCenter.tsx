@@ -1,7 +1,7 @@
 
 import { useState, type FormEvent } from "react";
-import type { DebtResult, EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition } from "../../../../packages/contracts/economic.js";
-import type { HorizonData } from "../../../../packages/contracts/strategic.js";
+import type { DebtResult, EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition } from "@the-plan/contracts/economic";
+import type { HorizonData } from "@the-plan/contracts/strategic";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { formatMoney, inputMoney, parseMoney } from "./money";
 

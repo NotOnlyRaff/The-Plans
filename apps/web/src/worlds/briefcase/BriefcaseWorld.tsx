@@ -4,11 +4,11 @@ import type { BriefcaseKind, BriefcaseRecord } from "@the-plan/contracts/world-b
 import type { WorldProps } from "../registry";
 import { requestJarvis } from "../../jarvis/jarvisBridge";
 import { useMissionData } from "../../missions/missionClient";
-import { FinanceView } from "./FinanceView";
-import { BriefcasePortal, type BriefcasePortalLink } from "./BriefcasePortal";
+import { FinanceView } from "./rooms/FinanceView";
+import { BriefcasePortal, type BriefcasePortalLink } from "./portal/BriefcasePortal";
 import { base, href, missionHref, modules } from "./config";
-import { ConsolidatedProjectsFinance, openScenario, ProjectDossier, ProjectWorkshop } from "./Projects";
-import { RecordDetail, RecordEditor, RecordList, useRecords } from "./Records";
+import { ConsolidatedProjectsFinance, openScenario, ProjectDossier, ProjectWorkshop } from "./rooms/Projects";
+import { RecordDetail, RecordEditor, RecordList, useRecords } from "./rooms/Records";
 import "./briefcase.css";
 
 const destinations = ["career", "projects", "skills", "knowledge", "toolkit", "opportunities", "portfolio", "enterprise"] as const;

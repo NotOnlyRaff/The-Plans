@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { CypherTake } from "@the-plan/contracts/world-cypher";
 import type { Pool } from "pg";
+import { repoRoot } from "../../config.js";
 import { worldTransaction } from "../http.js";
 import { conflict, expectedVersion, invalid, MissionError, notFound, objectValue, optionalId, text, uuidValue, type Queryable } from "./common.js";
 import { getText } from "./texts.js";
@@ -15,7 +15,7 @@ import { getText } from "./texts.js";
  * computed in the browser (duration, digital peak, RMS, silence regions with the declared threshold). Nothing evaluates
  * talent, emotion or quality. Deleting is two steps: archive, then permanent removal of an archived take.
  */
-const defaultRoot = fileURLToPath(new URL("../../../../../.local/attachments/", import.meta.url));
+const defaultRoot = resolve(repoRoot, ".local/attachments");
 export const takeRoot = () => join(resolve(process.env.PLAN_ATTACHMENT_DIR || defaultRoot), "cypher");
 export const maxTakeBytes = 100 * 1024 * 1024;
 

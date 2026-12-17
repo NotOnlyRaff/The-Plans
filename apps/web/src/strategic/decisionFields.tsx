@@ -1,7 +1,7 @@
 
 import type { ReactNode } from "react";
-import type { DecisionAlternative, DecisionDossierInput, DecisionMetric, DecisionRef } from "../../../../packages/contracts/decision-lab.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { DecisionAlternative, DecisionDossierInput, DecisionMetric, DecisionRef } from "@the-plan/contracts/decision-lab";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import { useMissionData } from "../missions/missionClient";
 
 export const metrics: Record<DecisionMetric, [string, string]> = {

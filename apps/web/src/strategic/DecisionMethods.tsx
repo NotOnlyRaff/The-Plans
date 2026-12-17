@@ -1,7 +1,7 @@
 
-import type { DecisionCondition, DecisionDossierInput, DecisionSensitivity, DecisionTreeNode } from "../../../../packages/contracts/decision-lab.js";
-import type { ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { DecisionCondition, DecisionDossierInput, DecisionSensitivity, DecisionTreeNode } from "@the-plan/contracts/decision-lab";
+import type { ImpactSnapshot } from "@the-plan/contracts/strategic-impact";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import { useMissionData } from "../missions/missionClient";
 import { DateField, itemsOf, metrics, NumberField, operators, optionsOf, SelectField, TextField } from "./decisionFields";
 

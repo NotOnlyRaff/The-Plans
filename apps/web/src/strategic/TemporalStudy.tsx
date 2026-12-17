@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import type { TimeAnalysis, TimeChange, TimeConstraint, TimeEffect, TimeHypotheses, TimeMetrics, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { TimeAnalysis, TimeChange, TimeConstraint, TimeEffect, TimeHypotheses, TimeMetrics, TimeSnapshot } from "@the-plan/contracts/strategic-time";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import { missionRequest, useMissionData } from "../missions/missionClient";
 import { localValue, romeInstant } from "../temporal/dates";
 

@@ -1,4 +1,4 @@
-import type { JarvisProposal } from "../../../../packages/contracts/jarvis-experience.js";
+import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import { aiRequest } from "./aiClient";
 
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>;

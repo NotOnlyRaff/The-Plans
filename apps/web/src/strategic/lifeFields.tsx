@@ -1,6 +1,6 @@
-import type { DecisionCondition } from "../../../../packages/contracts/decision-lab.js";
-import type { HorizonData } from "../../../../packages/contracts/strategic.js";
-import type { IndicatorStatus } from "../../../../packages/contracts/strategic-life.js";
+import type { DecisionCondition } from "@the-plan/contracts/decision-lab";
+import type { HorizonData } from "@the-plan/contracts/strategic";
+import type { IndicatorStatus } from "@the-plan/contracts/strategic-life";
 import { useMissionData } from "../missions/missionClient";
 import { newId, operators } from "./lifeLabels";
 

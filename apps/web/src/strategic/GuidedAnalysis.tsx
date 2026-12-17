@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { StrategicMode, StrategicPerspective } from "@the-plan/contracts/agent";
-import type { GuidedAnalysisData, GuidedStepKey, HorizonData, StrategicRecord } from "../../../../packages/contracts/strategic.js";
-import type { JarvisProposal } from "../../../../packages/contracts/jarvis-experience.js";
+import type { GuidedAnalysisData, GuidedStepKey, HorizonData, StrategicRecord } from "@the-plan/contracts/strategic";
+import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { requestJarvis } from "../jarvis/jarvisBridge";
 import { perspectiveLabels, strategicModeLabels } from "../jarvis/strategicLabels";

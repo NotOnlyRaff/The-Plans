@@ -169,7 +169,7 @@ export const OBSERVATORY_EMOTIONS: readonly string[] = [
   "Inquietudine", "Tensione", "Nostalgia", "Leggerezza", "Sovraccarico",
 ];
 
-/** Pure helper for discreet mode redaction (tested in apps/web/test/mind.test.ts). */
+/** Pure helper for discreet mode redaction (tested in apps/web/test/worlds/mind.test.ts). */
 export function discreetText(value: string, discreet: boolean, placeholder = "Contenuto riservato"): string {
   if (!discreet) return value;
   return placeholder;

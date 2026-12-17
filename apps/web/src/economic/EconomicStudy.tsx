@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import type { Cadence, EconomicAnalysis, EconomicChange, EconomicHypotheses, EconomicSnapshot } from "../../../../packages/contracts/economic.js";
+import type { Cadence, EconomicAnalysis, EconomicChange, EconomicHypotheses, EconomicSnapshot } from "@the-plan/contracts/economic";
 import { missionRequest, useMissionData } from "../missions/missionClient";
 import { formatMoney, inputMoney, parseEstimate, parseMoney } from "./money";
 

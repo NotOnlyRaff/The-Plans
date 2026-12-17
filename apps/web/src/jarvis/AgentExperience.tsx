@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { JarvisActivityEvent, JarvisAgentEvent, JarvisProposal, JarvisSourcesEvent } from "../../../../packages/contracts/jarvis-experience.js";
+import type { JarvisActivityEvent, JarvisAgentEvent, JarvisProposal, JarvisSourcesEvent } from "@the-plan/contracts/jarvis-experience";
 import { aiRequest } from "./aiClient";
 import { confirmReviewedProposal } from "./proposalClient";
 import { StrategyProposalReview } from "./StrategyProposal";

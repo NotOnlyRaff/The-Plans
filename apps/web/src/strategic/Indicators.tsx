@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import type { EconomicPosition } from "../../../../packages/contracts/economic.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
-import type { IndicatorStatus } from "../../../../packages/contracts/strategic-life.js";
+import type { EconomicPosition } from "@the-plan/contracts/economic";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
+import type { IndicatorStatus } from "@the-plan/contracts/strategic-life";
 import { formatMoney } from "../economic/money";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
 import { conditionLabels, evidenceLabels, message, natureLabels, operatorLabels, romeToday } from "./lifeLabels";

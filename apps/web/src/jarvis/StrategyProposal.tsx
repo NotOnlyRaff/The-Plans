@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { JarvisProposal } from "../../../../packages/contracts/jarvis-experience.js";
+import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import { confirmReviewedProposal } from "./proposalClient";
 
 /**

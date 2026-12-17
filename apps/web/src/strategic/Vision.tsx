@@ -1,6 +1,6 @@
 
 import { useState, type FormEvent } from "react";
-import type { HorizonData, StrategicRecord, VisionData } from "../../../../packages/contracts/strategic.js";
+import type { HorizonData, StrategicRecord, VisionData } from "@the-plan/contracts/strategic";
 import { missionRequest, useMissionData, announceMissionChange } from "../missions/missionClient";
 import { principles } from "../cosmic/principles";
 

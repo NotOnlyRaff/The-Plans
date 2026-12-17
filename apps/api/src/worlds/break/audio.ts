@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { repoRoot } from "../../config.js";
 import { attachmentName } from "../../mission/attachmentRoutes.js";
 import { MissionError } from "../../mission/db.js";
 import { objectValue, stringValue, uuidValue } from "../../mission/validation.js";
@@ -13,7 +13,7 @@ import { worldRoute } from "../http.js";
 
 const maxBytes = 24 * 1024 * 1024;
 const prefix = "/world/break/audio";
-const fileRoot = () => resolve(process.env.PLAN_ATTACHMENT_DIR || fileURLToPath(new URL("../../../../../.local/attachments/", import.meta.url)), "break");
+const fileRoot = () => resolve(process.env.PLAN_ATTACHMENT_DIR || resolve(repoRoot, ".local/attachments"), "break");
 const projection = 'id,title,filename,mime,size,provenance,created_at AS "createdAt"';
 export const breakBinaryRoutes = [/^\/world\/break\/audio$/u];
 

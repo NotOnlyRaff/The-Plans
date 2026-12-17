@@ -1,14 +1,14 @@
 import { useCallback } from "react";
 import type { WorldProps } from "../registry";
 import { worldHref } from "../registry";
-import { AnatomyExplorer } from "./AnatomyExplorer";
-import { ExerciseAtlas, ExerciseCard } from "./ExerciseAtlas";
-import { History } from "./History";
-import { LiveWorkout } from "./LiveWorkout";
-import { NotionImport } from "./NotionImport";
-import { Portal } from "./Portal";
-import { Recovery } from "./Recovery";
-import { WorkoutArchitect } from "./WorkoutArchitect";
+import { AnatomyExplorer } from "./rooms/AnatomyExplorer";
+import { ExerciseAtlas, ExerciseCard } from "./rooms/ExerciseAtlas";
+import { History } from "./rooms/History";
+import { LiveWorkout } from "./rooms/LiveWorkout";
+import { NotionImport } from "./rooms/NotionImport";
+import { Portal } from "./portal/Portal";
+import { Recovery } from "./rooms/Recovery";
+import { WorkoutArchitect } from "./rooms/WorkoutArchitect";
 import "./body.css";
 
 /** Sprint 07 · THE BODY router (`#/mondo/body/<sezione>/<id>?query`). Loaded on demand; the 3D model is a further lazy chunk. */

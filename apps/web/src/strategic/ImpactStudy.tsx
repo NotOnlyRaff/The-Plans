@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import type { ImpactAnalysis, ImpactChange, ImpactHypotheses, ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
+import type { ImpactAnalysis, ImpactChange, ImpactHypotheses, ImpactSnapshot } from "@the-plan/contracts/strategic-impact";
 import { missionRequest } from "../missions/missionClient";
 import { DateField, itemsOf, optionsOf, SelectField, TextField } from "./decisionFields";
 

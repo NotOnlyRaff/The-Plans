@@ -1,6 +1,6 @@
 
-import type { DecisionDossierInput } from "../../../../packages/contracts/decision-lab.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { DecisionDossierInput } from "@the-plan/contracts/decision-lab";
+import type { StrategicRecord } from "@the-plan/contracts/strategic";
 import { EditorGroup, metrics, newAlternative, NumberField, operators, optionsOf, RecordPicker, SelectField, TextField } from "./decisionFields";
 
 interface MatrixProps {
