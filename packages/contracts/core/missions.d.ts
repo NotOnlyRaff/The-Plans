@@ -16,6 +16,8 @@ export interface GlobalTaskStats {
   totalHighPriority: number;
   totalOverdue: number;
   totalCancelled: number;
+  totalUnassigned?: number;
+  totalUnassignedCompleted?: number;
 }
 
 export interface TaskSummary {

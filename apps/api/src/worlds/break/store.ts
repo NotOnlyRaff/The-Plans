@@ -68,6 +68,10 @@ async function validateLinks(db: Queryable, kind: BreakKind, item: Required<Brea
   if (audioId && !(await db.query("SELECT 1 FROM the_plan.break_audio_files WHERE id=$1", [audioId])).rowCount) {
     throw new MissionError(400, "Il file audio indicato non è disponibile.");
   }
+  const coverId = item.data.coverId;
+  if (coverId && !(await db.query("SELECT 1 FROM the_plan.break_cover_files WHERE id=$1", [coverId])).rowCount) {
+    throw new MissionError(400, "L'immagine di copertina indicata non è disponibile.");
+  }
   if (kind !== "week" && kind !== "activity") return;
   const parent = String(item.data.parentKey);
   const known = kind === "week" ? modules : weeks;
@@ -135,4 +139,28 @@ export async function breakOverview(db: Queryable) {
       ORDER BY updated_at DESC LIMIT 16`),
   ]);
   return { ...stats.rows[0], items: items.rows };
+}
+
+export async function bootstrapBookCollections(db: Queryable): Promise<BreakItem[]> {
+  const existing = await db.query("SELECT 1 FROM the_plan.break_items WHERE kind='collection' LIMIT 1");
+  if (!existing.rowCount) {
+    await insertBreak(db, "collection", { title: "Rap", data: { slug: "rap", position: 0 } });
+    await insertBreak(db, "collection", { title: "Piano", data: { slug: "piano", position: 1 } });
+  }
+  const page = await listBreak(db, "collection", { archived: false, limit: 100, offset: 0 });
+  return page.items;
+}
+
+export async function reorderBookCollections(db: Queryable, ids: string[]): Promise<BreakItem[]> {
+  for (let index = 0; index < ids.length; index += 1) {
+    const id = ids[index]!;
+    const current = await getBreak(db, id, true);
+    if (current.kind !== "collection" || current.archivedAt) continue;
+    await db.query(
+      `UPDATE ${table} SET data = jsonb_set(data, '{position}', to_jsonb($1::int), true), version = version + 1, updated_at = now() WHERE id = $2`,
+      [index, id],
+    );
+  }
+  const page = await listBreak(db, "collection", { archived: false, limit: 100, offset: 0 });
+  return page.items;
 }

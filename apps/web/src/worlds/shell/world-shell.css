@@ -1,4 +1,4 @@
-/* Sprint 07 · shared world shell. Tokens every world may use; the Living Universe background stays visible behind. */
+/* Sprint 07 / 07.11 · shared world shell. Tokens every world may use; the Living Universe background stays visible behind. */
 .world-shell {
   --world-accent: #61dcbc;
   --world-ink: #e8f1f8;
@@ -58,8 +58,7 @@
   scrollbar-width: none;
 }
 
-.world-shell__bar ul a,
-.world-shell__area {
+.world-shell__bar ul a {
   display: block;
   padding: 0.45rem 0.7rem;
   border-radius: 999px;
@@ -73,6 +72,117 @@
 .world-shell__bar a:focus-visible { color: var(--world-ink); background: rgb(255 255 255 / 6%); }
 .world-shell__bar ul a[aria-current="page"] { color: var(--world-ink); box-shadow: inset 0 -2px 0 var(--world-accent); border-radius: 0; }
 
+.world-shell__missions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex: none;
+  padding: 0.42rem 0.82rem;
+  border: 1px solid color-mix(in srgb, var(--world-accent), transparent 62%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--world-accent), transparent 90%);
+  color: var(--world-ink);
+  font-size: 0.83rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.world-shell__missions-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: var(--world-accent);
+}
+
+.world-shell__missions[aria-current="page"] {
+  border-color: var(--world-accent);
+  background: color-mix(in srgb, var(--world-accent), transparent 78%);
+}
+
+/* Warm Analog Listening Room shell overrides strictly for THE BREAK */
+.world-shell--break {
+  --world-ink: #f3ebd9;
+  --world-muted: #a9a393;
+  --world-accent: #dfb860;
+  --world-line: rgba(243, 235, 217, 0.10);
+  --world-panel: #20211b;
+  --world-panel-strong: #1b1c17;
+  background: radial-gradient(circle at 50% 0%, #20211b 0%, #141411 65%, #11110e 100%);
+  min-height: calc(100dvh - 3.6rem);
+}
+
+.world-shell__bar--break {
+  width: min(100% - 2rem, 74rem);
+  padding: 0.8rem 0;
+  background: rgb(20 20 17 / 86%);
+  border-bottom: 1px solid rgba(243, 235, 217, 0.10);
+  backdrop-filter: blur(12px);
+}
+
+.world-shell__brand--break {
+  font: 600 0.78rem/1 var(--world-serif);
+  letter-spacing: 0.24em;
+  color: #f3ebd9;
+}
+
+.world-shell__vinyl-dot {
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  border: 1px solid rgba(223, 184, 96, 0.65);
+  box-shadow: inset 0 0 0 2px #141411, inset 0 0 0 3px #dfb860;
+}
+
+.world-shell__nav--break {
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.world-shell__bar--break ul a {
+  padding: 0.48rem 0.9rem;
+  color: #a9a393;
+  font-size: 0.88rem;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.world-shell__bar--break ul a:hover,
+.world-shell__bar--break ul a:focus-visible {
+  color: #f3ebd9;
+  background: rgba(243, 235, 217, 0.06);
+}
+
+.world-shell__bar--break ul a[aria-current="page"] {
+  color: #f3ebd9;
+  background: rgba(223, 184, 96, 0.11);
+  box-shadow: inset 0 -1.5px 0 #dfb860;
+  border-radius: 0.35rem 0.35rem 0 0;
+}
+
+.world-shell__utility {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid rgba(243, 235, 217, 0.10);
+  border-radius: 50%;
+  color: #a9a393;
+  text-decoration: none;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.world-shell__utility:hover,
+.world-shell__utility:focus-visible,
+.world-shell__utility[aria-current="page"] {
+  color: #dfb860;
+  border-color: rgba(223, 184, 96, 0.45);
+  background: rgba(223, 184, 96, 0.08);
+}
+
 .world-shell__state {
   display: grid;
   place-items: center;
@@ -82,6 +192,13 @@
 }
 
 @media (max-width: 720px) {
-  .world-shell__area { display: none; }
-  .world-shell__brand { letter-spacing: 0.2em; }
+  .world-shell__bar {
+    gap: 0.45rem;
+    width: min(100% - 1.25rem, 84rem);
+  }
+  .world-shell__brand { letter-spacing: 0.14em; font-size: 0.74rem; }
+  .world-shell__brand--break span:last-child { display: none; }
+  .world-shell__nav--break { justify-content: flex-start; gap: 0.15rem; }
+  .world-shell__bar--break ul a { padding: 0.45rem 0.65rem; font-size: 0.84rem; }
+  .world-shell__missions { padding: 0.38rem 0.65rem; font-size: 0.78rem; }
 }

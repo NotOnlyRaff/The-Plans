@@ -1,13 +1,13 @@
-import type { BreakAudio, BreakInput, BreakItem, BreakKind } from "@the-plan/contracts/world-break";
+import type { BreakCover, BreakInput, BreakItem, BreakKind } from "@the-plan/contracts/world-break";
 import type { BreakLegacyCatalog } from "@the-plan/contracts/world-break-catalog";
 import type { WorldPage } from "@the-plan/contracts/world-registry";
 import { announceMissionChange, missionRequest, mutateMission, useMissionData } from "../../missions/missionClient";
 import { worldHref } from "../registry";
 
 export const breakBase = "/world/break";
-export const musicArea = "/worlds/musica";
 export const breakHref = (path = "", query?: Record<string, string | undefined>) => worldHref("break", path, query);
 export const audioUrl = (id: string) => `/api${breakBase}/audio/${encodeURIComponent(id)}`;
+export const coverUrl = (id: string) => `/api${breakBase}/covers/${encodeURIComponent(id)}`;
 
 export function useCatalog() {
   return useMissionData<BreakLegacyCatalog>(`${breakBase}/catalog`);
@@ -16,10 +16,6 @@ export function useCatalog() {
 export function recordsPath(kind: BreakKind, params?: Record<string, string>) {
   const search = params ? new URLSearchParams(params).toString() : "";
   return `${breakBase}/records/${kind}${search ? `?${search}` : ""}`;
-}
-
-export function useBreakPage(kind: BreakKind, params?: Record<string, string>) {
-  return useMissionData<WorldPage<BreakItem>>(recordsPath(kind, params));
 }
 
 async function readAllBreakRows(path: string, init?: RequestInit): Promise<BreakItem[]> {
@@ -40,21 +36,28 @@ export function useBreakRows(kind: BreakKind, params?: Record<string, string>, e
 export const addBreak = (kind: BreakKind, input: BreakInput) => mutateMission<BreakItem>(recordsPath(kind), "POST", input);
 export const changeBreak = (row: BreakItem, input: Partial<BreakInput> & { archived?: boolean }) =>
   mutateMission<BreakItem>(`${breakBase}/record/${row.id}`, "PATCH", { ...input, expectedVersion: row.version });
-export const asText = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-export const browserDate = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
 
-export async function uploadBreakAudio(file: File, title: string, provenance: string) {
-  const params = new URLSearchParams({ title, provenance });
-  const result = await missionRequest<BreakAudio>(`${breakBase}/audio?${params}`, {
-    method: "POST", body: file, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+export const bootstrapBookCollections = () => mutateMission<BreakItem[]>(`${breakBase}/collections/bootstrap`, "POST");
+export const reorderBookCollections = (ids: string[]) => mutateMission<BreakItem[]>(`${breakBase}/collections/reorder`, "POST", { ids });
+
+export async function uploadBreakCover(file: File): Promise<BreakCover> {
+  const result = await missionRequest<BreakCover>(`${breakBase}/covers`, {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
   });
   announceMissionChange();
   return result;
 }
 
-export function missionMusicHref(input?: { projectId?: string | null; goalId?: string | null }) {
-  const params = new URLSearchParams({ area: "musica" });
-  if (input?.projectId) params.set("project", input.projectId);
-  if (input?.goalId) params.set("goal", input.goalId);
-  return `#/mission/new?${params}`;
+export const asText = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+
+export const asStringArray = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
+
+export function resolveCoverSrc(data?: Record<string, unknown>, fallbackImage?: string): string {
+  const coverId = asText(data?.coverId);
+  if (coverId) return coverUrl(coverId);
+  const external = asText(data?.coverUrl) || fallbackImage || "";
+  return external;
 }

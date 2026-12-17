@@ -1,94 +1,84 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { WorldProps } from "../registry";
-import type { BreakKind } from "@the-plan/contracts/world-break";
-import { BreakPortal, rememberBreakTrack } from "./portal/BreakPortal";
-import { asText, addBreak, audioUrl, breakHref, changeBreak, uploadBreakAudio, useBreakRows } from "./api";
-import { BreakDashboard } from "./rooms/Dashboard";
-import { Crates, Glossary, Knowledge, Roots } from "./rooms/Library";
-import { BreakHeading, BreakDetail } from "./rooms/Records";
-import { School } from "./rooms/School";
-import { Workshop } from "./rooms/Workshop";
+import { BreakPortal, rememberBreakTrack, type BreakTrackLink } from "./portal/BreakPortal";
+import { breakHref } from "./api";
+import { BreakLibrary } from "./rooms/Library";
 import { LegacyImportPanel } from "./rooms/LegacyImportPanel";
 import "./break.css";
 
-const BreakLab = lazy(() => import("./labs/BreakLab"));
+const grooves: readonly BreakTrackLink[] = [
+  { id: "libri", label: "Libri", description: "Scaffale personale, raccolte e letture.", href: breakHref("biblioteca", { vista: "libri" }) },
+  { id: "ascolti", label: "Ascolti", description: "Album, brani e riferimenti sonori.", href: breakHref("biblioteca", { vista: "ascolti" }) },
+  { id: "glossario", label: "Glossario", description: "Termini, concetti e linguaggio musicale.", href: breakHref("biblioteca", { vista: "glossario" }) },
+  { id: "missioni", label: "Missioni", description: "Obiettivi operativi e studio di THE BREAK.", href: breakHref("missioni") },
+];
 
-const tracks = [
-  ["dashboard", "The Dashboard", "Riprendi il percorso e registra la pratica."],
-  ["school", "The School", "Il metodo e il percorso originale di 24 settimane."],
-  ["roots", "The Roots", "Storia, scene e cultura hip-hop."],
-  ["crates", "The Crates", "Ascolti, discografia e biblioteca."],
-  ["theory", "The Theory", "Dalle note all’armonia e alla composizione."],
-  ["studio", "The Studio", "Tecniche, plugin e strumenti di produzione."],
-  ["lab", "The Lab", "Suona, prova, ascolta e confronta."],
-  ["workshop", "The Workshop", "Produzioni, versioni audio e diario."],
-].map(([id, label, description]) => ({ id: id!, label: label!, description: description!, href: breakHref(id) }));
+export default function BreakWorld({ path, query }: WorldProps) {
+  const [section = ""] = path.split("/");
+  const vista = query.get("vista");
 
-export default function BreakWorld({ path }: WorldProps) {
-  const [section = "", item = "", detail = ""] = path.split("/");
-  useEffect(() => { if (tracks.some((entry) => entry.id === section)) rememberBreakTrack(section); }, [section]);
+  useEffect(() => {
+    if (section === "biblioteca") {
+      if (vista === "ascolti" || vista === "glossario" || vista === "libri") rememberBreakTrack(vista);
+      else rememberBreakTrack("libri");
+    } else if (section === "missioni") {
+      rememberBreakTrack("missioni");
+    }
+  }, [section, vista]);
+
   let view;
   switch (section) {
-    case "": view = <BreakPortal links={tracks} glossaryHref={breakHref("glossary")} settingsHref={breakHref("settings")} />; break;
-    case "dashboard": view = <BreakDashboard mode={item} />; break;
-    case "school": view = <School key={path} moduleId={item} weekId={detail} />; break;
-    case "roots": view = <Roots />; break;
-    case "crates": view = <Crates section={item} />; break;
-    case "theory": view = <Knowledge key="theory" studio={false} />; break;
-    case "studio": view = <Knowledge key="studio" studio />; break;
-    case "lab": view = <LabRoute key={item} lab={item} />; break;
-    case "workshop": view = <Workshop key={item} section={item} />; break;
-    case "glossary": view = <Glossary />; break;
-    case "settings": view = <Settings />; break;
-    case "item": view = <BreakDetail key={item} id={item} />; break;
-    default: view = <><BreakHeading title="Sezione non disponibile" /><a href={breakHref()}>Torna al giradischi</a></>;
+    case "":
+      view = <BreakPortal links={grooves} />;
+      break;
+    case "biblioteca":
+      view = <BreakLibrary query={query} />;
+      break;
+    case "glossary":
+      view = <BreakLibrary query={query} initialView="glossario" />;
+      break;
+    case "crates":
+      view = <BreakLibrary query={query} initialView="ascolti" />;
+      break;
+    case "impostazioni":
+    case "settings":
+      view = <BreakArchiveSettings />;
+      break;
+    default:
+      view = (
+        <section className="brk-empty">
+          <p className="brk-empty__kicker">THE BREAK</p>
+          <h1 id="page-title" tabIndex={-1}>Sezione non disponibile</h1>
+          <p>Torna al giradischi oppure apri direttamente la Biblioteca o le Missioni.</p>
+          <div className="brk-empty__actions">
+            <a className="brk-btn brk-btn--primary" href={breakHref()}>Torna al giradischi</a>
+            <a className="brk-btn brk-btn--ghost" href={breakHref("biblioteca")}>Apri Biblioteca</a>
+          </div>
+        </section>
+      );
   }
+
   return <main className="break-world" data-section={section || "portal"}>{view}</main>;
 }
 
-function LabRoute({ lab }: { lab: string }) {
-  const loadKinds: BreakKind[] = lab === "sampling" ? ["sample"] : lab === "ear" ? ["attempt"] : lab === "harmony" ? ["progression"] : lab === "midi" ? ["preset"] : ["pattern"];
-  const items = useBreakRows(loadKinds[0]!);
-  return <>
-    <BreakHeading title="The Lab" />
-    {items.error && <p role="alert">{items.error}</p>}
-    <Suspense fallback={<p role="status">Apertura degli strumenti…</p>}>
-      <BreakLab initial={lab || undefined} assets={items.data ?? []} assetUrl={audioUrl}
-        onUploadSample={uploadBreakAudio}
-        onSave={async (kind, title, data) => { await addBreak(kind, { title, data }); }} />
-    </Suspense>
-  </>;
-}
-
-function Settings() {
-  const settings = useBreakRows("settings");
-  const row = settings.data?.[0];
-  return <>
-    <BreakHeading title="Impostazioni" />
-    <section className="brk-panel"><h2>Dashboard</h2>
-      {settings.error && <p role="alert">{settings.error}</p>}
-      {settings.loading ? <p role="status">Caricamento…</p> : settings.data && <DashboardSettings key={row?.version ?? "initial"} row={row} />}
-    </section>
-    <section className="brk-panel"><h2>Importa archivio originale</h2><LegacyImportPanel /></section>
-  </>;
-}
-
-function DashboardSettings({ row }: { row?: import("@the-plan/contracts/world-break").BreakItem }) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return <form className="brk-editor" onSubmit={async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const hidden = ["pratica", "recenti"].filter((key) => form.get(key) !== "on").join(",");
-    setBusy(true); setError("");
-    try {
-      if (row) await changeBreak(row, { data: { ...row.data, hidden } });
-      else await addBreak("settings", { title: "Preferenze di THE BREAK", data: { hidden } });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Salvataggio non riuscito."); }
-    finally { setBusy(false); }
-  }}>
-    <label className="brk-check"><input name="pratica" type="checkbox" defaultChecked={!asText(row?.data.hidden).includes("pratica")} /> Mostra indicatori di pratica</label>
-    <label className="brk-check"><input name="recenti" type="checkbox" defaultChecked={!asText(row?.data.hidden).includes("recenti")} /> Mostra attività recenti</label>
-    <button disabled={busy}>Salva impostazioni</button>{error && <p role="alert">{error}</p>}
-  </form>;
+function BreakArchiveSettings() {
+  return (
+    <div className="brk-settings">
+      <header className="brk-library__header">
+        <div>
+          <p className="brk-eyebrow">THE BREAK · ARCHIVIO & IMPORT</p>
+          <h1 id="page-title" tabIndex={-1}>Archivio e Impostazioni</h1>
+        </div>
+        <a className="brk-btn brk-btn--ghost" href={breakHref()}>← Torna al giradischi</a>
+      </header>
+      <LegacyImportPanel />
+      <section className="brk-panel">
+        <h2>Archivio audio e integrazione con THE CYPHER</h2>
+        <p className="brk-hint">
+          Tutte le versioni audio e i file caricati in THE BREAK restano preservati integralmente nel database e negli allegati locali,
+          e continuano a essere disponibili in THE CYPHER (sezione Flow) tramite i riferimenti <code>break:&lt;versionId&gt;</code>.
+        </p>
+      </section>
+    </div>
+  );
 }

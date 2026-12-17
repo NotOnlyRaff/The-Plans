@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { boolValue, intValue, objectValue, stringValue, uuidValue } from "../../mission/validation.js";
+import { boolValue, intValue, invalid, objectValue, stringValue, uuidValue } from "../../mission/validation.js";
 import { worldRoute, worldTransaction } from "../http.js";
-import { breakHistory, breakOverview, getBreak, insertBreak, listBreak, updateBreak } from "./store.js";
+import { bootstrapBookCollections, breakHistory, breakOverview, getBreak, insertBreak, listBreak, reorderBookCollections, updateBreak } from "./store.js";
 import { breakLock, parseBreakKind } from "./validation.js";
 
 export function registerBreakRoutes(app: FastifyInstance, pool: Pool) {
@@ -34,5 +34,13 @@ export function registerBreakRoutes(app: FastifyInstance, pool: Pool) {
     const version = intValue(body.expectedVersion, "versione attesa", 1, 2147483646);
     const archived = body.archived === undefined ? undefined : boolValue(body.archived, "archiviazione");
     return worldTransaction(pool, (db) => updateBreak(db, id, version, body, archived), breakLock);
+  });
+  worldRoute(app, "POST", `${prefix}/collections/bootstrap`, async () =>
+    worldTransaction(pool, (db) => bootstrapBookCollections(db), breakLock));
+  worldRoute(app, "POST", `${prefix}/collections/reorder`, async (request) => {
+    const body = objectValue(request.body);
+    if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > 100) invalid("Elenco raccolte non valido.");
+    const ids = body.ids.map((id) => uuidValue(id));
+    return worldTransaction(pool, (db) => reorderBookCollections(db, ids), breakLock);
   });
 }

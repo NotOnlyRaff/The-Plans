@@ -1,6 +1,6 @@
 export type BreakKind =
   | "module" | "week" | "activity" | "practice" | "root" | "listening" | "release"
-  | "analysis" | "library" | "technique" | "production" | "version" | "journal" | "glossary"
+  | "analysis" | "library" | "collection" | "technique" | "production" | "version" | "journal" | "glossary"
   | "settings" | "pattern" | "progression" | "sample" | "attempt" | "preset" | "legacy";
 
 export interface BreakInput {
@@ -31,6 +31,14 @@ export interface BreakAudio {
   mime: string;
   size: number;
   provenance: string;
+  createdAt: string;
+}
+
+export interface BreakCover {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
   createdAt: string;
 }
 

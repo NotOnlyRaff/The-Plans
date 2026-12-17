@@ -4,7 +4,7 @@ import { choice, dateValue, intValue, invalid, objectValue, stringValue, uuidVal
 export const breakArea = "musica";
 export const breakLock = 703041;
 export const breakKinds = [
-  "module", "week", "activity", "practice", "root", "listening", "release", "analysis", "library", "technique",
+  "module", "week", "activity", "practice", "root", "listening", "release", "analysis", "library", "collection", "technique",
   "production", "version", "journal", "glossary", "settings", "pattern", "progression", "sample", "attempt", "preset", "legacy",
 ] as const satisfies readonly BreakKind[];
 
@@ -18,10 +18,11 @@ const fields: Partial<Record<BreakKind, readonly string[]>> = {
   activity: ["parentKey", "catalogId", "position", "lab", "objective", "prerequisites", "exercise", "notation", "estimatedMinutes"],
   practice: ["discipline", "plannedMinutes", "actualMinutes", "result", "errors", "exercise"],
   root: ["period", "region", "genre", "type", "artist", "influences", "url"],
-  listening: ["catalogId", "artist", "objective", "observations", "questions", "result", "url", "audioId"],
-  release: ["catalogId", "artist", "year", "genre", "credits", "url", "audioId"],
+  listening: ["catalogId", "artist", "year", "itemType", "album", "coverUrl", "coverId", "objective", "observations", "questions", "result", "url", "audioId"],
+  release: ["catalogId", "artist", "year", "itemType", "album", "coverUrl", "coverId", "genre", "credits", "url", "audioId"],
   analysis: ["artist", "producer", "year", "bpm", "key", "meter", "structure", "drums", "bass", "groove", "harmony", "melody", "sample", "mix", "voice", "provenance", "url", "audioId"],
-  library: ["type", "author", "url", "catalogId"],
+  library: ["type", "author", "year", "url", "coverUrl", "coverId", "collectionIds", "catalogId"],
+  collection: ["slug", "position", "description"],
   technique: ["category", "vendor", "referenceVersion", "parameters", "mistakes", "exercise", "lab", "url"],
   production: ["type", "meter", "mood", "instruments", "plugins", "samples", "provenance"],
   version: ["stage", "audioId", "positions", "provenance"],
@@ -58,13 +59,23 @@ function dataValue(kind: BreakKind, value: unknown) {
   return Object.fromEntries(Object.entries(data).map(([key, entry]) => {
     if (!fields[kind]?.includes(key)) invalid("Campo musicale non disponibile per questa scheda.");
     if (entry === "" || entry === null) return [key, ""];
-    if (key === "url") return [key, webUrl(entry)];
-    if (key === "audioId") return [key, uuidValue(entry)];
+    if (key === "collectionIds") {
+      if (!Array.isArray(entry) || entry.length > 40) invalid("Elenco raccolte non valido.");
+      const ids = [...new Set(entry.map((item) => {
+        const id = stringValue(item, "raccolta", 100, true);
+        if (!/^[a-z0-9_-]+$/iu.test(id)) invalid("Identificativo raccolta non valido.");
+        return id;
+      }))];
+      return [key, ids];
+    }
+    if (key === "url" || key === "coverUrl") return [key, webUrl(entry)];
+    if (key === "audioId" || key === "coverId") return [key, uuidValue(entry)];
+    if (key === "itemType") return [key, choice(entry, ["album", "track"] as const, "tipo ascolto")];
     if (key.endsWith("Minutes")) return [key, intValue(Number(entry), "minuti", 0, 1440)];
     if (key === "bpm") return [key, intValue(Number(entry), "BPM", 20, 400)];
     if (key === "year") return [key, intValue(Number(entry), "anno", 1800, 2200)];
     if (key === "position") return [key, intValue(Number(entry), "ordine", 0, 100000)];
-    if (["catalogId", "parentKey", "nextActivityKey"].includes(key)) {
+    if (["catalogId", "parentKey", "nextActivityKey", "slug"].includes(key)) {
       const identifier = stringValue(entry, key, 100);
       if (!/^[a-z0-9_-]*$/iu.test(identifier)) invalid("Riferimento musicale non valido.");
       return [key, identifier];

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rmdir, unlink } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -12,8 +12,16 @@ import { invokeTool } from "../../src/ai/agency/tools.js";
 
 const database = process.env.THE_PLAN_BREAK_TEST_DATABASE_URL;
 
-describe.skipIf(!database)("THE BREAK · schede, storage e JARVIS su PostgreSQL isolato", () => {
-  it("persiste attività e versioni, serve audio locale e richiede conferma per le missioni", async () => {
+// Minimal valid 1x1 PNG buffer (header + IHDR chunk)
+const samplePng = Buffer.from([
+  137, 80, 78, 71, 13, 10, 26, 10,
+  0, 0, 0, 13, 73, 72, 68, 82,
+  0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0,
+  144, 119, 83, 222,
+]);
+
+describe.skipIf(!database)("THE BREAK · Biblioteca, copertine, audio CYPHER, Missioni e JARVIS su PostgreSQL isolato", () => {
+  it("persiste attività, raccolte libri multi-raccolta, copertine, ascolti, glossario, audio CYPHER e filtri missioni", async () => {
     const url = new URL(database!);
     if (url.hostname !== "127.0.0.1" || !/^\/audit(?:_break(?:_[a-z]+)?)?$/u.test(url.pathname)) throw new Error("Serve audit_break locale.");
     const pool = new pg.Pool({ connectionString: url.href });
@@ -23,7 +31,6 @@ describe.skipIf(!database)("THE BREAK · schede, storage e JARVIS su PostgreSQL 
     const originalDirectory = process.env.PLAN_ATTACHMENT_DIR;
     const directory = await mkdtemp(join(tmpdir(), "the-plan-audit-break-"));
     process.env.PLAN_ATTACHMENT_DIR = directory;
-    let audioId: string | undefined;
     async function add(kind: string, value: object) {
       const result = await app.inject({ method: "POST", url: `${prefix}/records/${kind}`, payload: value });
       expect(result.statusCode, result.body).toBe(201);
@@ -42,11 +49,80 @@ describe.skipIf(!database)("THE BREAK · schede, storage e JARVIS su PostgreSQL 
       const unknown = await app.inject({ method: "POST", url: `${prefix}/records/activity`, payload: { title: "Riferimento non valido", data: { parentKey: "w0-0", catalogId: "inesistente" } } });
       expect(unknown.statusCode).toBe(400);
 
+      // Biblioteca · Raccolte (Rap + Piano bootstrap, creazione, riordino) e Libri multi-raccolta
+      const bootRes = await app.inject({ method: "POST", url: `${prefix}/collections/bootstrap` });
+      expect(bootRes.statusCode, bootRes.body).toBe(200);
+      const initialCollections = bootRes.json<BreakItem[]>();
+      const rapCol = initialCollections.find((c) => c.title === "Rap") ?? await add("collection", { title: "Rap", data: { slug: "rap", position: 0 } });
+      const pianoCol = initialCollections.find((c) => c.title === "Piano") ?? await add("collection", { title: "Piano", data: { slug: "piano", position: 1 } });
+      const customCol = await add("collection", { title: `Teoria ${marker.slice(0, 6)}`, data: { position: 2 } });
+      const reorderRes = await app.inject({ method: "POST", url: `${prefix}/collections/reorder`, payload: { ids: [pianoCol.id, rapCol.id, customCol.id] } });
+      expect(reorderRes.statusCode, reorderRes.body).toBe(200);
+
+      // Upload copertina immagine locale (PNG valido + rifiuto 415 file non valido)
+      const badCover = await app.inject({
+        method: "POST",
+        url: `${prefix}/covers`,
+        headers: { "content-type": "application/octet-stream", "x-file-name": "fake.png" },
+        payload: Buffer.from("not-an-image"),
+      });
+      expect(badCover.statusCode).toBe(415);
+      const coverUpload = await app.inject({
+        method: "POST",
+        url: `${prefix}/covers`,
+        headers: { "content-type": "application/octet-stream", "x-file-name": "cover.png" },
+        payload: samplePng,
+      });
+      expect(coverUpload.statusCode, coverUpload.body).toBe(201);
+      const coverId = coverUpload.json<{ id: string }>().id;
+      const coverFetch = await app.inject({ method: "GET", url: `${prefix}/covers/${coverId}` });
+      expect(coverFetch.statusCode).toBe(200);
+      expect(coverFetch.headers["content-type"]).toBe("image/png");
+      expect(coverFetch.rawPayload).toEqual(samplePng);
+
+      // Libro appartenente a due raccolte con stato condiviso
+      const book = await add("library", {
+        title: `How to Rap ${marker.slice(0, 6)}`,
+        body: "Note di studio sul flow.",
+        state: "Da leggere",
+        data: { author: "Paul Edwards", year: 2009, coverId, collectionIds: [rapCol.id, pianoCol.id] },
+      });
+      expect(book.data.collectionIds).toEqual([rapCol.id, pianoCol.id]);
+      const bookUpdated = await app.inject({
+        method: "PATCH",
+        url: `${prefix}/record/${book.id}`,
+        payload: { expectedVersion: book.version, state: "Letto" },
+      });
+      expect(bookUpdated.statusCode, bookUpdated.body).toBe(200);
+      expect(bookUpdated.json<BreakItem>().state).toBe("Letto");
+      expect(bookUpdated.json<BreakItem>().data.collectionIds).toEqual([rapCol.id, pianoCol.id]);
+
+      // Ascolti (Album + Brano) & Glossario personale
+      const album = await add("release", {
+        title: `Illmatic ${marker.slice(0, 6)}`,
+        state: "Da ascoltare",
+        data: { artist: "Nas", year: 1994, itemType: "album", coverId },
+      });
+      expect(album.data.itemType).toBe("album");
+      const track = await add("listening", {
+        title: `N.Y. State of Mind ${marker.slice(0, 6)}`,
+        state: "Ascoltato",
+        data: { artist: "Nas", album: "Illmatic", itemType: "track" },
+      });
+      expect(track.data.album).toBe("Illmatic");
+      const term = await add("glossary", {
+        title: `Voicing ${marker.slice(0, 6)}`,
+        body: "Disposizione delle note di un accordo.",
+        data: { category: "Armonia", example: "Inversione di Do maggiore" },
+      });
+      expect(term.kind).toBe("glossary");
+
       const before = await app.inject(prefix + "/overview");
       await add("practice", { title: "Sessione", data: { plannedMinutes: 45, actualMinutes: 25 } });
       const overview = await app.inject(prefix + "/overview");
       expect(overview.json().actualMinutes - before.json().actualMinutes).toBe(25);
 
+      // Preservazione audio & versioni per THE CYPHER (break:<versionId>)
       const params = new URLSearchParams({ title: "Impulso sintetico", provenance: "Tono originale creato dalla suite" });
       const headers = { "content-type": "application/octet-stream", "x-file-name": "test.wav" };
       const rejected = await app.inject({ method: "POST", url: `${prefix}/audio?${params}`, headers, payload: Buffer.from("<html>") });
@@ -57,12 +133,37 @@ describe.skipIf(!database)("THE BREAK · schede, storage e JARVIS su PostgreSQL 
       wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(2, 40);
       const asset = await app.inject({ method: "POST", url: `${prefix}/audio?${params}`, headers, payload: wav });
       expect(asset.statusCode, asset.body).toBe(201);
-      audioId = asset.json().id;
+      const audioId = asset.json().id;
       await add("sample", { title: "Chop", data: { assetId: audioId, chops: [{ label: "A", from: 0, to: 0.000125 }] } });
       const clip = await app.inject({ url: `${prefix}/audio/${audioId}`, headers: { range: "bytes=0-7" } });
       expect(clip.statusCode).toBe(206);
       expect(clip.headers["content-range"]).toBe("bytes 0-7/46");
       expect(clip.rawPayload).toEqual(wav.subarray(0, 8));
+
+      // Missioni: conteggio deduplicato multi-area, filtro active/completed e areaId=none
+      const statsBefore = (await app.inject("/tasks/stats")).json<{ totalActive: number; totalUnassigned: number }>();
+      const multiAreaTask = await app.inject({
+        method: "POST",
+        url: "/tasks",
+        payload: { title: `Missione multi-area ${marker.slice(0, 6)}`, areaId: "musica", otherAreaIds: ["rap"] },
+      });
+      expect(multiAreaTask.statusCode, multiAreaTask.body).toBe(201);
+      const unassignedTask = await app.inject({
+        method: "POST",
+        url: "/tasks",
+        payload: { title: `Missione senza area ${marker.slice(0, 6)}` },
+      });
+      expect(unassignedTask.statusCode, unassignedTask.body).toBe(201);
+      const statsAfter = (await app.inject("/tasks/stats")).json<{ totalActive: number; totalUnassigned: number }>();
+      expect(statsAfter.totalActive - statsBefore.totalActive).toBe(2);
+      expect(statsAfter.totalUnassigned - statsBefore.totalUnassigned).toBe(1);
+      const noneList = (await app.inject("/tasks?active=true&areaId=none")).json<{ id: string }[]>();
+      expect(noneList.some((row) => row.id === unassignedTask.json().id)).toBe(true);
+      expect(noneList.some((row) => row.id === multiAreaTask.json().id)).toBe(false);
+      const musicActive = (await app.inject("/tasks?active=true&areaId=musica")).json<{ id: string }[]>();
+      expect(musicActive.some((row) => row.id === multiAreaTask.json().id)).toBe(true);
+      const rapActive = (await app.inject("/tasks?active=true&areaId=rap")).json<{ id: string }[]>();
+      expect(rapActive.some((row) => row.id === multiAreaTask.json().id)).toBe(true);
 
       const connection = await app.inject({ method: "POST", url: "/ai/connections", payload: { provider: "mock", label: `Audit Break ${marker}` } });
       expect(connection.statusCode, connection.body).toBe(201);
@@ -91,9 +192,7 @@ describe.skipIf(!database)("THE BREAK · schede, storage e JARVIS su PostgreSQL 
     } finally {
       if (originalDirectory === undefined) delete process.env.PLAN_ATTACHMENT_DIR;
       else process.env.PLAN_ATTACHMENT_DIR = originalDirectory;
-      if (audioId) await unlink(join(directory, "break", audioId)).catch(() => undefined);
-      await rmdir(join(directory, "break")).catch(() => undefined);
-      await rmdir(directory).catch(() => undefined);
+      await rm(directory, { recursive: true, force: true }).catch(() => undefined);
       await app.close();
       await pool.end();
     }

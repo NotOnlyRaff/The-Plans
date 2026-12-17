@@ -1,6 +1,7 @@
 import { Component, createElement, lazy, Suspense, useMemo, type ComponentType, type ReactNode } from "react";
 import { sectorHref, sectors } from "../cosmic/sectors";
 import { parseWorldRoute, worlds, type WorldProps } from "./registry";
+import { WorldMissionsView } from "./shell/WorldMissionsView";
 import { WorldShell } from "./shell/WorldShell";
 
 /** One lazy component per registered world, created once at module level (never during render). */
@@ -17,7 +18,7 @@ class WorldBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
 }
 
-/** Sprint 07 · renders `#/mondo/<id>/…`: shared shell, lazy world module, error boundary. */
+/** Sprint 07 / 07.11 · renders `#/mondo/<id>/…`: shared shell, unified Missioni view, lazy world module, error boundary. */
 export function WorldHost({ route }: { route: string }) {
   const parsed = useMemo(() => parseWorldRoute(route), [route]);
   if (!parsed?.world) {
@@ -25,12 +26,17 @@ export function WorldHost({ route }: { route: string }) {
   }
   const { world, path, query } = parsed;
   const sector = sectors.find((entry) => entry.id === world.areaId);
+  const top = path.split("/")[0] ?? "";
   return (
     <WorldShell world={world} path={path} areaHref={sector ? sectorHref(sector) : undefined}>
       <WorldBoundary resetKey={route}>
-        <Suspense fallback={<div className="world-shell__state" role="status">Apertura di {world.title}…</div>}>
-          {createElement(views.get(world.id)!, { path, query, route })}
-        </Suspense>
+        {top === "missioni" ? (
+          <WorldMissionsView world={world} sector={sector} />
+        ) : (
+          <Suspense fallback={<div className="world-shell__state" role="status">Apertura di {world.title}…</div>}>
+            {createElement(views.get(world.id)!, { path, query, route })}
+          </Suspense>
+        )}
       </WorldBoundary>
     </WorldShell>
   );

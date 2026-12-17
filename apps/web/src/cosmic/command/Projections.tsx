@@ -1,8 +1,9 @@
 import { Calendar } from "../../temporal/Calendar";
-import { lazy, Suspense, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
-import type { GlobalTaskStats, TaskSummary } from "@the-plan/contracts";
-import { useMissionData } from "../../missions/missionClient";
+import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
+import { sectors } from "../sectors";
+import { useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
 import { MissionProjection } from "./MissionProjection";
 import "./projection-content.css";
@@ -210,29 +211,190 @@ export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMissio
   }
 }
 
+const worldAreaMeta: Record<string, { world: string; short: string; accent: string }> = {
+  universita: { world: "THE ACADEMY", short: "Academy · Università", accent: "#439eff" },
+  lavoro: { world: "THE BRIEFCASE", short: "Briefcase · Lavoro", accent: "#f3b35d" },
+  musica: { world: "THE BREAK", short: "Break · Musica", accent: "#dfb860" },
+  rap: { world: "THE CYPHER", short: "Cypher · Rap", accent: "#eb64c2" },
+  "allenamento-fisico": { world: "THE BODY", short: "Body · Fisico", accent: "#61dcbc" },
+  "lavoro-mentale": { world: "THE MIND", short: "Mind · Equilibrio", accent: "#93e6fa" },
+};
+
+const mcStatusLabels: Record<TaskStatus, string> = {
+  TODO: "Da fare",
+  IN_PROGRESS: "In corso",
+  WAITING: "In attesa",
+  BLOCKED: "Bloccata",
+  COMPLETED: "Completata",
+  CANCELLED: "Annullata",
+};
+
+const mcPriorityLabels: Record<TaskPriority, string> = {
+  CRITICAL: "Critica",
+  HIGH: "Alta",
+  MEDIUM: "Normale",
+  LOW: "Bassa",
+};
+
+const pageStep = 15;
+
 function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => void }) {
+  const [scope, setScope] = useState<string>("all");
+  const [statusMode, setStatusMode] = useState<"active" | "completed">("active");
+  const [query, setQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(pageStep);
+
   const stats = useMissionData<GlobalTaskStats>("/tasks/stats");
-  const tasks = useMissionData<TaskSummary[]>("/tasks?view=priorities&order=importanza&limit=5");
+  const areaStats = useMissionData<Record<string, AreaTaskStats>>("/areas/stats");
+
+  const tasksPath = useMemo(() => {
+    const params = new URLSearchParams({ order: "importanza" });
+    if (statusMode === "active") params.set("active", "true");
+    else params.set("completed", "true");
+    if (scope !== "all") params.set("areaId", scope);
+    return `/tasks?${params}`;
+  }, [scope, statusMode]);
+
+  const tasks = usePagedMissions<TaskSummary>(tasksPath);
+
+  const filtered = useMemo(() => {
+    const list = tasks.data ?? [];
+    const term = query.trim().toLocaleLowerCase("it-IT");
+    if (!term) return list;
+    return list.filter((task) => task.title.toLocaleLowerCase("it-IT").includes(term));
+  }, [tasks.data, query]);
+
+  const shown = filtered.slice(0, visibleLimit);
+  const remaining = Math.max(0, filtered.length - shown.length);
+
+  function selectScope(next: string) {
+    setScope(next);
+    setVisibleLimit(pageStep);
+  }
+
+  function selectStatus(next: "active" | "completed") {
+    setStatusMode(next);
+    setVisibleLimit(pageStep);
+  }
+
+  const countForArea = (areaId: string) => {
+    const entry = areaStats.data?.[areaId];
+    if (!entry) return 0;
+    return statusMode === "active" ? entry.pendingTasks : entry.completedTasks;
+  };
+
+  const totalCount = statusMode === "active" ? stats.data?.totalActive : stats.data?.totalCompleted;
+  const unassignedCount = statusMode === "active" ? stats.data?.totalUnassigned : stats.data?.totalUnassignedCompleted;
+
   return (
     <div className="cc-mission">
-      <p className="cc-mission__status"><span aria-hidden="true" /> Dati missioni locali</p>
+      <div className="cc-mission__top">
+        <p className="cc-mission__status"><span aria-hidden="true" /> Missioni canoniche</p>
+        <div className="cc-mission__mode" role="group" aria-label="Stato missioni">
+          <button type="button" aria-pressed={statusMode === "active"} onClick={() => selectStatus("active")}>
+            Attive <span>{stats.data?.totalActive ?? "—"}</span>
+          </button>
+          <button type="button" aria-pressed={statusMode === "completed"} onClick={() => selectStatus("completed")}>
+            Completate <span>{stats.data?.totalCompleted ?? "—"}</span>
+          </button>
+        </div>
+      </div>
+
       {stats.error && <p role="alert">{stats.error}</p>}
-      {stats.loading && <p role="status">Caricamento…</p>}
-      <dl className="cc-mission__rows">
-        <div><dt><span className="cc-mission__marker" aria-hidden="true">01</span>Attivi</dt><dd>{stats.data?.totalActive ?? "—"}</dd></div>
-        <div><dt><span className="cc-mission__marker" aria-hidden="true">02</span>Completati</dt><dd>{stats.data?.totalCompleted ?? "—"}</dd></div>
-        <div><dt><span className="cc-mission__marker" aria-hidden="true">03</span>In corso</dt><dd>{stats.data?.totalInProgress ?? "—"}</dd></div>
-        <div><dt><span className="cc-mission__marker" aria-hidden="true">04</span>Priorità alta</dt><dd>{stats.data?.totalHighPriority ?? "—"}</dd></div>
-        <div><dt><span className="cc-mission__marker" aria-hidden="true">05</span>Scaduti</dt><dd>{stats.data?.totalOverdue ?? "—"}</dd></div>
+      {stats.loading && !stats.data && <p role="status">Caricamento…</p>}
+
+      <dl className="cc-mission__summary" aria-label="Riepilogo globale">
+        <div><dt>Attive</dt><dd>{stats.data?.totalActive ?? "—"}</dd></div>
+        <div><dt>In corso</dt><dd>{stats.data?.totalInProgress ?? "—"}</dd></div>
+        <div><dt>Priorità alta</dt><dd>{stats.data?.totalHighPriority ?? "—"}</dd></div>
+        <div><dt>Scadute</dt><dd>{stats.data?.totalOverdue ?? "—"}</dd></div>
+        <div><dt>Completate</dt><dd>{stats.data?.totalCompleted ?? "—"}</dd></div>
       </dl>
+
+      <div className="cc-mission__filters" role="group" aria-label="Filtra per mondo">
+        <button type="button" className="cc-mission__chip" aria-pressed={scope === "all"} onClick={() => selectScope("all")}>
+          Tutte <span>{totalCount ?? "—"}</span>
+        </button>
+        {sectors.map((sector) => {
+          const meta = worldAreaMeta[sector.id];
+          return (
+            <button
+              key={sector.id}
+              type="button"
+              className="cc-mission__chip"
+              aria-pressed={scope === sector.id}
+              onClick={() => selectScope(sector.id)}
+              title={`${meta?.world ?? sector.title} (${sector.title})`}
+            >
+              <i style={{ background: meta?.accent ?? sector.accent }} aria-hidden="true" />
+              {meta?.short ?? sector.title} <span>{areaStats.data ? countForArea(sector.id) : "—"}</span>
+            </button>
+          );
+        })}
+        <button type="button" className="cc-mission__chip" aria-pressed={scope === "none"} onClick={() => selectScope("none")}>
+          Senza area <span>{unassignedCount ?? "—"}</span>
+        </button>
+      </div>
+
+      <label className="cc-mission__search">
+        <span className="sr-only">Cerca missione</span>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => { setQuery(event.target.value); setVisibleLimit(pageStep); }}
+          placeholder="Cerca missione per titolo…"
+        />
+      </label>
+
       {tasks.error && <p role="alert">{tasks.error}</p>}
-      {/* Sprint 03.4.4 · a mission opens as a projection beside Mission Control; the link still works as a page link. */}
-      <ul className="cc-mission__task-list">{tasks.data?.map((task) => <li key={task.id}><a href={`#/task/${task.id}`} aria-label={`Apri ${task.title} come proiezione`}
-        onClick={(event) => {
-          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          onOpenMission(task.id);
-        }}>{task.title}</a></li>)}</ul>
+      {tasks.loading && !tasks.data && <p role="status">Caricamento elenco…</p>}
+
+      {!tasks.loading && filtered.length === 0 ? (
+        <p className="cc-mission__empty">
+          {query ? "Nessuna missione corrisponde alla ricerca." : statusMode === "completed" ? "Nessuna missione completata in questo filtro." : "Nessuna missione attiva in questo filtro."}
+        </p>
+      ) : (
+        <ul className="cc-mission__task-list">
+          {shown.map((task) => {
+            const meta = task.areaId ? worldAreaMeta[task.areaId] : undefined;
+            return (
+              <li key={task.id} className="cc-mission__task-item">
+                <a
+                  href={`#/task/${task.id}`}
+                  aria-label={`Apri ${task.title} come proiezione`}
+                  onClick={(event) => {
+                    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    onOpenMission(task.id);
+                  }}
+                >
+                  <span className="cc-mission__task-title">{task.title}</span>
+                  <span className="cc-mission__task-meta">
+                    <span className="cc-mission__task-world">
+                      <i style={{ background: meta?.accent ?? "#78b9c9" }} aria-hidden="true" />
+                      {meta ? meta.short : "Senza area"}
+                    </span>
+                    <span className="cc-mission__task-tag">{mcStatusLabels[task.status]}</span>
+                    <span className="cc-mission__task-tag">{mcPriorityLabels[task.priority]}</span>
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {remaining > 0 && (
+        <div className="cc-mission__pager">
+          <button type="button" onClick={() => setVisibleLimit((prev) => prev + pageStep)}>
+            Mostra altre ({remaining} rimanenti)
+          </button>
+          <button type="button" onClick={() => setVisibleLimit(filtered.length)}>
+            Mostra tutte
+          </button>
+        </div>
+      )}
+
       <a className="cc-mission__note" href="#/tasks">Apri Task Matrix ↗</a>
     </div>
   );

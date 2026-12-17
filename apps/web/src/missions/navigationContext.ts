@@ -36,11 +36,25 @@ export function subscribeOrigin(notify: () => void) {
   return () => { originListeners.delete(notify); };
 }
 
+const worldLabels: Record<string, string> = {
+  body: "THE BODY",
+  academy: "THE ACADEMY",
+  briefcase: "THE BRIEFCASE",
+  break: "THE BREAK",
+  cypher: "THE CYPHER",
+  mind: "THE MIND",
+};
+
 export function originLabel(route: string) {
   const path = route.split("?")[0];
   if (path === "#/calendar") return "Temporal Command";
   if (path === "#/tasks") return "Task Matrix";
   if (path?.startsWith("#/task/")) return "Missione";
+  if (path?.startsWith("#/mondo/")) {
+    const [, worldId = "", section = ""] = path.slice("#/".length).split("/");
+    const worldTitle = worldLabels[worldId];
+    if (worldTitle) return section === "missioni" ? `${worldTitle} · Missioni` : worldTitle;
+  }
   const sector = sectors.find((entry) => path === `#/settori/${entry.id}`);
   if (sector) return sector.title;
   if (path === "#/stato") return "Stato dei servizi";

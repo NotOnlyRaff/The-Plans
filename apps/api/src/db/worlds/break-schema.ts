@@ -22,7 +22,7 @@ export const breakItems = thePlan.table("break_items", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  check("break_kind_values", sql`${table.kind} in ('module','week','activity','practice','root','listening','release','analysis','library','technique','production','version','journal','glossary','settings','pattern','progression','sample','attempt','preset','legacy')`),
+  check("break_kind_values", sql`${table.kind} in ('module','week','activity','practice','root','listening','release','analysis','library','collection','technique','production','version','journal','glossary','settings','pattern','progression','sample','attempt','preset','legacy')`),
   check("break_title_length", sql`length(btrim(${table.title})) between 1 and 200`),
   check("break_data_object", sql`jsonb_typeof(${table.data}) = 'object'`),
   check("break_project_required", sql`${table.kind} NOT IN ('production','version') OR ${table.projectId} IS NOT NULL`),
@@ -50,3 +50,11 @@ export const breakAudioFiles = thePlan.table("break_audio_files", {
   provenance: text("provenance").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [check("break_audio_size", sql`${table.size} between 1 and 25165824`)]);
+
+export const breakCoverFiles = thePlan.table("break_cover_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  filename: text("filename").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [check("break_cover_size", sql`${table.size} between 1 and 8388608`)]);

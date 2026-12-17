@@ -39,9 +39,13 @@ export async function listTasks(db: Queryable, filter: Record<string, unknown> =
   const args: unknown[] = [];
   function bind(value: unknown) { return "$" + args.push(value); }
   conditions.push(filter.trash === "true" ? "t.deleted_at is not null" : "t.deleted_at is null");
-  if (filter.active === true) conditions.push(activeStatus);
-  if (filter.completed === true) conditions.push("t.status='COMPLETED'");
-  if (filter.areaId) conditions.push(`exists (select 1 from membership m where m.id=t.id and m.area_id=${bind(choice(filter.areaId, areaIds, "area"))})`);
+  if (filter.active === true || filter.active === "true") conditions.push(activeStatus);
+  if (filter.completed === true || filter.completed === "true") conditions.push("t.status='COMPLETED'");
+  if (filter.areaId === "none") {
+    conditions.push("not exists (select 1 from membership m where m.id=t.id)");
+  } else if (filter.areaId) {
+    conditions.push(`exists (select 1 from membership m where m.id=t.id and m.area_id=${bind(choice(filter.areaId, areaIds, "area"))})`);
+  }
   for (const [field, column] of Object.entries({ projectId: "project_id", goalId: "goal_id", topicId: "topic_id", parentId: "parent_id" })) {
     if (filter[field]) conditions.push(`t.${column}=${bind(uuidValue(filter[field]))}`);
   }
@@ -150,13 +154,24 @@ export async function areaStats(db: Queryable) {
 }
 
 export async function globalStats(db: Queryable) {
-  const { rows } = await db.query<{ totalActive: number; totalCompleted: number; totalInProgress: number; totalHighPriority: number; totalOverdue: number; totalCancelled: number }>(`
+  const { rows } = await db.query<{
+    totalActive: number;
+    totalCompleted: number;
+    totalInProgress: number;
+    totalHighPriority: number;
+    totalOverdue: number;
+    totalCancelled: number;
+    totalUnassigned: number;
+    totalUnassignedCompleted: number;
+  }>(`with membership as (${areaMembership})
     select count(*) filter(where ${activeStatus})::int as "totalActive",
       count(*) filter(where t.status='COMPLETED')::int as "totalCompleted",
       count(*) filter(where t.status='IN_PROGRESS')::int as "totalInProgress",
       count(*) filter(where ${activeStatus} and t.priority in ('CRITICAL','HIGH'))::int as "totalHighPriority",
       count(*) filter(where ${isOverdue})::int as "totalOverdue",
-      count(*) filter(where t.status='CANCELLED')::int as "totalCancelled"
+      count(*) filter(where t.status='CANCELLED')::int as "totalCancelled",
+      count(*) filter(where ${activeStatus} and not exists (select 1 from membership m where m.id=t.id))::int as "totalUnassigned",
+      count(*) filter(where t.status='COMPLETED' and not exists (select 1 from membership m where m.id=t.id))::int as "totalUnassignedCompleted"
     from the_plan.tasks t where t.deleted_at is null`);
   return rows[0];
 }
