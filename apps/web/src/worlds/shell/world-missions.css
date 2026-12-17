@@ -379,8 +379,15 @@
 [data-world="cypher"] .world-missions__title { font: 400 1.12rem/1.4 var(--world-serif); }
 [data-world="cypher"] .world-missions__empty { border: 0; background: none; }
 
-/* Warm Analog refinement specifically inside THE BREAK */
-[data-world="break"] .world-missions {
+/* Warm Analog Listening Room harmony strictly inside THE BREAK */
+[data-world="break"] .world-missions,
+.world-missions[data-world-missions="break"] {
+  --world-accent: #dfb860;
+  --world-ink: #f3ebd9;
+  --world-muted: #a9a393;
+  --world-line: rgba(243, 235, 217, 0.10);
+  --world-panel: #20211b;
+  --world-panel-strong: #1b1c17;
   width: min(100% - 2rem, 74rem);
 }
 
@@ -392,16 +399,67 @@
   border-color: rgba(243, 235, 217, 0.10);
 }
 
+[data-world="break"] .world-missions__item:hover {
+  border-color: rgba(223, 184, 96, 0.34);
+  background: #25261f;
+}
+
+[data-world="break"] .world-missions__link {
+  border-color: rgba(243, 235, 217, 0.16);
+  background: rgba(243, 235, 217, 0.03);
+  color: #f3ebd9;
+}
+
+[data-world="break"] .world-missions__link:hover {
+  border-color: rgba(223, 184, 96, 0.55);
+  background: rgba(223, 184, 96, 0.09);
+  color: #dfb860;
+}
+
 [data-world="break"] .world-missions__quick-input input,
 [data-world="break"] .world-missions__search input {
   background: #141411;
   border-color: rgba(243, 235, 217, 0.16);
+  color: #f3ebd9;
 }
 
 [data-world="break"] .world-missions__submit {
   background: #dfb860;
   border-color: #dfb860;
-  color: #141411;
+  color: #151612;
+}
+
+[data-world="break"] .world-missions__tabs button[aria-pressed="true"] {
+  background: rgba(223, 184, 96, 0.15);
+  color: #f3ebd9;
+  box-shadow: inset 0 0 0 1px rgba(223, 184, 96, 0.36);
+}
+
+[data-world="break"] .world-missions__badge {
+  border-color: rgba(243, 235, 217, 0.14);
+  color: #a9a393;
+}
+
+[data-world="break"] .world-missions__badge--in_progress {
+  border-color: rgba(223, 184, 96, 0.45);
+  color: #dfb860;
+}
+
+[data-world="break"] .world-missions__badge--completed {
+  border-color: rgba(159, 182, 138, 0.48);
+  color: #9fb68a;
+}
+
+[data-world="break"] .world-missions__open-detail,
+[data-world="break"] .world-missions__project {
+  border-color: rgba(243, 235, 217, 0.14);
+  color: #a9a393;
+}
+
+[data-world="break"] .world-missions__open-detail:hover,
+[data-world="break"] .world-missions__project:hover {
+  border-color: rgba(223, 184, 96, 0.5);
+  color: #dfb860;
 }
 
 @media (max-width: 720px) {

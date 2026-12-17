@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TaskPriority, TaskStatus, TaskSummary, WorldProject } from "@the-plan/contracts";
 import type { Sector } from "../../cosmic/sectors";
-import { sectorHref } from "../../cosmic/sectors";
 import { mutateMission, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { projectionHref } from "../../missions/navigationContext";
-import type { WorldManifest } from "../registry";
+import { worldHref, type WorldManifest } from "../registry";
+import { WorldMissionSheet } from "./WorldMissionSheet";
 import "./world-missions.css";
 
 const statusLabels: Record<TaskStatus, string> = {
@@ -31,12 +31,28 @@ function isTaskActive(status: TaskStatus) {
   return status !== "COMPLETED" && status !== "CANCELLED";
 }
 
+export function worldMissionHref(worldId: string, taskParam?: string) {
+  return worldHref(worldId, "missioni", taskParam ? { task: taskParam } : undefined);
+}
+
 /**
+ * Sprint 07.11 / 07.11.1 · In-world Missioni view shared across all 6 Personal Worlds.
  * `initialTitle` and `initialProjectId` prepare the quick field when a world sends the user here with a mission in mind
- * (THE CYPHER: from a figure, a text or a project). Nothing is created until the user confirms.
+ * (THE CYPHER: from a figure, a text or a project). Clicking a mission opens the editorial overlay `WorldMissionSheet`
+ * via `?task=<id>` (or `?task=new`) while keeping the world's list live in the background.
  */
-export function WorldMissionsView({ world, sector, initialTitle = "", initialProjectId = null }: {
-  world: WorldManifest; sector?: Sector; initialTitle?: string; initialProjectId?: string | null;
+export function WorldMissionsView({
+  world,
+  sector,
+  activeTask = null,
+  initialTitle = "",
+  initialProjectId = null,
+}: {
+  world: WorldManifest;
+  sector?: Sector;
+  activeTask?: string | null;
+  initialTitle?: string;
+  initialProjectId?: string | null;
 }) {
   const { data: tasks, loading, error: loadError } = usePagedMissions<TaskSummary>(
     `/tasks?areaId=${encodeURIComponent(world.areaId)}&order=importanza`,
@@ -51,6 +67,25 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const prevActiveTask = useRef<string | null>(activeTask);
+
+  useEffect(() => {
+    if (prevActiveTask.current && !activeTask && returnFocusRef.current) {
+      returnFocusRef.current.focus({ preventScroll: true });
+      returnFocusRef.current = null;
+    }
+    prevActiveTask.current = activeTask;
+  }, [activeTask]);
+
+  const openSheet = useCallback((taskParam: string, trigger?: HTMLElement | null) => {
+    if (trigger) returnFocusRef.current = trigger;
+    window.location.hash = worldMissionHref(world.id, taskParam);
+  }, [world.id]);
+
+  const closeSheet = useCallback(() => {
+    window.location.hash = worldMissionHref(world.id);
+  }, [world.id]);
 
   const counts = useMemo(() => {
     const list = tasks ?? [];
@@ -124,14 +159,17 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
           <h1 id="page-title" tabIndex={-1}>Missioni</h1>
         </div>
         <div className="world-missions__head-links">
-          <a className="world-missions__link" href={`#/mission/new?area=${encodeURIComponent(world.areaId)}`}>
-            Nuova con dettagli
+          <a
+            className="world-missions__link"
+            href={worldMissionHref(world.id, "new")}
+            onClick={(event) => {
+              if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              openSheet("new", event.currentTarget);
+            }}
+          >
+            + Nuova con dettagli
           </a>
-          {sector && (
-            <a className="world-missions__link world-missions__link--muted" href={sectorHref(sector)}>
-              Progetti e area ↗
-            </a>
-          )}
         </div>
       </header>
 
@@ -209,6 +247,7 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
         <ul className="world-missions__list">
           {visible.map((task) => {
             const done = task.status === "COMPLETED";
+            const sheetHref = worldMissionHref(world.id, task.id);
             return (
               <li key={task.id} className={`world-missions__item ${done ? "world-missions__item--done" : ""}`}>
                 <button
@@ -223,7 +262,15 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
                 </button>
 
                 <div className="world-missions__content">
-                  <a className="world-missions__title" href={`#/task/${task.id}`}>
+                  <a
+                    className="world-missions__title"
+                    href={sheetHref}
+                    onClick={(event) => {
+                      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      openSheet(task.id, event.currentTarget);
+                    }}
+                  >
                     {task.title}
                   </a>
                   <div className="world-missions__meta">
@@ -252,8 +299,13 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
                 <div className="world-missions__row-actions">
                   <a
                     className="world-missions__open-detail"
-                    href={`#/task/${task.id}`}
-                    aria-label={`Apri dettagli di ${task.title}`}
+                    href={sheetHref}
+                    aria-label={`Apri scheda di ${task.title}`}
+                    onClick={(event) => {
+                      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      openSheet(task.id, event.currentTarget);
+                    }}
                   >
                     Dettagli
                   </a>
@@ -270,6 +322,17 @@ export function WorldMissionsView({ world, sector, initialTitle = "", initialPro
             );
           })}
         </ul>
+      )}
+
+      {activeTask && (
+        <WorldMissionSheet
+          world={world}
+          taskParam={activeTask}
+          initialProjectId={projectId}
+          onClose={closeSheet}
+          onOpenTask={(nextId) => openSheet(nextId)}
+          onNotice={setNotice}
+        />
       )}
     </main>
   );

@@ -1,5 +1,11 @@
 # Stato di THE PLAN
 
+## Sprint 07.11.1 · Nuova Scheda Missione in Overlay Armonioso & Pulizia Missioni (chiuso localmente su `dev`)
+
+- **Pulizia `WorldMissionsView`:** rimosso definitivamente il link esterno `Progetti e area ↗`; `+ Nuova con dettagli` e il clic su qualunque missione/«Dettagli» mantengono l'utente dentro il mondo corrente aprendo la scheda in overlay (`#/mondo/<worldId>/missioni?task=<id>` / `?task=new`), preservando montata e visibile la lista del mondo in sottofondo (`WorldHost` non rimonta la vista al cambio di `?task`). Palette *Warm Analog Listening Room* armonizzata in `[data-world-missions="break"]` senza blu/ciano freddi; intatte le integrazioni CYPHER (`initialTitle`, `initialProjectId`, `projectTitles`).
+- **Nuova `WorldMissionSheet` (`apps/web/src/worlds/shell/WorldMissionSheet.tsx`):** dossier editoriale unico senza 7 tab burocratiche — spunta circolare tattile + titolo editabile inline, striscia rapida a 4 proprietà (`Stato`, `Priorità`, `Scadenza`, `Pianificata il`), Descrizione e Appunti operativi, Sotto-missioni/Passi con spunta e creazione inline live, Link & Risorse cliccabili `↗`, Etichette, accordion chiuso `Opzioni avanzate` (durata stimata, altre aree, link discreto *Apri nel Reattore ◈*), footer con `Sposta nel Cestino` a conferma inline e `Salva modifiche` / `Crea missione` con gestione versione `409` senza perdita bozza. `TaskDetail.tsx` invariato per Task Matrix e proiezioni del Reattore.
+- **Verifiche:** `pnpm lint`, `pnpm typecheck`, `pnpm check:infra` (`23/23` API + `7/7` Web), `pnpm --filter @the-plan/web test` (`189/189` su 24 file, inclusi 4 nuovi test in `world-missions.test.tsx`), `pnpm build` e Visual QA browser su ambiente sintetico isolato `audit_qa` Desktop `1440×900` e Mobile `390×844` (`0` errori console, `0` HTTP 4xx/5xx, `0` overflow mobile, aggiornamento live in background e chiusura `Esc`/`✕`).
+
 ## Sprint 07.12 · Redesign di THE CYPHER: Studio, Taccuino, Retorica, Missioni (chiuso localmente su `dev`)
 
 - **Struttura:** una sola barra con quattro destinazioni. Rimossi dal frontend `freestyle/`, `mic/`, `flow/`, `lexicon/`, `journal/`, `archives/`, `artist/`, `Dashboard`, `RecordForm`, Idea Bank, Workshop e il generatore di rime. Gli indirizzi dismessi reindirizzano. Tabelle, dati, migrazioni e route API preesistenti non sono stati toccati.
