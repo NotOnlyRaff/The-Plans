@@ -51,6 +51,22 @@
   background: rgba(12, 10, 15, 0.66);
 }
 
+/* Lunar Stillness calm indigo harmony for THE MIND */
+.wms-backdrop[data-wms-world="mind"] {
+  --wms-bg: #0a1024;
+  --wms-surface: #111936;
+  --wms-field: #070b18;
+  --wms-line: rgba(186, 208, 248, 0.14);
+  --wms-line-strong: rgba(186, 208, 248, 0.22);
+  --wms-ink: #e7effc;
+  --wms-muted: #93a6c5;
+  --wms-accent: #9bb8ff;
+  --wms-accent-ink: #070b18;
+  --wms-sage: #8ddbc9;
+  --wms-danger: #d8a5b4;
+  background: rgba(5, 8, 18, 0.66);
+}
+
 .wms-sheet {
   width: min(100%, 42rem);
   max-height: min(90dvh, 54rem);

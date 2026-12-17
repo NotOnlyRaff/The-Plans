@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MindCompanionMode, MindCompanionResponse, MindEntry } from "@the-plan/contracts/world-mind";
 import type { WorldPage } from "@the-plan/contracts/world-registry";
-import { askReflectiveCompanion, base, COMPANION_MODES, discreetText, ROOM_LABELS, useData } from "../api";
+import { askReflectiveCompanion, base, COMPANION_MODES, discreetText, useData } from "../api";
 
 export function CompanionPanel({
   discreet,
@@ -13,12 +13,20 @@ export function CompanionPanel({
   const [mode, setMode] = useState<MindCompanionMode>("listen");
   const [prompt, setPrompt] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [includeObservatory, setIncludeObservatory] = useState(false);
   const [result, setResult] = useState<MindCompanionResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Only explicitly shared entries are selectable for Reflective Companion
   const shared = useData<WorldPage<MindEntry>>(`${base}/entries?shared=true&limit=25`);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const toggleEntry = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(0, 6)));
@@ -32,31 +40,40 @@ export function CompanionPanel({
         mode,
         prompt: prompt.trim(),
         entryIds: selectedIds,
+        includeObservatory,
       });
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Richiesta a JARVIS Reflective Companion non riuscita.");
+      setError(err instanceof Error ? err.message : "Richiesta a JARVIS non riuscita.");
     } finally {
       setLoading(false);
     }
   };
 
+  const sharedItems = shared.data?.items ?? [];
+
   return (
-    <div className="mind-drawer-backdrop" role="dialog" aria-modal="true" aria-label="JARVIS Reflective Companion" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="mind-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="JARVIS Reflective Companion"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <div className="mind-drawer">
-        <div className="mind-row" style={{ justifyContent: "space-between" }}>
+        <div className="mind-drawer__head">
           <div>
-            <div className="mind-eyebrow">Unico JARVIS · Modalità Riflessiva</div>
-            <h2 className="mind-title" style={{ fontSize: "1.35rem" }}>Reflective Companion</h2>
+            <p className="mind-eyebrow">JARVIS · RIFLESSIONE</p>
+            <h2 className="mind-card-title">Reflective Companion</h2>
           </div>
-          <button type="button" className="mind-btn" onClick={onClose}>Chiudi</button>
+          <button type="button" className="mind-icon-close" onClick={onClose} aria-label="Chiudi JARVIS">✕</button>
         </div>
 
-        <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.84rem" }}>
-          Interviene solo quando lo chiedi tu. Non legge il diario in automatico, non formula diagnosi e non è un terapeuta.
+        <p className="mind-calm-empty">
+          Interviene solo quando lo chiedi tu. Non accede automaticamente alle tue annotazioni, non formula diagnosi e non è un terapeuta.
         </p>
 
-        <div className="mind-chips" role="radiogroup" aria-label="Modalità di JARVIS Reflective Companion">
+        <div className="mind-chips" role="radiogroup" aria-label="Modalità di ascolto">
           {COMPANION_MODES.map((m) => (
             <button
               key={m.id}
@@ -71,32 +88,32 @@ export function CompanionPanel({
             </button>
           ))}
         </div>
-        <div style={{ fontSize: "0.8rem", color: "var(--mind-silver)" }}>
-          {COMPANION_MODES.find((m) => m.id === mode)?.description}
-        </div>
 
-        <label className="mind-label">
-          Cosa desideri portare in riflessione?
+        <p className="mind-calm-empty" style={{ marginTop: "-0.35rem" }}>
+          {COMPANION_MODES.find((m) => m.id === mode)?.description}
+        </p>
+
+        <label className="mind-field-block">
+          <span className="mind-field-caption">Cosa desideri portare in riflessione?</span>
           <textarea
             className="mind-textarea"
             rows={4}
-            placeholder="Scrivi un pensiero, una domanda o un dubbio…"
+            placeholder="Scrivi un pensiero, una domanda o un momento che vuoi chiarire…"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
         </label>
 
-        <div className="mind-panel--subtle mind-stack" style={{ gap: "0.45rem" }}>
-          <span style={{ fontSize: "0.8rem", color: "var(--mind-silver)" }}>
-            Voci esplicitamente condivise con JARVIS ({shared.data?.items.length ?? 0})
-          </span>
-          {!shared.data || shared.data.items.length === 0 ? (
-            <span style={{ fontSize: "0.78rem", color: "var(--world-muted)" }}>
-              Nessuna voce è condivisa (tutte restano private). Puoi comunque riflettere usando solo il messaggio qui sopra.
-            </span>
-          ) : (
+        <label className="mind-check">
+          <input type="checkbox" checked={includeObservatory} onChange={(e) => setIncludeObservatory(e.target.checked)} />
+          <span>Includi solo le annotazioni dell&apos;Observatory esplicitamente autorizzate</span>
+        </label>
+
+        {sharedItems.length > 0 && (
+          <div className="mind-drawer__card">
+            <span className="mind-field-caption">Note d&apos;archivio autorizzate ({sharedItems.length})</span>
             <div className="mind-chips">
-              {shared.data.items.map((item) => (
+              {sharedItems.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -104,45 +121,39 @@ export function CompanionPanel({
                   onClick={() => toggleEntry(item.id)}
                 >
                   {selectedIds.includes(item.id) ? "✓ " : ""}
-                  {discreetText(item.title || "(Senza titolo)", discreet, "Voce condivisa")} ({ROOM_LABELS[item.room]})
+                  {discreetText(item.title || "Nota riservata", discreet, "Nota riservata")}
                 </button>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        {error && <div className="mind-alert" role="alert">{error}</div>}
+        {error && <div className="mind-notice mind-notice--soft" role="alert">{error}</div>}
 
         <button
           type="button"
           className="mind-btn mind-btn--primary"
-          disabled={loading || (!prompt.trim() && selectedIds.length === 0)}
+          disabled={loading || (!prompt.trim() && selectedIds.length === 0 && !includeObservatory)}
           onClick={() => void handleAsk()}
         >
           {loading ? "Riflessione in corso…" : `Chiedi a JARVIS (${mode})`}
         </button>
 
         {result && (
-          <div className={result.safetyNotice ? "mind-alert mind-stack" : "mind-panel--subtle mind-stack"} role="status">
-            <strong>{result.safetyNotice ? "Avviso di supporto e sicurezza" : `JARVIS · ${result.mode}`}</strong>
-            <p style={{ margin: 0, lineHeight: 1.55, fontSize: "0.9rem" }}>{result.response}</p>
+          <div className={result.safetyNotice ? "mind-notice mind-notice--soft mind-stack" : "mind-drawer__card"} role="status">
+            <strong className="mind-drawer__label">
+              {result.safetyNotice ? "Supporto e attenzione" : `JARVIS · ${result.mode}`}
+            </strong>
+            <p className="mind-companion__reply">{result.response}</p>
             {result.questions.length > 0 && (
-              <div>
-                <div style={{ fontSize: "0.78rem", color: "var(--mind-silver)", marginBottom: "0.3rem" }}>Domande aperte (facoltative):</div>
-                <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.86rem", lineHeight: 1.5 }}>
+              <div className="mind-stack" style={{ gap: "0.35rem" }}>
+                <span className="mind-field-caption">Domande aperte (facoltative)</span>
+                <ul className="mind-companion__list">
                   {result.questions.map((q, idx) => <li key={idx}>{q}</li>)}
                 </ul>
               </div>
             )}
-            {result.suggestedLinks.length > 0 && (
-              <div>
-                <div style={{ fontSize: "0.78rem", color: "var(--mind-silver)", marginBottom: "0.3rem" }}>Collegamenti da valutare manualmente:</div>
-                <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.82rem" }}>
-                  {result.suggestedLinks.map((s, idx) => <li key={idx}>{s.reason}</li>)}
-                </ul>
-              </div>
-            )}
-            <div style={{ fontSize: "0.74rem", color: "var(--world-muted)" }}>{result.disclaimer}</div>
+            <p className="mind-companion__disclaimer">{result.disclaimer}</p>
           </div>
         )}
       </div>

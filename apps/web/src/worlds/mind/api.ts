@@ -4,11 +4,6 @@ import type {
   MindCompanionResponse,
   MindDatePrecision,
   MindEntry,
-  MindEntryKind,
-  MindGroupKind,
-  MindLinkRelation,
-  MindRoom,
-  MindSourceKind,
 } from "@the-plan/contracts/world-mind";
 import { missionRequest, mutateMission, useMissionData } from "../../missions/missionClient";
 import { worldHref } from "../registry";
@@ -21,165 +16,71 @@ export function mutate<T = unknown>(url: string, opts: { method: "POST" | "PUT" 
 }
 export const useData = useMissionData;
 
-export interface MindRoomMeta {
-  id: string;
-  dataRoom?: MindRoom;
+export interface SanctuaryZone {
+  id: "quiet" | "observatory" | "missioni";
   path: string;
-  title: string;
-  subtitle: string;
-  essence: string;
+  label: string;
+  cta: string;
+  sculpturePart: string;
+  whisper: string;
   accent: string;
-  /** Position on the 800×460 Mind Palace architectural map. */
-  x: number;
-  y: number;
+  /** Natural focal coordinate (%) over the 4:3 Sanctuary artwork. */
+  xPct: number;
+  yPct: number;
 }
 
-export const MIND_PALACE_ROOMS: readonly MindRoomMeta[] = [
+export const SANCTUARY_ZONES: readonly SanctuaryZone[] = [
   {
-    id: "observatory", path: "observatory", title: "The Observatory",
-    subtitle: "Osservazione del tuo equilibrio", essence: "Annotazioni volontarie, andamenti descrittivi e contesto.",
-    accent: "#93c5fd", x: 185, y: 105,
+    id: "quiet",
+    path: "quiet",
+    label: "Quiet Room",
+    cta: "Entra in Quiet Room",
+    sculpturePart: "Sfera lunare",
+    whisper: "Fermati. Respira. Nessun obiettivo, solo quiete.",
+    accent: "#9bb8ff",
+    xPct: 50,
+    yPct: 40.5,
   },
   {
-    id: "mirror", dataRoom: "mirror", path: "mirror", title: "The Mirror",
-    subtitle: "Conoscenza di sé", essence: "Identità, desideri, dubbi, paure e cambiamenti personali.",
-    accent: "#c4b5fd", x: 400, y: 74,
+    id: "observatory",
+    path: "observatory",
+    label: "Observatory",
+    cta: "Apri Observatory",
+    sculpturePart: "Anelli dell’astrolabio",
+    whisper: "Ascolta il tuo equilibrio con gentilezza, senza giudicarti.",
+    accent: "#b7a3f7",
+    xPct: 60.5,
+    yPct: 31.5,
   },
   {
-    id: "journal", dataRoom: "journal", path: "journal", title: "The Journal",
-    subtitle: "Diario personale", essence: "Scrittura libera e immersiva, bozze, archivio e allegati.",
-    accent: "#a5b4fc", x: 615, y: 105,
-  },
-  {
-    id: "universe", dataRoom: "thought", path: "universe", title: "The Thought Space",
-    subtitle: "Thought Universe", essence: "Stelle, costellazioni, nebulose, orbite e collegamenti manuali.",
-    accent: "#7dd3fc", x: 675, y: 245,
-  },
-  {
-    id: "philosophy", dataRoom: "philosophy", path: "philosophy", title: "The Philosophy Room",
-    subtitle: "Biblioteca interiore", essence: "Valori, principi, citazioni con fonte e domande esistenziali.",
-    accent: "#d8b4fe", x: 580, y: 375,
-  },
-  {
-    id: "memory", dataRoom: "memory", path: "memory", title: "The Memory Palace",
-    subtitle: "Memoria e sogni", essence: "Ricordi significativi, date approssimative e archivio dei sogni.",
-    accent: "#99f6e4", x: 400, y: 402,
-  },
-  {
-    id: "quiet", dataRoom: "quiet", path: "quiet", title: "The Quiet Room",
-    subtitle: "Spazio di silenzio", essence: "Silenzio, respiro regolabile, presenza e pausa senza obiettivi.",
-    accent: "#cbd5e1", x: 220, y: 375,
-  },
-  {
-    id: "connection", dataRoom: "connection", path: "connection", title: "The Connection Room",
-    subtitle: "Relazioni e confini", essence: "Riflessioni volontarie su relazioni, aspettative e conversazioni.",
-    accent: "#f0abfc", x: 125, y: 245,
+    id: "missioni",
+    path: "missioni",
+    label: "Missioni",
+    cta: "Missioni",
+    sculpturePart: "Specchio d’acqua",
+    whisper: "Piccoli passi intenzionali per prenderti cura di te.",
+    accent: "#8ddbc9",
+    xPct: 50,
+    yPct: 61.5,
   },
 ];
-
-export const ROOM_LABELS: Record<MindRoom, string> = {
-  journal: "The Journal",
-  mirror: "The Mirror",
-  thought: "Thought Universe",
-  philosophy: "Philosophy Room",
-  memory: "Memory Palace",
-  connection: "Connection Room",
-  quiet: "Quiet Room",
-};
-
-export const KIND_LABELS: Record<MindEntryKind, string> = {
-  page: "Pagina",
-  reflection: "Riflessione",
-  draft: "Bozza",
-  identity: "Identità",
-  desire: "Desiderio",
-  fear: "Paura",
-  aspiration: "Aspirazione",
-  belief: "Convinzione",
-  doubt: "Dubbio",
-  conflict: "Conflitto interiore",
-  viewpoint: "Punto di vista",
-  change: "Cambiamento",
-  star: "Pensiero",
-  value: "Valore",
-  principle: "Principio",
-  quote: "Citazione",
-  question: "Domanda esistenziale",
-  contradiction: "Contraddizione",
-  vision: "Visione della vita",
-  dialogue: "Dialogo interiore",
-  idea: "Idea da libro o esperienza",
-  memory: "Ricordo",
-  dream: "Sogno",
-  relationship: "Relazione",
-  experience: "Esperienza condivisa",
-  expectation: "Aspettativa",
-  boundary: "Confine personale",
-  conversation: "Conversazione",
-  contemplation: "Contemplazione",
-};
-
-export const SOURCE_KIND_LABELS: Record<MindSourceKind, string> = {
-  original: "Riflessione originale",
-  quote: "Citazione",
-  book: "Libro o lettura",
-  experience: "Esperienza vissuta",
-  dialogue: "Dialogo",
-};
-
-export const DATE_PRECISION_LABELS: Record<MindDatePrecision, string> = {
-  exact: "Data esatta",
-  approximate: "Periodo approssimativo",
-  unknown: "Data sconosciuta",
-};
-
-export const LINK_RELATION_LABELS: Record<MindLinkRelation, string> = {
-  relates: "In relazione con",
-  echoes: "Richiama",
-  contrasts: "Contrasta con",
-  inspires: "Ispira",
-  grounds: "Radica in",
-  questions: "Mette in domanda",
-  links: "Collegato a",
-};
-
-export const GROUP_KIND_LABELS: Record<MindGroupKind, { label: string; meaning: string }> = {
-  constellation: { label: "Costellazione", meaning: "Gruppo di pensieri correlati" },
-  nebula: { label: "Nebulosa", meaning: "Argomento ancora in esplorazione" },
-  orbit: { label: "Orbita", meaning: "Tema ricorrente definito da te" },
-};
 
 export const COMPANION_MODES: readonly { id: MindCompanionMode; label: string; description: string }[] = [
   { id: "listen", label: "Listen", description: "Ti accompagna nella riflessione senza imporre soluzioni." },
   { id: "reflect", label: "Reflect", description: "Propone domande aperte per approfondire con calma." },
-  { id: "organize", label: "Organize", description: "Aiuta a mettere ordine nei pensieri e suggerisce collegamenti." },
+  { id: "organize", label: "Organize", description: "Aiuta a mettere ordine nei pensieri e suggerisce passi gentili." },
   { id: "explore", label: "Explore", description: "Apre prospettive diverse senza presentarle come verità psicologiche." },
 ];
 
-export const MIRROR_PROMPTS: readonly string[] = [
-  "Che cosa stai proteggendo con più cura in questo periodo?",
-  "Quale convinzione di qualche anno fa oggi senti diversa?",
-  "C'è un desiderio che rimandi non per mancanza di tempo, ma per esitazione?",
-  "In quali momenti ti riconosci più fedele a te stesso?",
-  "Quale dubbio merita di restare aperto ancora un po', senza risposta forzata?",
-];
-
 export const OBSERVATORY_EMOTIONS: readonly string[] = [
-  "Calma", "Chiarezza", "Curiosità", "Gratitudine", "Stanchezza",
-  "Inquietudine", "Tensione", "Nostalgia", "Leggerezza", "Sovraccarico",
+  "Calma", "Chiarezza", "Curiosità", "Gratitudine", "Leggerezza",
+  "Stanchezza", "Inquietudine", "Tensione", "Nostalgia", "Sovraccarico",
 ];
 
-/** Pure helper for discreet mode redaction (tested in apps/web/test/worlds/mind.test.ts). */
+/** Pure helper for discreet mode redaction (unit-tested in apps/web/test/worlds/mind.test.ts). */
 export function discreetText(value: string, discreet: boolean, placeholder = "Contenuto riservato"): string {
   if (!discreet) return value;
   return placeholder;
-}
-
-export function discreetPreview(body: string, discreet: boolean, hidePreviews: boolean): string {
-  if (discreet) return "Modalità discreta attiva — testo oscurato.";
-  if (hidePreviews) return "Anteprima nascosta (Inner Vault). Apri la voce per leggere.";
-  const compact = body.replace(/\s+/gu, " ").trim();
-  return compact.length > 150 ? `${compact.slice(0, 150)}…` : compact || "(Nessun testo)";
 }
 
 export function formatMindDate(value: string | null | undefined, precision: MindDatePrecision = "exact", label = ""): string {
@@ -201,59 +102,46 @@ export function formatShortDay(value: string): string {
   return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" }).format(new Date(value));
 }
 
-export function toDatetimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export interface WavePoint {
+  x: number;
+  y: number;
 }
 
-export function parseTagsInput(raw: string): string[] {
-  return raw
-    .split(/[,;]+/u)
-    .map((t) => t.trim().replace(/^#/u, ""))
-    .filter(Boolean)
-    .slice(0, 24);
-}
+/**
+ * Pure deterministic Catmull-Rom → Cubic Bézier smooth SVG path builder for Observatory lunar waves.
+ * Produces fluid, calm curves without jagged polyline angles; clamps control points within vertical bounds.
+ */
+export function buildSmoothWavePath(points: readonly WavePoint[], minY = 18, maxY = 148): string | null {
+  if (points.length < 2) return null;
+  const clampY = (y: number) => Math.max(minY, Math.min(maxY, y));
+  const fmt = (n: number) => Math.round(n * 10) / 10;
+  const segments: string[] = [`M ${fmt(points[0]!.x)} ${fmt(points[0]!.y)}`];
 
-/** Deterministic circular fallback coordinates for stars without saved x/y (never uses psychological importance). */
-export function computeStarPosition(entry: Pick<MindEntry, "id" | "universeX" | "universeY">, index: number, total: number): { x: number; y: number } {
-  if (typeof entry.universeX === "number" && typeof entry.universeY === "number") {
-    return { x: entry.universeX, y: entry.universeY };
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)]!;
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    const p3 = points[Math.min(points.length - 1, i + 2)]!;
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
+
+    segments.push(`C ${fmt(cp1x)} ${fmt(cp1y)}, ${fmt(cp2x)} ${fmt(cp2y)}, ${fmt(p2.x)} ${fmt(p2.y)}`);
   }
-  const safeTotal = Math.max(1, total);
-  const ring = Math.floor(index / 10);
-  const posInRing = index % 10;
-  const countInRing = Math.min(10, safeTotal - ring * 10);
-  const angle = (posInRing / Math.max(1, countInRing)) * Math.PI * 2 - Math.PI / 2 + ring * 0.45;
-  const radius = 140 + ring * 95;
-  return {
-    x: Math.round((450 + Math.cos(angle) * radius) * 10) / 10,
-    y: Math.round((270 + Math.sin(angle) * radius * 0.72) * 10) / 10,
-  };
+
+  return segments.join(" ");
 }
 
-export async function uploadMindFile(entryId: string, file: File): Promise<{ id: string; filename: string; mime: string; size: number }> {
-  const bytes = await file.arrayBuffer();
-  const res = await fetch(`/api${base}/entries/${entryId}/files`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "X-File-Name": encodeURIComponent(file.name),
-      "X-The-Plan-Client": "web",
-    },
-    body: bytes,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: "Caricamento allegato non riuscito." })) as { message?: string };
-    throw new Error(err.message || "Caricamento allegato non riuscito.");
-  }
-  return res.json() as Promise<{ id: string; filename: string; mime: string; size: number }>;
-}
-
-export function mindFileDownloadUrl(entryId: string, fileId: string): string {
-  return `/api${base}/entries/${entryId}/files/${fileId}`;
+/** Builds a closed translucent gradient area path directly beneath a smooth lunar wave. */
+export function buildSmoothAreaPath(points: readonly WavePoint[], baselineY = 148, minY = 18): string | null {
+  const stroke = buildSmoothWavePath(points, minY, baselineY);
+  if (!stroke) return null;
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  const fmt = (n: number) => Math.round(n * 10) / 10;
+  return `${stroke} L ${fmt(last.x)} ${fmt(baselineY)} L ${fmt(first.x)} ${fmt(baselineY)} Z`;
 }
 
 export function mindExportUrl(format: "json" | "markdown", includeArchived: boolean): string {

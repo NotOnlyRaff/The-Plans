@@ -1,19 +1,102 @@
 import { useState } from "react";
-import type { MindCheckin, MindEntry, MindObservatoryReport } from "@the-plan/contracts/world-mind";
-import type { WorldPage } from "@the-plan/contracts/world-registry";
-import { base, discreetText, formatMindDate, formatShortDay, mutate, OBSERVATORY_EMOTIONS, useData } from "../api";
+import type { MindCheckin, MindObservatoryReport } from "@the-plan/contracts/world-mind";
+import {
+  base,
+  buildSmoothAreaPath,
+  buildSmoothWavePath,
+  discreetText,
+  formatMindDate,
+  formatShortDay,
+  href,
+  mutate,
+  OBSERVATORY_EMOTIONS,
+  useData,
+  type WavePoint,
+} from "../api";
 
-const DIMENSIONS = [
-  { key: "energy", label: "Energia percepita" },
-  { key: "stress", label: "Stress percepito" },
-  { key: "sleepQuality", label: "Qualità del sonno" },
-  { key: "focus", label: "Concentrazione" },
-  { key: "rest", label: "Riposo" },
-  { key: "mentalLoad", label: "Carico mentale" },
-  { key: "motivation", label: "Motivazione" },
-] as const;
+interface DimSpec {
+  key: "energy" | "sleepQuality" | "mentalLoad" | "stress" | "focus" | "rest" | "motivation";
+  label: string;
+  accent: string;
+  levels: readonly [string, string, string, string, string];
+}
 
-type DimKey = (typeof DIMENSIONS)[number]["key"];
+const PRIMARY_DIMENSIONS: readonly DimSpec[] = [
+  { key: "energy", label: "Energia percepita", accent: "#9bb8ff", levels: ["Molto bassa", "Bassa", "Equilibrata", "Buona", "Piena"] },
+  { key: "sleepQuality", label: "Qualità del sonno", accent: "#8ddbc9", levels: ["Agitato", "Leggero", "Discreto", "Ristoratore", "Profondo"] },
+  { key: "mentalLoad", label: "Carico mentale", accent: "#b7a3f7", levels: ["Quieto", "Leggero", "Presente", "Denso", "Intenso"] },
+];
+
+const SECONDARY_DIMENSIONS: readonly DimSpec[] = [
+  { key: "stress", label: "Stress percepito", accent: "#c7a4e8", levels: ["Assente", "Lieve", "Moderato", "Teso", "Elevato"] },
+  { key: "focus", label: "Concentrazione", accent: "#9bb8ff", levels: ["Dispersa", "Sottile", "Stabile", "Nitida", "Profonda"] },
+  { key: "rest", label: "Riposo", accent: "#8ddbc9", levels: ["Scarso", "Parziale", "Sufficiente", "Buono", "Rigenerante"] },
+  { key: "motivation", label: "Motivazione", accent: "#a8c7fa", levels: ["Spenta", "Timida", "Serena", "Viva", "Ispirata"] },
+];
+
+type DimKey = DimSpec["key"];
+
+const METRIC_ACCENTS: Record<string, string> = {
+  energy: "#9bb8ff",
+  sleepQuality: "#8ddbc9",
+  mentalLoad: "#b7a3f7",
+  stress: "#c7a4e8",
+  focus: "#9bb8ff",
+  rest: "#8ddbc9",
+  motivation: "#a8c7fa",
+};
+
+const emptyScores = (): Record<DimKey, number | null> => ({
+  energy: null,
+  sleepQuality: null,
+  mentalLoad: null,
+  stress: null,
+  focus: null,
+  rest: null,
+  motivation: null,
+});
+
+function DimensionSelector({
+  spec,
+  value,
+  onChange,
+}: {
+  spec: DimSpec;
+  value: number | null;
+  onChange: (next: number | null) => void;
+}) {
+  const activeText = value ? spec.levels[value - 1] : "Non indicato";
+  return (
+    <div className="mind-dim">
+      <div className="mind-dim__head">
+        <span className="mind-dim__label">{spec.label}</span>
+        <span className="mind-dim__value" style={{ color: value ? spec.accent : undefined }}>
+          {activeText}
+        </span>
+      </div>
+      <div className="mind-dim__dots" role="group" aria-label={spec.label}>
+        {[1, 2, 3, 4, 5].map((level) => {
+          const selected = value === level;
+          const filled = value !== null && level <= value;
+          return (
+            <button
+              key={level}
+              type="button"
+              className={`mind-dim__orb ${filled ? "is-filled" : ""} ${selected ? "is-selected" : ""}`}
+              style={{ "--dim-accent": spec.accent } as React.CSSProperties}
+              aria-label={`${spec.label}: ${spec.levels[level - 1]} (${level} su 5)`}
+              aria-pressed={selected}
+              title={`${spec.levels[level - 1]} — clicca di nuovo per svuotare`}
+              onClick={() => onChange(selected ? null : level)}
+            >
+              <span className="mind-dim__orb-core" aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function ObservatoryRoom({
   discreet,
@@ -25,29 +108,27 @@ export function ObservatoryRoom({
   const [days, setDays] = useState<number>(30);
   const [reloadKey, setReloadKey] = useState(0);
   const report = useData<MindObservatoryReport>(`${base}/observatory?days=${days}&_r=${reloadKey}`);
-  const journalPages = useData<WorldPage<MindEntry>>(`${base}/entries?room=journal&limit=30&_r=${reloadKey}`);
 
+  const [composerOpen, setComposerOpen] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingVersion, setEditingVersion] = useState<number>(1);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [customEmotion, setCustomEmotion] = useState("");
-  const [scores, setScores] = useState<Record<DimKey, number | null>>({
-    energy: null, stress: null, sleepQuality: null, focus: null, rest: null, mentalLoad: null, motivation: null,
-  });
+  const [scores, setScores] = useState<Record<DimKey, number | null>>(emptyScores);
   const [contextNote, setContextNote] = useState("");
-  const [entryId, setEntryId] = useState("");
   const [shareWithJarvis, setShareWithJarvis] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const resetForm = () => {
     setEditingId(null);
     setEditingVersion(1);
     setEmotions([]);
     setCustomEmotion("");
-    setScores({ energy: null, stress: null, sleepQuality: null, focus: null, rest: null, mentalLoad: null, motivation: null });
+    setScores(emptyScores());
     setContextNote("");
-    setEntryId("");
     setShareWithJarvis(false);
     setError(null);
   };
@@ -64,49 +145,60 @@ export function ObservatoryRoom({
   };
 
   const loadForEdit = (c: MindCheckin) => {
+    setComposerOpen(true);
     setEditingId(c.id);
     setEditingVersion(c.version);
     setEmotions(c.emotions);
     setScores({
-      energy: c.energy, stress: c.stress, sleepQuality: c.sleepQuality,
-      focus: c.focus, rest: c.rest, mentalLoad: c.mentalLoad, motivation: c.motivation,
+      energy: c.energy,
+      sleepQuality: c.sleepQuality,
+      mentalLoad: c.mentalLoad,
+      stress: c.stress,
+      focus: c.focus,
+      rest: c.rest,
+      motivation: c.motivation,
     });
     setContextNote(c.contextNote);
-    setEntryId(c.entryId ?? "");
     setShareWithJarvis(c.shareWithJarvis);
+    setNotice(null);
     setError(null);
   };
 
   const handleSave = async () => {
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       const payload = {
         emotions,
         ...scores,
         contextNote,
-        entryId: entryId || null,
+        entryId: null,
         shareWithJarvis,
       };
       if (editingId) {
         await mutate(`${base}/checkins/${editingId}`, { method: "PATCH", body: { ...payload, expectedVersion: editingVersion } });
+        setNotice("Momento aggiornato con cura.");
       } else {
         await mutate(`${base}/checkins`, { method: "POST", body: payload });
+        setNotice("Momento di ascolto registrato.");
       }
       resetForm();
       setReloadKey((k) => k + 1);
       onMutated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Salvataggio check-in non riuscito.");
+      setError(err instanceof Error ? err.message : "Salvataggio non riuscito.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    setError(null);
     try {
       await mutate(`${base}/checkins/${id}`, { method: "DELETE" });
       if (editingId === id) resetForm();
+      setConfirmDeleteId(null);
       setReloadKey((k) => k + 1);
       onMutated();
     } catch (err) {
@@ -114,276 +206,419 @@ export function ObservatoryRoom({
     }
   };
 
-  // Build deterministic SVG trend points (chronological) for energy & mentalLoad when available
+  // Build smooth lunar wave coordinates (chronological, up to last 14 entries)
   const chrono = [...(report.data?.checkins ?? [])].reverse().slice(-14);
-  const buildPath = (key: "energy" | "mentalLoad" | "sleepQuality") => {
-    const pts = chrono
+  const chartLeft = 36;
+  const chartWidth = 516;
+  const chartBaseY = 148;
+  const chartTopY = 24;
+  const levelY = (v: number) => chartBaseY - ((v - 1) / 4) * (chartBaseY - chartTopY);
+
+  const seriesPoints = (key: "energy" | "sleepQuality" | "mentalLoad"): WavePoint[] => {
+    const stepX = chrono.length > 1 ? chartWidth / (chrono.length - 1) : 0;
+    return chrono
       .map((c, idx) => ({ v: c[key], idx }))
-      .filter((p): p is { v: number; idx: number } => typeof p.v === "number");
-    if (pts.length < 2) return null;
-    const stepX = chrono.length > 1 ? 480 / (chrono.length - 1) : 0;
-    return pts.map((p, i) => `${i === 0 ? "M" : "L"} ${Math.round(30 + p.idx * stepX)} ${Math.round(135 - (p.v - 1) * 26)}`).join(" ");
+      .filter((p): p is { v: number; idx: number } => typeof p.v === "number")
+      .map((p) => ({
+        x: Math.round((chartLeft + p.idx * stepX) * 10) / 10,
+        y: Math.round(levelY(p.v) * 10) / 10,
+      }));
   };
 
-  const energyPath = buildPath("energy");
-  const loadPath = buildPath("mentalLoad");
-  const sleepPath = buildPath("sleepQuality");
+  const energyPts = seriesPoints("energy");
+  const sleepPts = seriesPoints("sleepQuality");
+  const loadPts = seriesPoints("mentalLoad");
+
+  const energyWave = buildSmoothWavePath(energyPts, chartTopY - 4, chartBaseY);
+  const energyArea = buildSmoothAreaPath(energyPts, chartBaseY, chartTopY - 4);
+  const sleepWave = buildSmoothWavePath(sleepPts, chartTopY - 4, chartBaseY);
+  const sleepArea = buildSmoothAreaPath(sleepPts, chartBaseY, chartTopY - 4);
+  const loadWave = buildSmoothWavePath(loadPts, chartTopY - 4, chartBaseY);
+  const loadArea = buildSmoothAreaPath(loadPts, chartBaseY, chartTopY - 4);
+
+  const hasWaves = Boolean(energyWave || sleepWave || loadWave);
 
   return (
-    <section className="mind-stack" aria-label="The Observatory">
-      <div className="mind-panel">
-        <div className="mind-header">
-          <div>
-            <div className="mind-eyebrow">Mental Observatory Engine</div>
-            <h1 className="mind-title">The Observatory</h1>
-            <p className="mind-subtitle">
-              Osserva il tuo equilibrio senza giudicarlo. Ogni annotazione è facoltativa, modificabile e descrittiva: nessun voto alla salute mentale, nessuna diagnosi, nessuna streak.
-            </p>
-          </div>
-          <div className="mind-row" role="group" aria-label="Periodo osservato">
+    <section className="mind-obs" aria-label="The Observatory">
+      <header className="mind-obs__header">
+        <div>
+          <p className="mind-eyebrow">THE MIND · OBSERVATORY</p>
+          <h1 id="page-title" tabIndex={-1} className="mind-title">The Observatory</h1>
+          <p className="mind-subtitle">
+            Ascolta il tuo equilibrio con gentilezza. Ogni annotazione è facoltativa, riservata e libera da giudizi.
+          </p>
+        </div>
+
+        <div className="mind-obs__head-actions">
+          <div className="mind-period" role="group" aria-label="Periodo osservato">
             {[7, 14, 30, 90].map((d) => (
               <button
                 key={d}
                 type="button"
-                className={`mind-btn ${days === d ? "mind-btn--active" : ""}`}
+                className={`mind-period__btn ${days === d ? "is-active" : ""}`}
+                aria-pressed={days === d}
                 onClick={() => setDays(d)}
               >
-                {d} giorni
+                {d}g
               </button>
             ))}
           </div>
+          <a className="mind-btn mind-btn--gentle" href={href("missioni", { task: "new" })}>
+            + Crea una Missione per il tuo equilibrio
+          </a>
         </div>
+      </header>
 
-        <div className="mind-split">
-          {/* Voluntary Check-in form */}
-          <div className="mind-panel--subtle mind-stack">
-            <div className="mind-row" style={{ justifyContent: "space-between" }}>
-              <strong style={{ color: "var(--mind-lunar)" }}>
-                {editingId ? "Modifica annotazione" : "Nuova annotazione volontaria"}
-              </strong>
+      {notice && <div className="mind-notice" role="status">{notice}</div>}
+      {(error || report.error) && <div className="mind-notice mind-notice--soft" role="alert">{error || report.error}</div>}
+
+      <div className="mind-obs__layout">
+        {/* Left: Calm, Unhurried Check-in ("Momento di ascolto") */}
+        <section className="mind-glass mind-checkin" aria-label="Momento di ascolto">
+          <div className="mind-checkin__head">
+            <div>
+              <p className="mind-eyebrow">{editingId ? "MODIFICA" : "ASCOLTO VOLONTARIO"}</p>
+              <h2 className="mind-card-title">{editingId ? "Aggiorna questo momento" : "Momento di ascolto"}</h2>
+            </div>
+            <div className="mind-row">
               {editingId && (
                 <button type="button" className="mind-btn mind-btn--ghost" onClick={resetForm}>Annulla</button>
               )}
+              <button
+                type="button"
+                className="mind-btn mind-btn--ghost"
+                aria-expanded={composerOpen}
+                onClick={() => setComposerOpen((open) => !open)}
+              >
+                {composerOpen ? "Riduci" : "Apri"}
+              </button>
             </div>
+          </div>
 
-            {error && <div className="mind-alert" role="alert">{error}</div>}
-
-            <div>
-              <div style={{ fontSize: "0.82rem", color: "var(--mind-silver)", marginBottom: "0.4rem" }}>Emozioni percepite (facoltative)</div>
-              <div className="mind-chips">
-                {OBSERVATORY_EMOTIONS.map((emo) => (
-                  <button
-                    key={emo}
-                    type="button"
-                    className={`mind-chip ${emotions.includes(emo) ? "mind-chip--on" : ""}`}
-                    onClick={() => toggleEmotion(emo)}
-                  >
-                    {emo}
-                  </button>
-                ))}
-              </div>
-              <div className="mind-row" style={{ marginTop: "0.5rem" }}>
-                <input
-                  className="mind-input"
-                  style={{ flex: 1 }}
-                  placeholder="Altra parola emotiva…"
-                  aria-label="Altra parola emotiva"
-                  value={customEmotion}
-                  onChange={(e) => setCustomEmotion(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomEmotion(); } }}
-                />
-                <button type="button" className="mind-btn" onClick={addCustomEmotion}>Aggiungi</button>
-              </div>
-            </div>
-
-            <div className="mind-stack" style={{ gap: "0.5rem" }}>
-              <div style={{ fontSize: "0.8rem", color: "var(--world-muted)" }}>Percezioni (1–5, clicca ancora per lasciare vuoto)</div>
-              {DIMENSIONS.map(({ key, label }) => (
-                <div key={key} className="mind-scale">
-                  <span style={{ fontSize: "0.83rem", color: "var(--mind-silver)" }}>{label}</span>
-                  <div className="mind-scale__dots" role="group" aria-label={label}>
-                    {[1, 2, 3, 4, 5].map((n) => (
+          {composerOpen && (
+            <div className="mind-checkin__body">
+              <div className="mind-field-block">
+                <span className="mind-field-caption">Emozioni percepite</span>
+                <div className="mind-chips">
+                  {OBSERVATORY_EMOTIONS.map((emo) => (
+                    <button
+                      key={emo}
+                      type="button"
+                      className={`mind-chip ${emotions.includes(emo) ? "mind-chip--on" : ""}`}
+                      aria-pressed={emotions.includes(emo)}
+                      onClick={() => toggleEmotion(emo)}
+                    >
+                      {emo}
+                    </button>
+                  ))}
+                  {emotions
+                    .filter((emo) => !OBSERVATORY_EMOTIONS.includes(emo))
+                    .map((emo) => (
                       <button
-                        key={n}
+                        key={emo}
                         type="button"
-                        className={`mind-scale__dot ${scores[key] === n ? "mind-scale__dot--on" : ""}`}
-                        aria-pressed={scores[key] === n}
-                        onClick={() => setScores((prev) => ({ ...prev, [key]: prev[key] === n ? null : n }))}
+                        className="mind-chip mind-chip--on"
+                        aria-pressed={true}
+                        onClick={() => toggleEmotion(emo)}
                       >
-                        {n}
+                        {emo} ×
                       </button>
+                    ))}
+                </div>
+                <div className="mind-inline-add">
+                  <input
+                    className="mind-input"
+                    placeholder="Aggiungi una tua sfumatura emotiva…"
+                    aria-label="Altra parola emotiva"
+                    value={customEmotion}
+                    onChange={(e) => setCustomEmotion(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomEmotion(); } }}
+                  />
+                  <button type="button" className="mind-btn mind-btn--ghost" disabled={!customEmotion.trim()} onClick={addCustomEmotion}>
+                    Aggiungi
+                  </button>
+                </div>
+              </div>
+
+              <div className="mind-field-block">
+                <span className="mind-field-caption">Percezioni primarie (tocca di nuovo per lasciare vuoto)</span>
+                <div className="mind-dims">
+                  {PRIMARY_DIMENSIONS.map((spec) => (
+                    <DimensionSelector
+                      key={spec.key}
+                      spec={spec}
+                      value={scores[spec.key]}
+                      onChange={(next) => setScores((prev) => ({ ...prev, [spec.key]: next }))}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <details className="mind-nuances">
+                <summary>Altre sfumature</summary>
+                <div className="mind-nuances__body">
+                  <div className="mind-dims">
+                    {SECONDARY_DIMENSIONS.map((spec) => (
+                      <DimensionSelector
+                        key={spec.key}
+                        spec={spec}
+                        value={scores[spec.key]}
+                        onChange={(next) => setScores((prev) => ({ ...prev, [spec.key]: next }))}
+                      />
+                    ))}
+                  </div>
+
+                  <label className="mind-check">
+                    <input type="checkbox" checked={shareWithJarvis} onChange={(e) => setShareWithJarvis(e.target.checked)} />
+                    <span>Autorizza JARVIS su questo check-in (privato di default)</span>
+                  </label>
+                </div>
+              </details>
+
+              <label className="mind-field-block">
+                <span className="mind-field-caption">Cosa c&apos;è intorno a questo momento? (facoltativo)</span>
+                <textarea
+                  className="mind-textarea"
+                  rows={3}
+                  placeholder={discreet ? "Modalità discreta attiva." : "Un pensiero breve, il ritmo della giornata, un dettaglio che ti ha colpito…"}
+                  value={discreet ? "" : contextNote}
+                  disabled={discreet}
+                  onChange={(e) => setContextNote(e.target.value)}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="mind-btn mind-btn--primary mind-checkin__submit"
+                disabled={saving}
+                onClick={() => void handleSave()}
+              >
+                {saving ? "Salvataggio…" : editingId ? "Aggiorna momento" : "Registra momento"}
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Smooth Lunar Waves, Horizontal Balance Meters & Calm History */}
+        <div className="mind-obs__insights">
+          {/* Onde Lunari */}
+          <section className="mind-glass mind-stack" aria-label="Onde lunari nel periodo">
+            <div className="mind-card-head">
+              <div>
+                <p className="mind-eyebrow">ONDE LUNARI · {days} GIORNI</p>
+                <h2 className="mind-card-title">Andamento del periodo</h2>
+              </div>
+              <span className="mind-badge">{report.data?.totalCheckins ?? 0} momenti</span>
+            </div>
+
+            {hasWaves ? (
+              <div className="mind-wave-box">
+                <svg
+                  className="mind-wave-svg"
+                  viewBox="0 0 580 182"
+                  role="img"
+                  aria-label="Grafico ad onde morbide di energia, sonno e carico mentale"
+                >
+                  <defs>
+                    <linearGradient id="mindWaveEnergy" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#9bb8ff" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="#9bb8ff" stopOpacity="0.01" />
+                    </linearGradient>
+                    <linearGradient id="mindWaveSleep" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#8ddbc9" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="#8ddbc9" stopOpacity="0.01" />
+                    </linearGradient>
+                    <linearGradient id="mindWaveLoad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#b7a3f7" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#b7a3f7" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+
+                  {[1, 2, 3, 4, 5].map((level) => {
+                    const y = Math.round(levelY(level));
+                    return (
+                      <g key={level}>
+                        <line x1="34" y1={y} x2="554" y2={y} stroke="rgba(186, 208, 248, 0.08)" strokeWidth="1" />
+                        <text x="16" y={y + 3.5} fill="#7e92b5" fontSize="9.5" fontFamily="ui-monospace, Consolas, monospace">
+                          {level}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {energyArea && <path d={energyArea} fill="url(#mindWaveEnergy)" />}
+                  {sleepArea && <path d={sleepArea} fill="url(#mindWaveSleep)" />}
+                  {loadArea && <path d={loadArea} fill="url(#mindWaveLoad)" />}
+
+                  {energyWave && <path d={energyWave} fill="none" stroke="#9bb8ff" strokeWidth="2.3" strokeLinecap="round" />}
+                  {sleepWave && <path d={sleepWave} fill="none" stroke="#8ddbc9" strokeWidth="2.1" strokeLinecap="round" />}
+                  {loadWave && <path d={loadWave} fill="none" stroke="#b7a3f7" strokeWidth="2.1" strokeLinecap="round" />}
+
+                  {energyPts.map((p, idx) => <circle key={`e-${idx}`} cx={p.x} cy={p.y} r="3.2" fill="#070b18" stroke="#9bb8ff" strokeWidth="1.8" />)}
+                  {sleepPts.map((p, idx) => <circle key={`s-${idx}`} cx={p.x} cy={p.y} r="3" fill="#070b18" stroke="#8ddbc9" strokeWidth="1.8" />)}
+                  {loadPts.map((p, idx) => <circle key={`l-${idx}`} cx={p.x} cy={p.y} r="3" fill="#070b18" stroke="#b7a3f7" strokeWidth="1.8" />)}
+                </svg>
+
+                <div className="mind-wave-legend">
+                  <span><i style={{ background: "#9bb8ff" }} aria-hidden="true" /> Energia</span>
+                  <span><i style={{ background: "#8ddbc9" }} aria-hidden="true" /> Sonno</span>
+                  <span><i style={{ background: "#b7a3f7" }} aria-hidden="true" /> Carico mentale</span>
+                </div>
+              </div>
+            ) : (
+              <p className="mind-calm-empty">
+                Quando avrai registrato almeno due momenti con percezioni, qui emergeranno le tue onde lunari. Nulla viene stimato o inventato.
+              </p>
+            )}
+
+            {/* Thin Horizontal Balance Bars (replaces rigid 7-box grid) */}
+            {report.data && report.data.metrics.length > 0 && (
+              <div className="mind-bars" aria-label="Indicatori di equilibrio">
+                {report.data.metrics.map((m) => {
+                  const pct = m.average !== null ? Math.round((m.average / 5) * 100) : 0;
+                  const accent = METRIC_ACCENTS[m.key] ?? "#9bb8ff";
+                  return (
+                    <div key={m.key} className="mind-bar-row">
+                      <div className="mind-bar-row__head">
+                        <span className="mind-bar-row__label">{m.label}</span>
+                        <span className="mind-bar-row__meta">
+                          {m.average !== null ? `${m.average} / 5` : "—"}
+                          {m.count > 0 && <small> · {m.count}</small>}
+                        </span>
+                      </div>
+                      <div className="mind-bar-track" aria-hidden="true">
+                        <div
+                          className="mind-bar-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: `linear-gradient(90deg, color-mix(in srgb, ${accent}, transparent 45%), ${accent})`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Emotions & Descriptive Recurrences */}
+          {report.data && (report.data.emotionDistribution.length > 0 || report.data.recurrences.length > 0) && (
+            <section className="mind-glass mind-stack" aria-label="Emozioni e ricorrenze">
+              {report.data.emotionDistribution.length > 0 && (
+                <div className="mind-stack" style={{ gap: "0.55rem" }}>
+                  <span className="mind-field-caption">Sfumature annotate</span>
+                  <div className="mind-chips">
+                    {report.data.emotionDistribution.map((e) => (
+                      <span key={e.emotion} className="mind-badge">
+                        {discreetText(e.emotion, discreet, "Sfumatura")} · {e.count}
+                      </span>
                     ))}
                   </div>
                 </div>
-              ))}
-            </div>
-
-            <label className="mind-label">
-              Contesto testuale (facoltativo)
-              <textarea
-                className="mind-textarea"
-                style={{ minHeight: "4.5rem" }}
-                placeholder="Cosa sta accadendo intorno a questo momento?"
-                value={discreet ? "" : contextNote}
-                disabled={discreet}
-                onChange={(e) => setContextNote(e.target.value)}
-              />
-            </label>
-
-            <label className="mind-label">
-              Collega a una pagina del Diario (facoltativo)
-              <select className="mind-select" value={entryId} onChange={(e) => setEntryId(e.target.value)}>
-                <option value="">Nessuna pagina collegata</option>
-                {journalPages.data?.items.map((p) => (
-                  <option key={p.id} value={p.id}>{discreetText(p.title || "(Senza titolo)", discreet, "Pagina riservata")}</option>
-                ))}
-              </select>
-            </label>
-
-            <label className="mind-row" style={{ fontSize: "0.82rem", cursor: "pointer" }}>
-              <input type="checkbox" checked={shareWithJarvis} onChange={(e) => setShareWithJarvis(e.target.checked)} />
-              Autorizza JARVIS su questo check-in (privato di default)
-            </label>
-
-            <button type="button" className="mind-btn mind-btn--primary" disabled={saving} onClick={() => void handleSave()}>
-              {saving ? "Salvataggio…" : editingId ? "Aggiorna annotazione" : "Registra annotazione"}
-            </button>
-          </div>
-
-          {/* Right column: deterministic descriptive charts, distributions, cross-world signals & history */}
-          <div className="mind-stack">
-            {report.error && <div className="mind-alert" role="alert">{report.error}</div>}
-
-            <div className="mind-panel--subtle mind-stack">
-              <div className="mind-row" style={{ justifyContent: "space-between" }}>
-                <strong style={{ color: "var(--mind-lunar)" }}>Andamento nel periodo ({days} giorni)</strong>
-                <span className="mind-badge">{report.data?.totalCheckins ?? 0} annotazioni</span>
-              </div>
-
-              {chrono.length >= 2 && (energyPath || loadPath || sleepPath) ? (
-                <svg viewBox="0 0 540 160" width="100%" role="img" aria-label="Andamento temporale di energia, sonno e carico mentale">
-                  {[1, 2, 3, 4, 5].map((level) => (
-                    <g key={level}>
-                      <line x1="28" y1={135 - (level - 1) * 26} x2="515" y2={135 - (level - 1) * 26} stroke="rgb(180 198 238 / 12%)" />
-                      <text x="14" y={139 - (level - 1) * 26} fill="#9eb1d1" fontSize="9.5">{level}</text>
-                    </g>
-                  ))}
-                  {energyPath && <path d={energyPath} fill="none" stroke="#93c5fd" strokeWidth="2.2" strokeLinecap="round" />}
-                  {sleepPath && <path d={sleepPath} fill="none" stroke="#93e4d8" strokeWidth="2" strokeDasharray="4 4" />}
-                  {loadPath && <path d={loadPath} fill="none" stroke="#c4b5fd" strokeWidth="2" />}
-                  <text x="32" y="154" fill="#93c5fd" fontSize="9.5">— Energia</text>
-                  <text x="112" y="154" fill="#93e4d8" fontSize="9.5">- - Sonno</text>
-                  <text x="188" y="154" fill="#c4b5fd" fontSize="9.5">— Carico mentale</text>
-                </svg>
-              ) : (
-                <p className="mind-subtitle" style={{ margin: 0 }}>
-                  Registra almeno due annotazioni con valori percepiti per visualizzare la curva temporale. I dati mancanti non vengono mai inventati.
-                </p>
               )}
 
-              <div className="mind-metrics-grid">
-                {report.data?.metrics.map((m) => (
-                  <div key={m.key} className="mind-panel--subtle" style={{ padding: "0.65rem 0.8rem" }}>
-                    <div style={{ fontSize: "0.78rem", color: "var(--world-muted)" }}>{m.label}</div>
-                    <div style={{ fontSize: "1.1rem", fontFamily: "var(--world-serif)", color: "var(--mind-lunar)", marginTop: "0.18rem" }}>
-                      {m.average !== null ? `${m.average} / 5` : "—"}
-                    </div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--mind-silver)" }}>
-                      {m.count > 0 ? `${m.count} rilevazioni (min ${m.min}, max ${m.max})` : "Nessun dato"}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {report.data && report.data.emotionDistribution.length > 0 && (
-              <div className="mind-panel--subtle mind-stack">
-                <strong style={{ color: "var(--mind-lunar)", fontSize: "0.92rem" }}>Distribuzione delle emozioni annotate</strong>
-                <div className="mind-chips">
-                  {report.data.emotionDistribution.map((e) => (
-                    <span key={e.emotion} className="mind-badge">
-                      {discreetText(e.emotion, discreet, "Emozione")} · {e.count}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {report.data && report.data.recurrences.length > 0 && (
-              <div className="mind-info">
-                <strong>Ricorrenze descrittive osservate</strong>
-                <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem" }}>
-                  {report.data.recurrences.map((r, i) => <li key={i}>{discreetText(r, discreet, "Ricorrenza nascosta in modalità discreta.")}</li>)}
-                </ul>
-              </div>
-            )}
-
-            <div className="mind-panel--subtle mind-stack">
-              <div className="mind-row" style={{ justifyContent: "space-between" }}>
-                <strong style={{ color: "var(--mind-lunar)", fontSize: "0.92rem" }}>Contesto dagli altri mondi (facoltativo)</strong>
-                <span className="mind-badge">{report.data?.crossWorldAuthorized ? "Autorizzato" : "Disattivato"}</span>
-              </div>
-              {!report.data?.crossWorldAuthorized ? (
-                <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.84rem" }}>
-                  THE MIND funziona completamente da solo. Se desideri leggere un riepilogo leggero da Temporal Command, THE BODY, THE ACADEMY, THE BRIEFCASE e Strategic Life Planner, attivalo nell&apos;Inner Vault.
-                </p>
-              ) : report.data.crossWorldSignals.length === 0 ? (
-                <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Nessuna attività recente rilevata negli altri mondi nel periodo selezionato.
-                </p>
-              ) : (
-                <div className="mind-list">
-                  {report.data.crossWorldSignals.map((sig) => (
-                    <div key={sig.world} className="mind-row" style={{ justifyContent: "space-between", fontSize: "0.85rem" }}>
-                      <span><strong>{sig.label}</strong> · {sig.summary}</span>
-                      <span className="mind-badge">{sig.count}</span>
-                    </div>
-                  ))}
+              {report.data.recurrences.length > 0 && (
+                <div className="mind-recurrences">
+                  <span className="mind-field-caption">Osservazioni descrittive</span>
+                  <ul>
+                    {report.data.recurrences.map((r, i) => (
+                      <li key={i}>{discreetText(r, discreet, "Osservazione protetta in modalità discreta.")}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
-            </div>
+            </section>
+          )}
 
-            {/* Check-in history */}
-            <div className="mind-panel--subtle mind-stack">
-              <strong style={{ color: "var(--mind-lunar)", fontSize: "0.92rem" }}>Cronologia annotazioni</strong>
-              {!report.data || report.data.checkins.length === 0 ? (
-                <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.84rem" }}>
-                  Nessuna annotazione in questo periodo.
-                </p>
-              ) : (
-                <div className="mind-list">
-                  {report.data.checkins.map((c) => (
-                    <div key={c.id} className="mind-panel--subtle" style={{ display: "grid", gap: "0.35rem" }}>
-                      <div className="mind-row" style={{ justifyContent: "space-between" }}>
-                        <span style={{ fontSize: "0.82rem", color: "var(--mind-silver)" }}>
-                          {formatMindDate(c.recordedAt)} ({formatShortDay(c.recordedAt)})
+          {/* Optional Cross-World Context */}
+          <section className="mind-glass mind-stack" aria-label="Contesto dagli altri mondi">
+            <div className="mind-card-head">
+              <h2 className="mind-card-title mind-card-title--sm">Contesto dagli altri mondi</h2>
+              <span className="mind-badge">{report.data?.crossWorldAuthorized ? "Attivo" : "Facoltativo"}</span>
+            </div>
+            {!report.data?.crossWorldAuthorized ? (
+              <p className="mind-calm-empty">
+                THE MIND vive in autonomia. Puoi autorizzare un riepilogo leggero dagli altri mondi dentro <strong>Vault</strong> quando lo desideri.
+              </p>
+            ) : report.data.crossWorldSignals.length === 0 ? (
+              <p className="mind-calm-empty">Nessun segnale recente dagli altri mondi nel periodo osservato.</p>
+            ) : (
+              <ul className="mind-signals">
+                {report.data.crossWorldSignals.map((sig) => (
+                  <li key={sig.world}>
+                    <span><strong>{sig.label}</strong> · {sig.summary}</span>
+                    <span className="mind-badge">{sig.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Airy Check-in History */}
+          <section className="mind-glass mind-stack" aria-label="Cronologia annotazioni">
+            <div className="mind-card-head">
+              <h2 className="mind-card-title mind-card-title--sm">Cronologia annotazioni</h2>
+            </div>
+            {!report.data || report.data.checkins.length === 0 ? (
+              <p className="mind-calm-empty">Ancora nessuna annotazione in questo periodo.</p>
+            ) : (
+              <ul className="mind-history">
+                {report.data.checkins.map((c) => {
+                  const summaryPills = [
+                    c.energy !== null ? `Energia ${c.energy}/5` : null,
+                    c.sleepQuality !== null ? `Sonno ${c.sleepQuality}/5` : null,
+                    c.mentalLoad !== null ? `Carico ${c.mentalLoad}/5` : null,
+                  ].filter((item): item is string => Boolean(item));
+                  return (
+                    <li key={c.id} className="mind-history__item">
+                      <div className="mind-history__top">
+                        <span className="mind-history__date">
+                          {formatMindDate(c.recordedAt)} · {formatShortDay(c.recordedAt)}
                         </span>
                         <div className="mind-row">
-                          <button type="button" className="mind-btn mind-btn--ghost" onClick={() => loadForEdit(c)}>Modifica</button>
-                          <button type="button" className="mind-btn mind-btn--ghost" onClick={() => void handleDelete(c.id)}>Elimina</button>
+                          <button type="button" className="mind-btn mind-btn--ghost" onClick={() => loadForEdit(c)}>
+                            Modifica
+                          </button>
+                          {confirmDeleteId === c.id ? (
+                            <span className="mind-row">
+                              <button type="button" className="mind-btn mind-btn--soft-danger" onClick={() => void handleDelete(c.id)}>
+                                Conferma
+                              </button>
+                              <button type="button" className="mind-btn mind-btn--ghost" onClick={() => setConfirmDeleteId(null)}>
+                                Annulla
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="mind-btn mind-btn--ghost" onClick={() => setConfirmDeleteId(c.id)}>
+                              Rimuovi
+                            </button>
+                          )}
                         </div>
                       </div>
-                      {c.emotions.length > 0 && (
+
+                      {(c.emotions.length > 0 || summaryPills.length > 0) && (
                         <div className="mind-chips">
-                          {c.emotions.map((e) => <span key={e} className="mind-badge">{discreetText(e, discreet, "•••")}</span>)}
+                          {c.emotions.map((e) => (
+                            <span key={e} className="mind-badge">{discreetText(e, discreet, "•••")}</span>
+                          ))}
+                          {!discreet && summaryPills.map((pill) => (
+                            <span key={pill} className="mind-badge mind-badge--muted">{pill}</span>
+                          ))}
                         </div>
                       )}
+
                       {c.contextNote && (
-                        <p className="mind-item__preview" style={{ margin: 0 }}>
-                          {discreetText(c.contextNote, discreet, "Nota di contesto riservata.")}
+                        <p className="mind-history__note">
+                          {discreetText(c.contextNote, discreet, "Nota riservata in modalità discreta.")}
                         </p>
                       )}
-                      {c.entryTitle && (
-                        <span style={{ fontSize: "0.78rem", color: "var(--world-accent)" }}>
-                          Riflessione collegata: {discreetText(c.entryTitle, discreet, "Pagina riservata")}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
     </section>

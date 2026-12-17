@@ -462,6 +462,61 @@
   color: #dfb860;
 }
 
+/* Lunar Stillness calm indigo harmony strictly inside THE MIND */
+[data-world="mind"] .world-missions,
+.world-missions[data-world-missions="mind"] {
+  --world-accent: #9bb8ff;
+  --world-ink: #e7effc;
+  --world-muted: #93a6c5;
+  --world-line: rgba(186, 208, 248, 0.14);
+  --world-panel: rgba(12, 18, 38, 0.68);
+  --world-panel-strong: #0a1024;
+  width: min(100% - 2rem, 74rem);
+}
+
+[data-world="mind"] .world-missions__quick,
+[data-world="mind"] .world-missions__item,
+[data-world="mind"] .world-missions__empty,
+[data-world="mind"] .world-missions__tabs {
+  background: rgba(12, 18, 38, 0.68);
+  border-color: rgba(186, 208, 248, 0.14);
+  backdrop-filter: blur(18px);
+}
+
+[data-world="mind"] .world-missions__item:hover {
+  border-color: rgba(155, 184, 255, 0.36);
+  background: rgba(17, 25, 54, 0.80);
+}
+
+[data-world="mind"] .world-missions__quick-input input,
+[data-world="mind"] .world-missions__search input {
+  background: rgba(7, 11, 24, 0.78);
+  border-color: rgba(186, 208, 248, 0.16);
+  color: #e7effc;
+}
+
+[data-world="mind"] .world-missions__submit {
+  background: linear-gradient(135deg, rgba(155, 184, 255, 0.88), rgba(183, 163, 247, 0.84));
+  border-color: rgba(155, 184, 255, 0.55);
+  color: #070b18;
+}
+
+[data-world="mind"] .world-missions__check--done {
+  border-color: #8ddbc9;
+  background: rgba(141, 219, 201, 0.20);
+  color: #8ddbc9;
+}
+
+[data-world="mind"] .world-missions__badge--completed {
+  border-color: rgba(141, 219, 201, 0.45);
+  color: #8ddbc9;
+}
+
+[data-world="mind"] .world-missions__badge--in_progress {
+  border-color: rgba(155, 184, 255, 0.45);
+  color: #9bb8ff;
+}
+
 @media (max-width: 720px) {
   .world-missions {
     width: min(100% - 1.25rem, 68rem);

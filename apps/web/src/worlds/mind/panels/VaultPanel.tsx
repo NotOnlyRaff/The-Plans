@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MindVaultSettings } from "@the-plan/contracts/world-mind";
 import { base, mindExportUrl, mutate, useData } from "../api";
 
@@ -18,6 +18,14 @@ export function VaultPanel({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const updateSettings = async (patch: Record<string, unknown>, okMsg?: string) => {
     setSaving(true);
     setError(null);
@@ -32,7 +40,7 @@ export function VaultPanel({
       onSettingsChanged(updated);
       if (okMsg) setMessage(okMsg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Aggiornamento Inner Vault non riuscito.");
+      setError(err instanceof Error ? err.message : "Aggiornamento Vault non riuscito.");
     } finally {
       setSaving(false);
     }
@@ -48,7 +56,7 @@ export function VaultPanel({
         body: { revokeJarvisPermissions: true },
       });
       setReloadKey((k) => k + 1);
-      setMessage(`Revoca completata: ${res.revokedEntries} voci e ${res.revokedCheckins} check-in riportati a privati, permessi JARVIS mind disattivati.`);
+      setMessage(`Revoca completata: ${res.revokedEntries} voci storiche e ${res.revokedCheckins} annotazioni riportate a private; permessi JARVIS disattivati.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Revoca non riuscita.");
     } finally {
@@ -59,24 +67,30 @@ export function VaultPanel({
   const data = vault.data;
 
   return (
-    <div className="mind-drawer-backdrop" role="dialog" aria-modal="true" aria-label="Inner Vault e Privacy" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="mind-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Inner Vault e Privacy"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <div className="mind-drawer">
-        <div className="mind-row" style={{ justifyContent: "space-between" }}>
+        <div className="mind-drawer__head">
           <div>
-            <div className="mind-eyebrow">Privacy by design</div>
-            <h2 className="mind-title" style={{ fontSize: "1.35rem" }}>Inner Vault</h2>
+            <p className="mind-eyebrow">PRIVACY BY DESIGN</p>
+            <h2 className="mind-card-title">Inner Vault</h2>
           </div>
-          <button type="button" className="mind-btn" onClick={onClose}>Chiudi</button>
+          <button type="button" className="mind-icon-close" onClick={onClose} aria-label="Chiudi Vault">✕</button>
         </div>
 
-        {error && <div className="mind-alert" role="alert">{error}</div>}
-        {message && <div className="mind-info">{message}</div>}
-        {vault.loading && !data && <p className="mind-subtitle">Caricamento impostazioni…</p>}
+        {error && <div className="mind-notice mind-notice--soft" role="alert">{error}</div>}
+        {message && <div className="mind-notice" role="status">{message}</div>}
+        {vault.loading && !data && <p className="mind-calm-empty">Caricamento impostazioni…</p>}
 
         {data && (
           <>
-            <div className="mind-panel--subtle mind-stack">
-              <strong style={{ color: "var(--mind-lunar)", fontSize: "0.9rem" }}>Protezioni dell&apos;interfaccia e condivisione</strong>
+            <div className="mind-drawer__card">
+              <strong className="mind-drawer__label">Protezioni e contesto</strong>
               <label className="mind-check">
                 <input
                   type="checkbox"
@@ -89,45 +103,35 @@ export function VaultPanel({
               <label className="mind-check">
                 <input
                   type="checkbox"
-                  checked={data.hidePreviews}
-                  disabled={saving}
-                  onChange={(e) => void updateSettings({ hidePreviews: e.target.checked }, "Preferenza anteprime aggiornata.")}
-                />
-                <span>Nascondi le anteprime sensibili negli elenchi</span>
-              </label>
-              <label className="mind-check">
-                <input
-                  type="checkbox"
                   checked={data.allowCrossWorldSignals}
                   disabled={saving}
-                  onChange={(e) => void updateSettings({ allowCrossWorldSignals: e.target.checked }, "Preferenza segnali dagli altri mondi aggiornata.")}
+                  onChange={(e) => void updateSettings({ allowCrossWorldSignals: e.target.checked }, "Preferenza contesto dagli altri mondi aggiornata.")}
                 />
-                <span>Autorizza The Observatory a leggere riepiloghi dagli altri mondi</span>
+                <span>Autorizza The Observatory a leggere riepiloghi leggeri dagli altri mondi</span>
               </label>
             </div>
 
-            <div className="mind-panel--subtle mind-stack">
-              <div className="mind-row" style={{ justifyContent: "space-between" }}>
-                <strong style={{ color: "var(--mind-lunar)", fontSize: "0.9rem" }}>Isolamento AI e revoca immediata</strong>
-                <span className="mind-badge mind-badge--private">{data.sharedEntryCount} voci · {data.sharedCheckinCount} check-in condivisi</span>
+            <div className="mind-drawer__card">
+              <div className="mind-card-head">
+                <strong className="mind-drawer__label">Isolamento AI e revoca</strong>
+                <span className="mind-badge mind-badge--muted">{data.sharedCheckinCount} annotazioni · {data.sharedEntryCount} archivio</span>
               </div>
-              <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.82rem" }}>
-                I contenuti di THE MIND nascono privati ed esclusi dal contesto globale di JARVIS. Puoi revocare in un solo gesto tutte le condivisioni e i permessi <code>mind</code>.
+              <p className="mind-calm-empty">
+                Ogni contenuto di THE MIND nasce privato ed escluso dal contesto globale di JARVIS. Puoi revocare in un solo gesto tutte le condivisioni.
               </p>
-              <button type="button" className="mind-btn mind-btn--danger" disabled={saving} onClick={() => void handleRevokeAll()}>
+              <button type="button" className="mind-btn mind-btn--soft-danger" disabled={saving} onClick={() => void handleRevokeAll()}>
                 Revoca tutte le condivisioni AI
               </button>
             </div>
 
-            <div className="mind-panel--subtle mind-stack">
-              <strong style={{ color: "var(--mind-lunar)", fontSize: "0.9rem" }}>Blocco locale facoltativo dell&apos;interfaccia</strong>
-              <p className="mind-subtitle" style={{ margin: 0, fontSize: "0.8rem" }}>
+            <div className="mind-drawer__card">
+              <strong className="mind-drawer__label">Blocco locale dell&apos;interfaccia</strong>
+              <p className="mind-calm-empty">
                 Protegge lo schermo con un PIN locale (hash <code>scrypt</code>). Non cifra il database PostgreSQL su disco.
               </p>
-              <div className="mind-row">
+              <div className="mind-inline-add">
                 <input
                   className="mind-input"
-                  style={{ flex: 1 }}
                   type="password"
                   placeholder={data.hasPin ? "Nuovo PIN (4–16 caratteri)…" : "Imposta PIN locale (4–16 caratteri)…"}
                   aria-label="PIN blocco locale"
@@ -136,11 +140,11 @@ export function VaultPanel({
                 />
                 <button
                   type="button"
-                  className="mind-btn"
+                  className="mind-btn mind-btn--primary"
                   disabled={saving || newPin.trim().length < 4}
                   onClick={() => void updateSettings({ newPin: newPin.trim(), uiLockEnabled: true }, "Blocco locale dell'interfaccia attivato.")}
                 >
-                  Salva e attiva
+                  Attiva
                 </button>
               </div>
               {data.hasPin && (
@@ -165,8 +169,8 @@ export function VaultPanel({
               )}
             </div>
 
-            <div className="mind-panel--subtle mind-stack">
-              <strong style={{ color: "var(--mind-lunar)", fontSize: "0.9rem" }}>Esportazione personale controllata</strong>
+            <div className="mind-drawer__card">
+              <strong className="mind-drawer__label">Esportazione personale</strong>
               <label className="mind-check">
                 <input type="checkbox" checked={includeArchivedExport} onChange={(e) => setIncludeArchivedExport(e.target.checked)} />
                 <span>Includi anche le voci archiviate</span>
@@ -177,13 +181,12 @@ export function VaultPanel({
               </div>
             </div>
 
-            {/* Honest architectural boundary disclosure */}
-            <div className="mind-panel--subtle mind-stack" style={{ fontSize: "0.78rem", color: "var(--world-muted)" }}>
-              <strong style={{ color: "var(--mind-lunar)" }}>Trasparenza sui livelli di protezione</strong>
+            <div className="mind-drawer__card mind-drawer__disclosure">
+              <strong className="mind-drawer__label">Livelli di protezione</strong>
               <div><strong>Modalità discreta:</strong> {data.protections.uiDiscreetMode}</div>
               <div><strong>Blocco interfaccia:</strong> {data.protections.uiLock}</div>
               <div><strong>Controllo accessi:</strong> {data.protections.accessControl}</div>
-              <div><strong>Cifratura database/backup:</strong> {data.protections.databaseEncryption}</div>
+              <div><strong>Database e backup:</strong> {data.protections.databaseEncryption}</div>
             </div>
           </>
         )}

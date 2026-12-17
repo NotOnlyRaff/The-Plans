@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { base, mutate } from "../api";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-type QuietMode = "silence" | "breathing" | "meditation" | "focus" | "writing";
+type QuietMode = "stillness" | "breathing" | "presence";
 
 export interface BreathingStep {
   phase: "inhale" | "hold" | "exhale";
@@ -9,6 +8,29 @@ export interface BreathingStep {
   scale: number;
   remaining: number;
 }
+
+export interface BreathingPreset {
+  id: string;
+  label: string;
+  rhythm: string;
+  inhale: number;
+  hold: number;
+  exhale: number;
+}
+
+export const BREATHING_PRESETS: readonly BreathingPreset[] = [
+  { id: "deep-calm", label: "Calma profonda", rhythm: "4 · 2 · 6", inhale: 4, hold: 2, exhale: 6 },
+  { id: "balance", label: "Equilibrio", rhythm: "4 · 4 · 4", inhale: 4, hold: 4, exhale: 4 },
+  { id: "slow-wave", label: "Onda lenta", rhythm: "5 · 0 · 7", inhale: 5, hold: 0, exhale: 7 },
+];
+
+const DURATIONS = [
+  { minutes: 0, label: "Libero" },
+  { minutes: 3, label: "3 min" },
+  { minutes: 5, label: "5 min" },
+  { minutes: 10, label: "10 min" },
+  { minutes: 15, label: "15 min" },
+] as const;
 
 /** Pure deterministic breathing phase calculator (safe gentle ranges, unit-tested). */
 export function computeBreathingPhase(elapsedSec: number, inhaleSec: number, holdSec: number, exhaleSec: number): BreathingStep {
@@ -19,299 +41,339 @@ export function computeBreathingPhase(elapsedSec: number, inhaleSec: number, hol
   const pos = ((elapsedSec % cycle) + cycle) % cycle;
 
   if (pos < safeInhale) {
-    return { phase: "inhale", label: "Inspira lentamente", scale: 1.18, remaining: safeInhale - pos };
+    const t = pos / safeInhale;
+    const smooth = 0.86 + (1.22 - 0.86) * (0.5 - 0.5 * Math.cos(Math.PI * t));
+    return { phase: "inhale", label: "Inspira lentamente", scale: Math.round(smooth * 1000) / 1000, remaining: Math.ceil(safeInhale - pos) };
   }
   if (safeHold > 0 && pos < safeInhale + safeHold) {
-    return { phase: "hold", label: "Sosta con dolcezza", scale: 1.18, remaining: safeInhale + safeHold - pos };
+    return { phase: "hold", label: "Sosta con dolcezza", scale: 1.22, remaining: Math.ceil(safeInhale + safeHold - pos) };
   }
-  return { phase: "exhale", label: "Espira e lascia andare", scale: 0.88, remaining: cycle - pos };
+  const exhalePos = pos - safeInhale - safeHold;
+  const t = exhalePos / safeExhale;
+  const smooth = 1.22 - (1.22 - 0.86) * (0.5 - 0.5 * Math.cos(Math.PI * t));
+  return { phase: "exhale", label: "Espira e lascia andare", scale: Math.round(smooth * 1000) / 1000, remaining: Math.ceil(cycle - pos) };
+}
+
+interface AmbientNodes {
+  ctx: AudioContext;
+  gain: GainNode;
+  oscillators: OscillatorNode[];
+  closeTimer: number | null;
 }
 
 /**
- * Sprint 07.F · The Quiet Room.
- * Simplest, calmest space in THE MIND. Silence is default; zero goals, zero streaks, zero mandatory persistence.
- * Optional gentle Web Audio ambient tone ONLY when explicitly enabled by the user, with instant stop & full cleanup.
+ * Sprint 07.13 · The Quiet Room (Frameless Sanctuary).
+ * Pure stillness, continuous organic lunar breath, and click-free fade-in/fade-out ambient sound.
  */
-export function QuietRoom({
-  discreet,
-  onMutated,
-}: {
-  discreet: boolean;
-  onMutated: () => void;
-}) {
-  const [mode, setMode] = useState<QuietMode>("silence");
+export function QuietRoom() {
+  const [mode, setMode] = useState<QuietMode>("stillness");
   const [running, setRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [timerMinutes, setTimerMinutes] = useState<number>(0); // 0 = no timer
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [timerMinutes, setTimerMinutes] = useState<number>(0);
   const [inhaleSec, setInhaleSec] = useState(4);
   const [holdSec, setHoldSec] = useState(2);
   const [exhaleSec, setExhaleSec] = useState(6);
+  const [showCustom, setShowCustom] = useState(false);
   const [calmMotion, setCalmMotion] = useState(true);
   const [ambientOn, setAmbientOn] = useState(false);
-  const [contemplationText, setContemplationText] = useState("");
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioRef = useRef<AmbientNodes | null>(null);
+  const lastFrameRef = useRef<number | null>(null);
 
-  const stopAmbientAudio = () => {
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => undefined);
-      audioCtxRef.current = null;
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const stopAmbientAudio = (immediate = false) => {
+    const current = audioRef.current;
+    if (!current) {
+      setAmbientOn(false);
+      return;
     }
+    audioRef.current = null;
     setAmbientOn(false);
+    if (current.closeTimer !== null) {
+      window.clearTimeout(current.closeTimer);
+    }
+    if (immediate) {
+      for (const osc of current.oscillators) {
+        try { osc.stop(); } catch { /* already stopped */ }
+      }
+      void current.ctx.close().catch(() => undefined);
+      return;
+    }
+    try {
+      const now = current.ctx.currentTime;
+      current.gain.gain.cancelScheduledValues(now);
+      current.gain.gain.setValueAtTime(Math.max(0.0001, current.gain.gain.value), now);
+      current.gain.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+      const timer = window.setTimeout(() => {
+        for (const osc of current.oscillators) {
+          try { osc.stop(); } catch { /* already stopped */ }
+        }
+        void current.ctx.close().catch(() => undefined);
+      }, 1260);
+      current.closeTimer = timer;
+    } catch {
+      void current.ctx.close().catch(() => undefined);
+    }
   };
 
   const toggleAmbientAudio = () => {
     if (ambientOn) {
-      stopAmbientAudio();
+      stopAmbientAudio(false);
       return;
     }
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
       const ctx = new Ctx();
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 640;
+
       const gain = ctx.createGain();
-      gain.gain.value = 0.035; // very soft ambient drone
-      const oscA = ctx.createOscillator();
-      const oscB = ctx.createOscillator();
-      oscA.type = "sine";
-      oscB.type = "sine";
-      oscA.frequency.value = 174;
-      oscB.frequency.value = 261.6;
-      oscA.connect(gain);
-      oscB.connect(gain);
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.032, now + 1.2);
+
+      const frequencies = [174, 261.63, 348];
+      const oscillators = frequencies.map((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        subGain.gain.value = idx === 2 ? 0.28 : 0.65;
+        osc.connect(subGain);
+        subGain.connect(filter);
+        osc.start(now);
+        return osc;
+      });
+
+      filter.connect(gain);
       gain.connect(ctx.destination);
-      oscA.start();
-      oscB.start();
-      audioCtxRef.current = ctx;
+      audioRef.current = { ctx, gain, oscillators, closeTimer: null };
       setAmbientOn(true);
     } catch {
       setAmbientOn(false);
     }
   };
 
-  // Cleanup audio and timers on unmount
-  useEffect(() => () => {
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => undefined);
-      audioCtxRef.current = null;
-    }
-  }, []);
+  useEffect(() => () => stopAmbientAudio(true), []);
 
+  // Continuous smooth clock for organic breathing & gentle presence timer
   useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        if (timerMinutes > 0 && next >= timerMinutes * 60) {
+    if (!running) {
+      lastFrameRef.current = null;
+      return;
+    }
+    let rafId = 0;
+    const tick = (now: number) => {
+      const prev = lastFrameRef.current ?? now;
+      lastFrameRef.current = now;
+      const delta = Math.min(250, Math.max(0, now - prev));
+      setElapsedMs((current) => {
+        const next = current + delta;
+        if (timerMinutes > 0 && next >= timerMinutes * 60_000) {
           setRunning(false);
-          return timerMinutes * 60;
+          return timerMinutes * 60_000;
         }
         return next;
       });
-    }, 1000);
-    return () => window.clearInterval(id);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [running, timerMinutes]);
 
-  const stopEverything = () => {
-    setRunning(false);
-    setElapsedSec(0);
-    stopAmbientAudio();
-  };
-
+  const elapsedSec = elapsedMs / 1000;
+  const wholeSec = Math.floor(elapsedSec);
+  const formattedTime = `${String(Math.floor(wholeSec / 60)).padStart(2, "0")}:${String(wholeSec % 60).padStart(2, "0")}`;
   const breathing = computeBreathingPhase(elapsedSec, inhaleSec, holdSec, exhaleSec);
-  const formattedTime = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(elapsedSec % 60).padStart(2, "0")}`;
 
-  const saveOptionalContemplation = async () => {
-    if (!contemplationText.trim()) return;
-    setError(null);
-    setSavedNotice(null);
-    try {
-      await mutate(`${base}/entries`, {
-        method: "POST",
-        body: {
-          room: "quiet",
-          kind: "contemplation",
-          title: "Nota dalla Quiet Room",
-          body: contemplationText.trim(),
-          inUniverse: false,
-        },
-      });
-      setContemplationText("");
-      setSavedNotice("Salvata su tua richiesta. Restare in silenzio senza salvare nulla è sempre pienamente valido.");
-      onMutated();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Salvataggio non riuscito. Il testo è rimasto qui.");
-    }
+  const orbScale = mode === "breathing" && running && calmMotion && !reducedMotion ? breathing.scale : 1;
+  const activePreset = BREATHING_PRESETS.find((p) => p.inhale === inhaleSec && p.hold === holdSec && p.exhale === exhaleSec);
+
+  const adjust = (setter: (fn: (v: number) => number) => void, delta: number, min: number, max: number) => {
+    setter((prev) => Math.max(min, Math.min(max, prev + delta)));
   };
 
   return (
-    <section className="mind-stack" aria-label="The Quiet Room">
-      <div className="mind-panel">
-        <div className="mind-header">
-          <div>
-            <div className="mind-eyebrow">Silenzio predefinito · Nessun obiettivo</div>
-            <h1 className="mind-title">The Quiet Room</h1>
-            <p className="mind-subtitle">
-              Nessuna statistica, nessuna serie obbligatoria, nessuna promessa clinica. Puoi restare qui senza registrare nulla e interrompere in qualsiasi istante.
-            </p>
-          </div>
-          <div className="mind-row">
-            <button
-              type="button"
-              className={`mind-btn ${ambientOn ? "mind-btn--active" : ""}`}
-              onClick={toggleAmbientAudio}
-              aria-pressed={ambientOn}
-            >
-              {ambientOn ? "Suono ambientale: attivo" : "Silenzio (attiva suono soffuso)"}
-            </button>
-            <button type="button" className="mind-btn" onClick={stopEverything}>
-              Ferma tutto
-            </button>
+    <section className="mind-quiet" aria-label="The Quiet Room">
+      <h1 id="page-title" tabIndex={-1} className="sr-only">The Quiet Room</h1>
+
+      {/* 3 Essential Silent Mode Pills */}
+      <div className="mind-quiet__modes" role="tablist" aria-label="Modalità della Quiet Room">
+        {([
+          ["stillness", "Quiete"],
+          ["breathing", "Respiro"],
+          ["presence", "Presenza"],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mode === id}
+            className={`mind-quiet__mode ${mode === id ? "is-active" : ""}`}
+            onClick={() => setMode(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Centered Multi-Halo Organic Lunar Orb */}
+      <div className="mind-quiet__stage">
+        <div
+          className={`mind-orb ${running ? "is-running" : ""} ${mode === "breathing" ? `is-${breathing.phase}` : ""}`}
+          style={{ "--orb-scale": orbScale } as CSSProperties}
+          aria-live={mode === "breathing" && running ? "polite" : "off"}
+        >
+          <span className="mind-orb__halo mind-orb__halo--outer" aria-hidden="true" />
+          <span className="mind-orb__halo mind-orb__halo--mid" aria-hidden="true" />
+          <span className="mind-orb__halo mind-orb__halo--inner" aria-hidden="true" />
+          <div className="mind-orb__core">
+            {mode === "stillness" && (
+              <>
+                <span className="mind-orb__title">Quiete</span>
+                {wholeSec > 0 && <span className="mind-orb__sub">{formattedTime}</span>}
+              </>
+            )}
+            {mode === "breathing" && (
+              <>
+                <span className="mind-orb__title">{running ? breathing.label : "Respiro"}</span>
+                <span className="mind-orb__sub">
+                  {running ? `${breathing.remaining} s` : `${inhaleSec} · ${holdSec} · ${exhaleSec}`}
+                </span>
+              </>
+            )}
+            {mode === "presence" && (
+              <>
+                <span className="mind-orb__title">{formattedTime}</span>
+                <span className="mind-orb__sub">
+                  {timerMinutes > 0 ? `su ${timerMinutes} min` : "Presenza libera"}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="mind-row" style={{ marginBottom: "1rem" }} role="tablist" aria-label="Modalità della Quiet Room">
-          {([
-            ["silence", "Silenzio"],
-            ["breathing", "Respirazione guidata"],
-            ["meditation", "Meditazione libera"],
-            ["focus", "Concentrazione"],
-            ["writing", "Scrittura contemplativa"],
-          ] as const).map(([id, label]) => (
+        <p className="mind-quiet__whisper">
+          {mode === "stillness" && "Nulla da fare. Resta qui il tempo che senti giusto."}
+          {mode === "breathing" && (running ? "Segui la luce senza forzare il ritmo." : "Scegli un ritmo e premi Avvia quando sei pronto.")}
+          {mode === "presence" && "Un tempo morbido di attenzione tranquilla, senza tracciamenti."}
+        </p>
+
+        {/* Curated 1-Tap Breathing Presets + Discreet Custom Rhythm Drawer */}
+        {mode === "breathing" && (
+          <div className="mind-quiet__presets-wrap">
+            <div className="mind-quiet__presets" role="group" aria-label="Ritmi di respiro">
+              {BREATHING_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`mind-preset ${activePreset?.id === preset.id ? "is-active" : ""}`}
+                  aria-pressed={activePreset?.id === preset.id}
+                  onClick={() => {
+                    setInhaleSec(preset.inhale);
+                    setHoldSec(preset.hold);
+                    setExhaleSec(preset.exhale);
+                  }}
+                >
+                  <span>{preset.label}</span>
+                  <small>{preset.rhythm}</small>
+                </button>
+              ))}
+            </div>
+
             <button
-              key={id}
               type="button"
-              role="tab"
-              aria-selected={mode === id}
-              className={`mind-btn ${mode === id ? "mind-btn--active" : ""}`}
-              onClick={() => { setMode(id); setSavedNotice(null); }}
+              className="mind-quiet__tune-toggle"
+              aria-expanded={showCustom}
+              onClick={() => setShowCustom((open) => !open)}
             >
-              {label}
+              {showCustom ? "Nascondi personalizzazione" : "Personalizza ritmo"}
+            </button>
+
+            {showCustom && (
+              <div className="mind-quiet__custom">
+                <div className="mind-stepper">
+                  <span>Inspira</span>
+                  <div>
+                    <button type="button" aria-label="Riduci inspirazione" onClick={() => adjust(setInhaleSec, -1, 2, 8)}>−</button>
+                    <strong>{inhaleSec}s</strong>
+                    <button type="button" aria-label="Aumenta inspirazione" onClick={() => adjust(setInhaleSec, 1, 2, 8)}>+</button>
+                  </div>
+                </div>
+                <div className="mind-stepper">
+                  <span>Sosta</span>
+                  <div>
+                    <button type="button" aria-label="Riduci sosta" onClick={() => adjust(setHoldSec, -1, 0, 6)}>−</button>
+                    <strong>{holdSec}s</strong>
+                    <button type="button" aria-label="Aumenta sosta" onClick={() => adjust(setHoldSec, 1, 0, 6)}>+</button>
+                  </div>
+                </div>
+                <div className="mind-stepper">
+                  <span>Espira</span>
+                  <div>
+                    <button type="button" aria-label="Riduci espirazione" onClick={() => adjust(setExhaleSec, -1, 3, 10)}>−</button>
+                    <strong>{exhaleSec}s</strong>
+                    <button type="button" aria-label="Aumenta espirazione" onClick={() => adjust(setExhaleSec, 1, 3, 10)}>+</button>
+                  </div>
+                </div>
+                <label className="mind-check mind-quiet__motion">
+                  <input type="checkbox" checked={calmMotion} onChange={(e) => setCalmMotion(e.target.checked)} />
+                  <span>Movimento morbido della sfera</span>
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Minimal Floating Bottom Dock */}
+      <div className="mind-quiet__dock" role="group" aria-label="Controlli della Quiet Room">
+        <button
+          type="button"
+          className="mind-btn mind-btn--primary"
+          onClick={() => setRunning((r) => !r)}
+        >
+          {running ? "Pausa" : "Avvia"}
+        </button>
+
+        <div className="mind-quiet__durations" role="group" aria-label="Durata facoltativa">
+          {DURATIONS.map((opt) => (
+            <button
+              key={opt.minutes}
+              type="button"
+              className={`mind-dur ${timerMinutes === opt.minutes ? "is-active" : ""}`}
+              aria-pressed={timerMinutes === opt.minutes}
+              onClick={() => setTimerMinutes(opt.minutes)}
+            >
+              {opt.label}
             </button>
           ))}
         </div>
 
-        <div className="mind-quiet-sanctuary">
-          {mode === "silence" && (
-            <>
-              <div className="mind-breath-orb" style={{ transform: "scale(1)" }}>
-                <span className="mind-breath-orb__label">Quiete</span>
-              </div>
-              <p className="mind-subtitle" style={{ margin: 0 }}>
-                Nulla da completare. Resta qui per il tempo che desideri.
-              </p>
-            </>
-          )}
+        {wholeSec > 0 && (
+          <button
+            type="button"
+            className="mind-btn mind-btn--ghost"
+            onClick={() => { setRunning(false); setElapsedMs(0); }}
+          >
+            Azzera
+          </button>
+        )}
 
-          {mode === "breathing" && (
-            <>
-              <div
-                className="mind-breath-orb"
-                style={{ transform: running && calmMotion ? `scale(${breathing.scale})` : "scale(1)" }}
-              >
-                <div>
-                  <div className="mind-breath-orb__label">{running ? breathing.label : "Pronto"}</div>
-                  {running && <div style={{ fontSize: "0.85rem", color: "var(--mind-silver)", marginTop: "0.25rem" }}>{breathing.remaining}s</div>}
-                </div>
-              </div>
-              <div className="mind-row" style={{ justifyContent: "center" }}>
-                <label className="mind-label" style={{ width: 100 }}>
-                  Inspira (s)
-                  <input className="mind-input" type="number" min={2} max={8} value={inhaleSec} onChange={(e) => setInhaleSec(Math.max(2, Math.min(8, Number(e.target.value) || 4)))} />
-                </label>
-                <label className="mind-label" style={{ width: 100 }}>
-                  Pausa (s)
-                  <input className="mind-input" type="number" min={0} max={6} value={holdSec} onChange={(e) => setHoldSec(Math.max(0, Math.min(6, Number(e.target.value) || 0)))} />
-                </label>
-                <label className="mind-label" style={{ width: 100 }}>
-                  Espira (s)
-                  <input className="mind-input" type="number" min={3} max={10} value={exhaleSec} onChange={(e) => setExhaleSec(Math.max(3, Math.min(10, Number(e.target.value) || 6)))} />
-                </label>
-              </div>
-              <label className="mind-row" style={{ fontSize: "0.82rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={calmMotion} onChange={(e) => setCalmMotion(e.target.checked)} />
-                Animazione respiro delicata
-              </label>
-            </>
-          )}
-
-          {(mode === "meditation" || mode === "focus") && (
-            <>
-              <div className="mind-breath-orb" style={{ transform: "scale(1)" }}>
-                <div>
-                  <div className="mind-breath-orb__label">{formattedTime}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--mind-silver)" }}>
-                    {mode === "meditation" ? "Meditazione libera" : "Concentrazione tranquilla"}
-                  </div>
-                </div>
-              </div>
-              <p className="mind-subtitle" style={{ margin: 0 }}>
-                {timerMinutes > 0 ? `Timer facoltativo impostato a ${timerMinutes} min. Nessuna registrazione salvata.` : "Senza limite di tempo. Nessun tracciamento."}
-              </p>
-            </>
-          )}
-
-          {mode === "writing" && (
-            <div className="mind-stack" style={{ width: "min(100%, 40rem)", textAlign: "left" }}>
-              <p className="mind-subtitle" style={{ margin: 0 }}>
-                Scrivi liberamente. Questo spazio è effimero per impostazione predefinita: puoi lasciar svanire le parole oppure conservarle solo se lo decidi tu.
-              </p>
-              {error && <div className="mind-alert" role="alert">{error}</div>}
-              {savedNotice && <div className="mind-info">{savedNotice}</div>}
-              <textarea
-                className="mind-textarea"
-                rows={7}
-                placeholder={discreet ? "Modalità discreta attiva." : "Lascia scorrere i pensieri…"}
-                aria-label="Scrittura contemplativa"
-                value={discreet ? "" : contemplationText}
-                disabled={discreet}
-                onChange={(e) => setContemplationText(e.target.value)}
-              />
-              <div className="mind-row" style={{ justifyContent: "space-between" }}>
-                <button type="button" className="mind-btn mind-btn--ghost" onClick={() => setContemplationText("")}>
-                  Lascia andare (svuota)
-                </button>
-                <button type="button" className="mind-btn" disabled={!contemplationText.trim()} onClick={() => void saveOptionalContemplation()}>
-                  Conserva su richiesta
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Optional timer & play/pause (not shown in writing mode) */}
-          {mode !== "writing" && (
-            <div className="mind-row" style={{ justifyContent: "center" }}>
-              <select
-                className="mind-select"
-                style={{ width: 170 }}
-                aria-label="Timer facoltativo"
-                value={timerMinutes}
-                onChange={(e) => setTimerMinutes(Number(e.target.value))}
-              >
-                <option value={0}>Senza timer</option>
-                <option value={3}>3 minuti</option>
-                <option value={5}>5 minuti</option>
-                <option value={10}>10 minuti</option>
-                <option value={15}>15 minuti</option>
-                <option value={25}>25 minuti</option>
-              </select>
-              <button
-                type="button"
-                className="mind-btn mind-btn--primary"
-                onClick={() => setRunning((r) => !r)}
-              >
-                {running ? "Metti in pausa" : "Avvia"}
-              </button>
-              {elapsedSec > 0 && (
-                <button type="button" className="mind-btn" onClick={() => { setRunning(false); setElapsedSec(0); }}>
-                  Azzera
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          className={`mind-btn mind-btn--sound ${ambientOn ? "mind-btn--active" : ""}`}
+          aria-pressed={ambientOn}
+          onClick={toggleAmbientAudio}
+        >
+          <span aria-hidden="true">{ambientOn ? "◉" : "○"}</span> Suono soffuso
+        </button>
       </div>
     </section>
   );
