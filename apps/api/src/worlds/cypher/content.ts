@@ -216,7 +216,7 @@ export const techniques: CypherTechnique[] = [
   }),
   t("assonanza", "Assonanza", "suono", {
     definition: "Identità delle vocali dalla vocale tonica alla fine di due parole, con consonanti diverse.", howItWorks: "«notte / sole»: o-e dopo l'accento.",
-    purpose: "Rima morbida, più libera della rima perfetta.", examples: ["«Resto sveglio fino a sera / con la testa che si spegne.»"],
+    purpose: "Rima morbida, più libera della rima perfetta.", examples: ["«Resto sveglio fino a sera / con la luna che mi aspetta.»"],
     differences: "La consonanza conserva le consonanti; la rima perfetta tutto.", pitfalls: "Credere che l'ortografia basti: conta la vocale tonica.",
     poetry: "Poesia delle origini e popolare.", rap: "Base delle rime multisillabiche (si ripetono le vocali di più sillabe).",
     exercises: [open("Trova cinque parole in assonanza con «parola» (a-o-a)."), check("«Mare» e «pane» sono in rima perfetta o in assonanza?", "assonanza")],
@@ -355,7 +355,7 @@ export const techniques: CypherTechnique[] = [
     definition: "Varietà della lingua secondo la situazione: aulico, letterario, standard, colloquiale, gergale, dialettale.", howItWorks: "Lessico, sintassi e pronuncia cambiano con il registro.",
     purpose: "Caratterizzare voce e personaggi, creare contrasti.", examples: ["Lo stesso concetto in registro aulico e in slang."],
     differences: "Errore linguistico ≠ scelta stilistica: lo slang voluto è una scelta.", pitfalls: "Cambi di registro involontari.",
-    poetry: "Pluringuismo.", rap: "Code-switching, dialetto, slang.", exercises: [open("Riscrivi un verso in tre registri diversi.")], sources: [S.beccaria],
+    poetry: "Plurilinguismo.", rap: "Code-switching, dialetto, slang.", exercises: [open("Riscrivi un verso in tre registri diversi.")], sources: [S.beccaria],
   }),
 ];
 

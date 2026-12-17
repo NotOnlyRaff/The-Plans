@@ -4,17 +4,12 @@
  * Elenco originale compilato per questo progetto (nessuna copia di dizionari o rimari protetti), organizzato per campo
  * semantico e categoria grammaticale. Convenzione: l'accento grafico interno indica la sillaba tonica quando non è la
  * penultima o quando c'è uno iato su i/u (tàvolo, poesìa); i monosillabi e le parole piane non lo riportano.
- * È volutamente limitato (1.055 voci, circa 920 parole distinte: alcune compaiono in più campi): il Rhyme Explorer lo dichiara e lo estende con il Lessico personale.
+ * È volutamente limitato (1.055 voci, circa 920 parole distinte: alcune compaiono in più campi): serve all'analisi del Taccuino per conoscere gli accenti.
  * Caricato solo dagli strumenti che lo usano (chunk separato).
  */
 export type PartOfSpeech = "nome" | "verbo" | "aggettivo" | "avverbio";
 
 export interface CorpusGroup { field: string; pos: PartOfSpeech; words: string }
-
-export const fields = [
-  "corpo", "emozioni", "città", "natura", "tempo", "notte", "musica", "parola", "viaggio", "lotta", "denaro", "famiglia",
-  "sogno", "luce", "acqua", "fuoco", "casa", "strada", "mente", "società", "spazio", "colore", "animali", "oggetti",
-] as const;
 
 export const corpus: CorpusGroup[] = [
   { field: "corpo", pos: "nome", words: "mano mani cuore occhi occhio bocca labbra pelle sangue ossa voce gola petto spalle schiena testa fronte viso volto denti lingua respiro fiato passo piedi gambe braccia pugno dita unghie capelli ciglia lacrime sudore battito vene nervi muscoli polmoni stomaco orecchio nuca cicatrice ferita sorriso sguardo palpebre tempia ginocchio caviglia polso fianco" },

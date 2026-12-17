@@ -1,5 +1,13 @@
 # Stato di THE PLAN
 
+## Sprint 07.12 · Redesign di THE CYPHER: Studio, Taccuino, Retorica, Missioni (chiuso localmente su `dev`)
+
+- **Struttura:** una sola barra con quattro destinazioni. Rimossi dal frontend `freestyle/`, `mic/`, `flow/`, `lexicon/`, `journal/`, `archives/`, `artist/`, `Dashboard`, `RecordForm`, Idea Bank, Workshop e il generatore di rime. Gli indirizzi dismessi reindirizzano. Tabelle, dati, migrazioni e route API preesistenti non sono stati toccati.
+- **Retorica:** atlante con ricerca istantanea, categorie, `★ Nel mio arsenale` e `Da approfondire`, scheda con esempi rap e di scrittura, differenze cliccabili, figure personali, barre e appunti propri, creazione di una Missione o di uno spunto. Tutto in `cypher_records` (`technique-note`), senza migrazioni.
+- **Taccuino:** `Testi · Barre Sparse · Progetti`. Editor con salvataggio automatico serializzato, gestione dei conflitti `409`, Revisioni, Concentrazione, Analisi, Performance, pagina `Carta / Notte` e cassetto con Barre Sparse, Retorica, Dettagli & Struttura. Il vecchio diario resta consultabile.
+- **Missioni:** vista canonica condivisa con area `rap`, precompilata da figure, testi e progetti, sincronizzata con Mission Control.
+- **Verifiche (PostgreSQL 18 isolato):** `lint`, `typecheck`, `check:infra` (`23/23` + `7/7`), API `260/260` su 49 file, Web `185/185` su 23 file, `build` (JavaScript di THE CYPHER da circa 201 a circa 114 kB). Collaudo in Chrome headless a `1440×900` e `390×844` con `apps/web/test/browser/cypher-world.mjs`: 8 percorsi, 0 errori di pagina, di console o di risorsa, nessuno scorrimento orizzontale. Non provati: telefono fisico, Safari e Firefox.
+
 ## Sprint 07.11 · Redesign Elegante di THE BREAK & Missioni nei 6 Mondi e nel Reattore (chiuso localmente su `dev`)
 
 - **Home di THE BREAK (*Warm Analog Listening Room*):** giradischi (`turntable.webp`, `record.webp`, fisica di rotazione, snap, puntatore e tastiera/ARIA) preservato integralmente. Rimossi hero gigante, «Vista compatta» e Tracklist inferiore; 4 solchi a 90° (`01 Libri`, `02 Ascolti`, `03 Glossario`, `04 Missioni`) collegati alla nuova Sleeve Card editoriale laterale; barra superiore unica in `WorldShell` (`Giradischi · Biblioteca · Missioni` + icona secondaria `Archivio & Import`). Eliminati dal frontend i moduli dismessi (`labs/`, `Dashboard`, `School`, `Workshop`, `Records`, `forms`, `learning`), preservando integralmente DB, `break_audio_files` e route `/world/break/audio/**` per `THE CYPHER`.

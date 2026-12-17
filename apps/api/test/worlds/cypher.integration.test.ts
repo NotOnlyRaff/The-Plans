@@ -5,7 +5,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentPermissionKey } from "@the-plan/contracts/agent";
-import type { CypherFlow, CypherRecord, CypherText } from "@the-plan/contracts/world-cypher";
+import type { CypherFigure, CypherFlow, CypherRecord, CypherText, CypherTextSummary } from "@the-plan/contracts/world-cypher";
 import { createApp } from "../../src/app.js";
 import { defaultPermissions } from "../../src/ai/agency/permissions.js";
 import { invokeTool } from "../../src/ai/agency/tools.js";
@@ -102,6 +102,58 @@ describe.skipIf(!database)("THE CYPHER · persistenza, versioni, take, import e 
     const clash = await app.inject({ method: "PATCH", url: `${prefix}/flows/${flow.id}`, payload: { expectedVersion: 1, cells: [{ bar: 0, step: 0, syllable: "a" }, { bar: 0, step: 0, syllable: "b" }] } });
     expect(clash.statusCode).toBe(400);
     expect((await req<{ items: CypherFlow[] }>("GET", `/texts/${created.id}/flows`)).items).toHaveLength(2);
+  });
+
+  it("tiene l'atlante delle figure: stato, appunti, esempi e figure personali nelle schede esistenti", async () => {
+    const atlas = async () => (await req<{ items: CypherFigure[] }>("GET", "/rhetoric")).items;
+    const find = async (key: string) => (await atlas()).find((figure) => figure.key === key);
+    const before = await atlas();
+    const catalog = before.filter((figure) => figure.source === "catalogo");
+    expect(catalog.length).toBeGreaterThan(40);
+    expect(catalog.every((figure) => figure.rapExample && figure.poetryExample && !("exercises" in figure))).toBe(true);
+
+    // stato e appunti convivono in una sola scheda, anche con due scritture insieme
+    await Promise.all([req("PUT", "/rhetoric/metafora/personal", { state: "arsenale" }), req("PUT", "/rhetoric/metafora/personal", { body: `Appunti ${tag}` })]);
+    const metaphor = (await find("metafora"))!;
+    expect(metaphor).toMatchObject({ state: "arsenale", note: { body: `Appunti ${tag}` } });
+    expect((await pool.query("select count(*)::int as n from the_plan.cypher_records where kind='technique-note' and technique='metafora' and details->>'type' is null and archived_at is null")).rows[0].n).toBe(1);
+    const refused = async (method: "PUT" | "POST", url: string, payload: object) => (await app.inject({ method, url: prefix + url, payload })).statusCode;
+    expect(await refused("PUT", "/rhetoric/metafora/personal", { body: "vecchia", expectedVersion: 99 })).toBe(409);
+    expect(await refused("PUT", "/rhetoric/metafora/personal", { state: "maestro" })).toBe(400);
+    expect(await refused("PUT", "/rhetoric/metafora/personal", {})).toBe(400);
+    expect(await refused("PUT", "/rhetoric/figura-inesistente/personal", { state: "arsenale" })).toBe(404);
+    expect(await refused("POST", "/rhetoric/metafora/examples", { body: "  " })).toBe(400);
+
+    const example = await req<CypherRecord>("POST", "/rhetoric/metafora/examples", { body: `la notte è un creditore ${tag}\nbussa piano`, author: "Autore sintetico", context: "Prova" }, 201);
+    await req("PATCH", `/record/${example.id}`, { expectedVersion: 1, details: { author: null } });
+    expect((await find("metafora"))!.mine.find((entry) => entry.id === example.id)).toMatchObject({ author: "", context: "Prova", version: 2 });
+    await req("PATCH", `/record/${example.id}`, { expectedVersion: 2, archived: true });
+    expect((await find("metafora"))!.mine.some((entry) => entry.id === example.id)).toBe(false);
+
+    const mine = await req<CypherRecord>("POST", "/records/technique-note", { title: `Rovescio ${tag}`, body: "Chiudere sul contrario.", details: { type: "figura", category: "rap", differences: "Non è una metafora." } }, 201);
+    const key = `mia-${mine.id}`;
+    await req("PUT", `/rhetoric/${key}/personal`, { state: "approfondire" });
+    await req("POST", `/rhetoric/${key}/examples`, { body: "barra mia" }, 201);
+    expect(await find(key)).toMatchObject({ source: "personale", name: `Rovescio ${tag}`, category: "rap", state: "approfondire", record: { id: mine.id, version: 1 }, mine: [{ body: "barra mia" }] });
+    await req("PATCH", `/record/${mine.id}`, { expectedVersion: 1, archived: true });
+    expect(await find(key)).toBeUndefined();
+    expect(await refused("PUT", `/rhetoric/${key}/personal`, { state: "arsenale" })).toBe(404);
+    expect(await refused("POST", "/records/technique-note", { title: "x", details: { type: "figura", category: "altro" } })).toBe(400);
+  });
+
+  it("mostra incipit e righe scritte, cerca nei versi e inserisce una quartina nella sezione scelta", async () => {
+    const sections = [
+      { id: "a", kind: "strofa", label: "", lines: ["", `prima riga ${tag}`, "seconda riga", "terza"], note: "" },
+      { id: "b", kind: "ritornello", label: "", lines: ["gancio", ""], note: "" },
+    ];
+    const text = await req<CypherText>("POST", "/texts", { title: `Incipit ${tag}`, sections }, 201);
+    const search = async (q: string) => (await req<{ items: CypherTextSummary[] }>("GET", `/texts?q=${encodeURIComponent(q)}`)).items.filter((item) => item.id === text.id);
+    expect((await search(`terz ${tag}`))[0]).toMatchObject({ lines: 4, excerpt: `prima riga ${tag}\nseconda riga` });
+    expect(await search(`${tag} ritornello`)).toHaveLength(0); // le chiavi del documento non sono testo
+    const bar = await req<CypherRecord>("POST", "/records/idea", { title: "uno", body: "uno\ndue\ntre\nquattro", details: { type: "quartina" } }, 201);
+    const inserted = await req<{ text: CypherText; idea: CypherRecord }>("POST", `/ideas/${bar.id}/insert`, { textId: text.id, sectionId: "b", expectedVersion: 1 });
+    expect(inserted.text.sections[1]!.lines).toEqual(["gancio", "uno", "due", "tre", "quattro"]);
+    expect(inserted.idea.usedIn).toEqual([expect.objectContaining({ textId: text.id })]);
   });
 
   it("gestisce take sintetiche con consenso lato client, verifica il formato ed elimina in due passi", async () => {

@@ -49,20 +49,22 @@ export function WorldShell({ world, path, children }: { world: WorldManifest; pa
     );
   }
 
+  // Sprint 07.12 · a world that lists Missioni among its own sections (THE CYPHER) owns the whole bar: no second link.
+  const ownsBar = world.sections.some((section) => section.path === "missioni");
   return (
     <div className="world-shell" data-world={world.id} style={{ "--world-accent": world.accent } as CSSProperties}>
       <nav className="world-shell__bar" aria-label={`Sezioni di ${world.title}`}>
-        <a className="world-shell__brand" href={worldHref(world.id)} aria-current={top === "" ? "page" : undefined}>
+        <a className="world-shell__brand" href={worldHref(world.id)} aria-current={!ownsBar && top === "" ? "page" : undefined}>
           <span className="world-shell__sigil" aria-hidden="true" />{world.codename}
         </a>
         <ul>
-          {world.sections.filter((section) => section.path).map((section) => (
-            <li key={section.path}>
+          {world.sections.filter((section) => ownsBar || section.path).map((section) => (
+            <li key={section.path || "portal"}>
               <a href={worldHref(world.id, section.path)} aria-current={top === section.path ? "page" : undefined}>{section.label}</a>
             </li>
           ))}
         </ul>
-        <a
+        {!ownsBar && <a
           className="world-shell__missions"
           href={missionsHref}
           aria-current={top === "missioni" ? "page" : undefined}
@@ -70,7 +72,7 @@ export function WorldShell({ world, path, children }: { world: WorldManifest; pa
         >
           <span className="world-shell__missions-dot" aria-hidden="true" />
           Missioni
-        </a>
+        </a>}
       </nav>
       {children}
     </div>

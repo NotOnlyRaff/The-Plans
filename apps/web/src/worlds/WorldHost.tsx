@@ -31,7 +31,7 @@ export function WorldHost({ route }: { route: string }) {
     <WorldShell world={world} path={path} areaHref={sector ? sectorHref(sector) : undefined}>
       <WorldBoundary resetKey={route}>
         {top === "missioni" ? (
-          <WorldMissionsView world={world} sector={sector} />
+          <WorldMissionsView key={query.toString()} world={world} sector={sector} initialTitle={query.get("titolo") ?? ""} initialProjectId={query.get("progetto")} />
         ) : (
           <Suspense fallback={<div className="world-shell__state" role="status">Apertura di {world.title}…</div>}>
             {createElement(views.get(world.id)!, { path, query, route })}

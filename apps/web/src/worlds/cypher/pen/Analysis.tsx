@@ -1,14 +1,14 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CypherAnnotation } from "@the-plan/contracts/world-cypher";
 import { analyzeText, type Family, type LineAnalysis, type TextAnalysis } from "../lang/analyze";
-import { analyzeWord, registerStressForms, type WordAnalysis } from "../lang/phonetics";
+import { registerStressForms, type WordAnalysis } from "../lang/phonetics";
 import { rhymeKindLabels } from "../lang/rhyme";
 import { figureHypotheses, type FigureHypothesis } from "../lang/rhetoric";
-import { base, href, request } from "../api";
+import { base, request } from "../api";
 import { Feedback, useAction } from "../ui";
 import { Sheet, type EditorApi } from "./Editor";
 
-/** Carica una volta le forme accentate del corpus (chunk separato) e quelle del Lessico personale. */
+/** Carica una volta le forme accentate del corpus (chunk separato) e quelle già corrette a mano nelle schede storiche. */
 let formsReady: Promise<void> | null = null;
 function loadForms() {
   formsReady ??= Promise.all([
@@ -40,9 +40,9 @@ export default function Analysis({ api }: { api: EditorApi }) {
   return <div className="cy-analysis">
     <Sheet api={api} />
     <div className="cy-analysis__panel">
-      <section className="cy-panel" aria-labelledby="cy-an-title">
-        <div className="cy-panel__head"><h2 id="cy-an-title">Rime e sillabe</h2>
-          <fieldset className="cy-filters"><legend className="sr-only">Filtri dell'evidenziazione</legend>
+      <section className="cy-an-block" aria-labelledby="cy-an-title">
+        <div className="cy-section"><h2 id="cy-an-title">Rime e sillabe</h2>
+          <fieldset className="cy-an-filters"><legend className="sr-only">Filtri dell'evidenziazione</legend>
             {(["rima", "assonanza", "manuale"] as const).map((k) => <label key={k}><input type="checkbox" checked={filters[k]} onChange={() => setFilters({ ...filters, [k]: !filters[k] })} />{k === "rima" ? "Rime" : k === "assonanza" ? "Assonanze" : "Manuali"}</label>)}
             <label><input type="checkbox" checked={filters.internal} onChange={() => setFilters({ ...filters, internal: !filters.internal })} />Interne</label>
           </fieldset>
@@ -103,7 +103,7 @@ function Line({ line, analysis, visible, selected, onSelect, api }: { line: Line
 function WordInspector({ word, text, api, families, onClose }: { word: WordAnalysis; text: string; api: EditorApi; families: Family[]; onClose: () => void }) {
   const [family, setFamily] = useState("");
   const key = word.key;
-  const source = { written: "accento scritto", lexicon: "lessico", rule: "regola (stima)", override: "tua correzione" }[word.stressSource];
+  const source = { written: "accento scritto", lexicon: "vocabolario", rule: "regola (stima)", override: "tua correzione" }[word.stressSource];
   function setStress(index: number) {
     const form = word.syllables.map((s, i) => (i === index ? accentSyllable(s.text) : s.text)).join("");
     api.update({ overrides: { ...api.draft.overrides, stress: { ...(api.draft.overrides.stress ?? {}), [key]: form } } });
@@ -114,19 +114,19 @@ function WordInspector({ word, text, api, families, onClose }: { word: WordAnaly
     api.update({ overrides: { ...api.draft.overrides, families: next } });
   }
   const manual = [...new Set(families.filter((f) => f.kind === "manuale").map((f) => f.label))];
-  return <section className="cy-panel cy-inspector" aria-label={`Parola ${text}`}>
-    <div className="cy-panel__head"><h2>«{text}»</h2><button type="button" onClick={onClose}>Chiudi</button></div>
+  return <section className="cy-an-block cy-inspector" aria-label={`Parola ${text}`}>
+    <div className="cy-section"><h2>«{text}»</h2><button type="button" onClick={onClose}>Chiudi</button></div>
     <p>Sillabe: <strong>{word.syllables.map((s, i) => (i === word.stress ? s.text.toUpperCase() : s.text)).join("-")}</strong> · parola {word.ending} · accento da {source}</p>
     {word.doubts.map((d) => <p key={d} className="cy-note">≈ {d}</p>)}
     <p className="cy-meta">Fonemi (semplificati): /{word.phones.map((p) => p.p).join("")}/</p>
     <fieldset className="cy-form"><legend>Dove cade l'accento?</legend><div className="cy-actions">
       {word.syllables.map((s, i) => <button key={i} type="button" aria-pressed={i === word.stress} onClick={() => setStress(i)}>{s.text}</button>)}
-      {api.draft.overrides.stress?.[key] && <button type="button" className="cy-link" onClick={() => { const next = { ...api.draft.overrides.stress }; delete next[key]; api.update({ overrides: { ...api.draft.overrides, stress: next } }); }}>Ripristina la stima</button>}
+      {api.draft.overrides.stress?.[key] && <button type="button" className="cy-quiet" onClick={() => { const next = { ...api.draft.overrides.stress }; delete next[key]; api.update({ overrides: { ...api.draft.overrides, stress: next } }); }}>Ripristina la stima</button>}
     </div></fieldset>
     <div className="cy-form">
       <div className="cy-actions">
         <button type="button" onClick={() => setFamilies(null)}>Escludi dall'evidenziazione</button>
-        {api.draft.overrides.families?.[key] !== undefined && <button type="button" className="cy-link" onClick={() => setFamilies(undefined)}>Annulla correzione</button>}
+        {api.draft.overrides.families?.[key] !== undefined && <button type="button" className="cy-quiet" onClick={() => setFamilies(undefined)}>Annulla correzione</button>}
       </div>
       <form className="cy-form__row" onSubmit={(e) => { e.preventDefault(); if (family.trim()) setFamilies(family.trim()); }}>
         <label>Famiglia manuale<input list="cy-manual-families" value={family} onChange={(e) => setFamily(e.target.value)} placeholder="es. eco-notte" maxLength={40} /></label>
@@ -134,7 +134,7 @@ function WordInspector({ word, text, api, families, onClose }: { word: WordAnaly
         <div style={{ alignSelf: "end" }}><button type="submit">Assegna</button></div>
       </form>
     </div>
-    <p className="cy-note">Le correzioni valgono per questo testo e si salvano con lui. <a href={href("lexicon/rime", { q: text })}>Cerca rime per «{text}»</a></p>
+    <p className="cy-note">Le correzioni valgono per questo testo e si salvano con lui.</p>
   </section>;
 }
 
@@ -149,7 +149,7 @@ function accentSyllable(syllable: string) {
 
 function Families({ families, filters }: { families: Family[]; filters: Record<string, boolean> }) {
   const shown = families.filter((f) => filters[f.kind]);
-  return <details className="cy-panel" open={shown.length > 0 && shown.length < 10}>
+  return <details className="cy-an-block" open={shown.length > 0 && shown.length < 10}>
     <summary><h2>Famiglie ({shown.length})</h2></summary>
     {shown.length === 0 && <p className="cy-state">Nessuna famiglia con i filtri attuali.</p>}
     <ol className="cy-families">{shown.map((f) => <li key={f.id}><span className={`cy-swatch tone-${f.tone}`} aria-hidden="true" /><strong>{families.indexOf(f) + 1}</strong> {f.kind === "rima" ? "rima" : f.kind === "assonanza" ? "assonanza" : "manuale"} <code>{f.label}</code>: {[...new Set(f.members.map((m) => m.word))].join(", ")}</li>)}</ol>
@@ -174,8 +174,8 @@ function Figures({ api, hypotheses }: { api: EditorApi; hypotheses: FigureHypoth
     await action.run(async () => { await request(`${base}/annotations/${a.id}`, { method: "PATCH", body: JSON.stringify({ expectedVersion: a.version, status }) }); api.reloadAnnotations(); });
   }
   const lines = api.draft.sections.flatMap((s) => s.lines.map((l, i) => ({ id: `${s.id}:${i}`, text: l }))).filter((l) => l.text.trim());
-  return <details className="cy-panel" open>
-    <summary><h2>Figure retoriche</h2></summary>
+  return <details className="cy-an-block" open>
+    <summary><h2>Figure nel testo</h2></summary>
     <p className="cy-note">Segnali formali proposti come ipotesi. Metafore, ironie e doppi sensi dipendono dall'interpretazione: aggiungili tu.</p>
     {pending.length > 0 && <ul className="cy-rows">{pending.map((h) => <li key={h.id}><span><span className="cy-badge">ipotesi</span> <strong>{h.figure}</strong> · {h.evidence}</span>
       <span className="cy-actions"><button type="button" onClick={() => void decide(h, "accepted")}>Accetta</button><button type="button" onClick={() => void decide(h, "rejected")}>Rifiuta</button></span></li>)}</ul>}
@@ -198,5 +198,3 @@ function Figures({ api, hypotheses }: { api: EditorApi; hypotheses: FigureHypoth
     <Feedback error={action.error} done={action.done} />
   </details>;
 }
-
-export { analyzeWord };

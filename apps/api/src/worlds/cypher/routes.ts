@@ -7,6 +7,7 @@ import { flowCues, freestyleModes, learningPath, technique, techniques, themes }
 import { applyImport, previewImport } from "./importer.js";
 import { createFlow, duplicateFlow, getFlow, listFlows, listSessions, getSession, planSession, plannedSessions, startSession, updateFlow, updateSession } from "./practice.js";
 import { createRecord, getRecord, insertIdea, lexemeFlashcard, listRecords, recordHistory, recordKinds, updateRecord } from "./records.js";
+import { addExample, listFigures, savePersonal } from "./rhetoric.js";
 import { deleteTake, getTake, listTakes, maxTakeBytes, storeTake, takeStream, updateTake } from "./takes.js";
 import {
   createAnnotation, createText, duplicateText, getRevision, getText, listAnnotations, listRevisions, listTexts, restoreRevision, saveText, setArchived, updateAnnotation,
@@ -77,7 +78,12 @@ export function registerCypherRoutes(app: FastifyInstance, pool: Pool) {
   write("POST", "/ideas/:id/insert", async (db, r) => insertIdea(db, r.params.id!, r.body));
   write("POST", "/lexicon/:id/flashcard", async (db, r) => lexemeFlashcard(db, r.params.id!, r.body), 201);
 
-  // ── THE RHETORIC and learning path (catalog: static, served on demand) ──
+  // ── THE RHETORIC: living atlas (catalog + personal figures, states, notes and examples) ──
+  get("/rhetoric", async () => listFigures(pool));
+  write("PUT", "/rhetoric/:key/personal", async (db, r) => savePersonal(db, r.params.key!, r.body));
+  write("POST", "/rhetoric/:key/examples", async (db, r) => addExample(db, r.params.key!, r.body), 201);
+
+  // ── Technique catalog and learning path (catalog: static, served on demand) ──
   get("/techniques", async () => ({ items: techniques }));
   get("/techniques/:slug", async (r) => technique(r.params.slug!) ?? notFound("Tecnica"));
   get("/path", async () => {

@@ -1,18 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { TaskSummary } from "@the-plan/contracts";
 import { versionConflict } from "../../missions/missionClient";
+import { href, mutate } from "./api";
 
-export function Heading({ title, intro, children }: { title: string; intro?: string; children?: ReactNode }) {
-  return <header className="cy-heading"><div><h1 id="page-title" tabIndex={-1}>{title}</h1>{intro && <p>{intro}</p>}</div>{children && <div className="cy-actions">{children}</div>}</header>;
-}
-
-export function Panel({ title, children, className = "", actions }: { title?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
-  return <section className={`cy-panel ${className}`}>{(title || actions) && <div className="cy-panel__head">{title && <h2>{title}</h2>}{actions}</div>}{children}</section>;
-}
-
-export function State({ loading, error, empty, children }: { loading?: boolean; error?: string; empty?: string | false; children?: ReactNode }) {
-  if (error) return <p className="cy-state" role="alert">{error}</p>;
+export function State({ loading, error, empty, children }: { loading?: boolean; error?: string; empty?: ReactNode; children?: ReactNode }) {
+  if (error) return <p className="cy-state cy-error" role="alert">{error}</p>;
   if (loading) return <p className="cy-state" role="status">Caricamento…</p>;
-  if (empty) return <p className="cy-state cy-state--empty">{empty}</p>;
+  if (empty) return <div className="cy-empty">{empty}</div>;
   return <>{children}</>;
 }
 
@@ -39,11 +33,48 @@ export function Feedback({ error, done }: { error: string | null; done?: string 
   return <>{error && <p className="cy-error" role="alert">{error}</p>}{done && <p className="cy-done" role="status">{done}</p>}</>;
 }
 
-export function Tags({ items }: { items: string[] }) {
-  if (!items.length) return null;
-  return <ul className="cy-tags" aria-label="Etichette">{items.map((t) => <li key={t}>{t}</li>)}</ul>;
+/** Side sheet on a native dialog: focus stays inside, Esc closes, unsaved changes are never dropped in silence. */
+export function Drawer({ title, eyebrow, dirty = false, onClose, children }: { title: string; eyebrow: string; dirty?: boolean; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => { const dialog = box.current; dialog?.showModal(); return () => dialog?.close(); }, []);
+  const leave = () => { if (!dirty || window.confirm("Chiudere senza salvare le modifiche?")) onClose(); };
+  return <dialog ref={box} className="cy-drawer" aria-labelledby={id} onCancel={(event) => { event.preventDefault(); leave(); }}
+    onMouseDown={(event) => { if (event.target === event.currentTarget) leave(); }}>
+    <div className="cy-drawer__inner">
+      <header><div><p className="cy-kicker">{eyebrow}</p><h2 id={id}>{title}</h2></div>
+        <button type="button" className="cy-quiet" aria-label="Chiudi" onClick={leave}>✕</button></header>
+      {children}
+    </div>
+  </dialog>;
 }
 
-export function splitList(value: string) {
-  return value.split(",").map((v) => v.trim()).filter(Boolean);
+/**
+ * «+ Crea Missione» from a figure, a text or a project. The title is prepared and stays editable; Enter creates the
+ * canonical task of the rap area without leaving the page.
+ */
+export function MissionComposer({ label, title: suggested, projectId, description }: { label: string; title: string; projectId?: string | null; description?: string }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(suggested);
+  const [created, setCreated] = useState<TaskSummary | null>(null);
+  const action = useAction();
+  async function create() {
+    const task = await action.run(() => mutate<TaskSummary>("/tasks", "POST", {
+      title: title.trim(), areaId: "rap", ...(projectId ? { projectId } : {}), ...(description ? { description } : {}),
+    }));
+    if (task) { setCreated(task); setOpen(false); }
+  }
+  return <div className="cy-mission">
+    {!open && <button type="button" className="cy-button" onClick={() => { setTitle(suggested); setCreated(null); setOpen(true); }}>{label}</button>}
+    {open && <form className="cy-inline" onSubmit={(event) => { event.preventDefault(); if (title.trim()) void create(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
+      <label className="cy-grow"><span className="sr-only">Titolo della Missione</span>
+        <input autoFocus value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
+      <button type="submit" className="cy-primary" disabled={action.busy || !title.trim()}>Crea Missione</button>
+      <a className="cy-quiet" href={href("missioni", { titolo: title.trim(), progetto: projectId ?? undefined })}>Continua in Missioni</a>
+      <button type="button" className="cy-quiet" onClick={() => setOpen(false)}>Annulla</button>
+    </form>}
+    {created && <p className="cy-done" role="status">Missione creata: «{created.title}». <a href={href("missioni")}>Vedi in Missioni</a> · <a href={`#/task/${created.id}`}>Apri i dettagli</a></p>}
+    <Feedback error={action.error} />
+  </div>;
 }

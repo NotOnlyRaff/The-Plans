@@ -6,7 +6,6 @@ import { worldHref } from "../registry";
 
 export const breakBase = "/world/break";
 export const breakHref = (path = "", query?: Record<string, string | undefined>) => worldHref("break", path, query);
-export const audioUrl = (id: string) => `/api${breakBase}/audio/${encodeURIComponent(id)}`;
 export const coverUrl = (id: string) => `/api${breakBase}/covers/${encodeURIComponent(id)}`;
 
 export function useCatalog() {

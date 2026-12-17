@@ -347,6 +347,38 @@
   color: var(--world-muted);
 }
 
+.world-missions__context {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--world-muted);
+  font-size: 0.85rem;
+}
+
+.world-missions__context button {
+  margin-left: 0.5rem;
+  padding: 0.2rem 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--world-accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Sprint 07.12 · the writer's desk: a list on ruled lines instead of boxes, strictly inside THE CYPHER */
+[data-world="cypher"] .world-missions { width: min(100% - 3rem, 60rem); }
+[data-world="cypher"] .world-missions__header { padding-bottom: 0; border-bottom: 0; }
+[data-world="cypher"] .world-missions__eyebrow { letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 0.78rem; }
+[data-world="cypher"] .world-missions__quick { padding: 0; border: 0; background: none; }
+[data-world="cypher"] :is(.world-missions__quick-input, .world-missions__search) input { background: #15121a; border-color: rgba(232, 222, 206, 0.16); border-radius: 8px; }
+[data-world="cypher"] .world-missions__quick-input input { min-height: 3rem; font: 400 1.08rem/1.3 var(--world-serif); }
+[data-world="cypher"] :is(.world-missions__submit, .world-missions__link, .world-missions__open-detail, .world-missions__project) { border-radius: 8px; }
+[data-world="cypher"] .world-missions__submit { border-color: var(--cy-wine); background: var(--cy-wine); color: #fff6ee; }
+[data-world="cypher"] .world-missions__list { gap: 0; border-top: 1px solid var(--world-line); }
+[data-world="cypher"] .world-missions__item { padding: 1.05rem 0.2rem; border: 0; border-bottom: 1px solid var(--world-line); border-radius: 0; background: none; }
+[data-world="cypher"] .world-missions__title { font: 400 1.12rem/1.4 var(--world-serif); }
+[data-world="cypher"] .world-missions__empty { border: 0; background: none; }
+
 /* Warm Analog refinement specifically inside THE BREAK */
 [data-world="break"] .world-missions {
   width: min(100% - 2rem, 74rem);
@@ -392,4 +424,5 @@
     max-width: none;
     width: 100%;
   }
+  [data-world="cypher"] .world-missions { width: calc(100% - 2rem); }
 }

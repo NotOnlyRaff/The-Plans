@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { analyzeText } from "../../src/worlds/cypher/lang/analyze";
-import { buildIndex, findMultis, findRhymes, generateWords } from "../../src/worlds/cypher/lang/explorer";
 import { analyzeWord, hyphenate } from "../../src/worlds/cypher/lang/phonetics";
 import { figureHypotheses } from "../../src/worlds/cypher/lang/rhetoric";
 import { compare } from "../../src/worlds/cypher/lang/rhyme";
@@ -99,23 +98,5 @@ describe("THE CYPHER · analisi del testo", () => {
     const hyp = figureHypotheses(analyzeText([{ id: "r", lines: ["sogno di te", "sogno di noi", "come un lampo che passa piano piano"] }]).lines);
     expect(hyp.map((h) => h.figure)).toEqual(expect.arrayContaining(["anafora", "similitudine", "ripetizione"]));
     expect(hyp.every((h) => h.status === "ipotesi")).toBe(true);
-  });
-});
-
-describe("THE CYPHER · indice e generatore", () => {
-  const index = buildIndex([{ word: "cypher", stressForm: "cypher" }]);
-  it("cerca per chiave fonetica e filtra", () => {
-    const result = findRhymes(index, "amore", { kinds: ["perfetta", "ricca"] });
-    expect(result.results.map((r) => r.word.display)).toEqual(expect.arrayContaining(["cuore", "dolore", "colore"]));
-    expect(result.results.every((r) => r.word.display !== "amore")).toBe(true);
-    const sdrucciole = findRhymes(index, "tavolo", { ending: "sdrucciola" });
-    expect(sdrucciole.results.every((r) => r.word.analysis.ending === "sdrucciola")).toBe(true);
-    expect(findMultis(index, "notte fonda", 3).results.length).toBeGreaterThanOrEqual(0);
-  });
-  it("genera parole riproducibili dallo stesso seme", () => {
-    const a = generateWords(index, { seed: 42, count: 8, fields: ["notte"] });
-    expect(a).toEqual(generateWords(index, { seed: 42, count: 8, fields: ["notte"] }));
-    expect(a).toHaveLength(8);
-    expect(generateWords(index, { seed: 1, count: 3, pool: ["uno", "due"] })).toHaveLength(3);
   });
 });

@@ -1,0 +1,69 @@
+/* Retorica · atlante: indice a sinistra, scheda d'autore a destra. Filetti e tipografia, niente riquadri. */
+.cy-head .cy-atlas__title { margin: 0; color: var(--world-ink); font: 400 clamp(2rem, 3.6vw, 2.9rem)/1.08 var(--world-serif); }
+.cy-atlas__tools { margin-bottom: 1rem; }
+.cy-atlas__categories { flex-basis: 100%; }
+.cy-atlas__body { display: grid; grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; border-top: 1px solid var(--world-line); }
+.cy-index { position: sticky; top: 4rem; max-height: calc(100dvh - 5rem); padding: 1rem .6rem 2rem 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(232 222 206 / 18%) transparent; }
+.cy-index > :is(.cy-meta, .cy-state) { padding-left: .9rem; }
+.cypher .cy-index > .cy-meta button { min-height: 0; padding: 0; font-size: inherit; }
+.cy-index ul { display: grid; margin: .5rem 0 0; padding: 0; list-style: none; }
+.cy-index li { min-width: 0; }
+.cypher .cy-index li a { display: grid; gap: .22rem; padding: .8rem .9rem; border-bottom: 1px solid var(--world-line); color: var(--world-ink); text-decoration: none; }
+.cy-index li a:hover { background: rgb(232 222 206 / 4%); }
+.cypher .cy-index li a:focus-visible { outline-offset: -2px; }
+.cy-index li a[aria-current="page"] { background: rgb(148 58 98 / 24%); }
+.cy-index__name { display: flex; justify-content: space-between; gap: .6rem; font: 400 1.1rem/1.25 var(--world-serif); }
+.cy-index__star { color: var(--cy-rose); font-size: .9rem; }
+.cy-index__definition { overflow: hidden; color: var(--world-muted); font-size: .84rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.cy-index__meta { color: #8f8795; font: 400 .74rem/1.4 var(--cy-mono); }
+.cy-atlas__detail { min-width: 0; padding-top: 1.6rem; }
+.cypher .cy-atlas__back { display: none; }
+
+.cy-quote { margin: 0; padding: .15rem 0 .15rem 1.15rem; border-left: 2px solid var(--cy-wine); }
+.cy-quote p { margin: 0; color: var(--world-ink); font: italic 1.18rem/1.55 var(--world-serif); white-space: pre-line; overflow-wrap: anywhere; }
+.cy-opening { max-width: 40rem; padding-top: 1.2rem; }
+.cy-opening .cy-quote p { font-size: clamp(1.5rem, 2.6vw, 2.1rem); line-height: 1.4; }
+.cy-opening__caption { margin: 1.3rem 0 0; color: var(--world-muted); line-height: 1.6; }
+.cy-opening h2 { margin: 2.4rem 0 .5rem; font: 400 1.25rem/1.3 var(--world-serif); }
+.cy-opening__links { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: 0; line-height: 1.7; }
+.cy-opening .cy-note { margin-top: 2rem; }
+
+.cy-figure { display: grid; gap: 2.4rem; max-width: 50rem; }
+.cy-figure h1 { margin: .35rem 0 0; font: 400 clamp(2.1rem, 4vw, 3.3rem)/1.08 var(--world-serif); overflow-wrap: anywhere; }
+.cy-figure h2 { margin: 0 0 .55rem; font: 400 1.2rem/1.3 var(--world-serif); }
+.cy-figure .cy-figure__definition { max-width: 42rem; margin: .9rem 0 1.3rem; font: 400 1.28rem/1.5 var(--world-serif); white-space: pre-line; }
+.cy-figure__state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.cypher .cy-figure__state .cy-pills button { border-color: rgb(232 222 206 / 14%); }
+.cypher .cy-figure__state .cy-pills button[aria-pressed="true"] { border-color: rgb(216 132 170 / 60%); }
+.cy-figure__uses, .cy-figure__notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.8rem 2.4rem; }
+.cy-figure__notes { padding-top: 1.8rem; border-top: 1px solid var(--world-line); }
+.cy-figure__use { margin: .8rem 0 0; }
+.cy-figure__use, .cy-figure__notes p { color: #c9c0c6; font-size: .96rem; line-height: 1.6; }
+.cy-figure__notes p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.cy-figure__notes p + p { margin-top: .5rem; }
+.cy-figure__notes .cy-figure__example { font: italic 1rem/1.55 var(--world-serif); }
+.cy-figure__work { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: 1.1rem 0; border-block: 1px solid var(--world-line); }
+.cy-figure__work > p { flex-basis: 100%; }
+.cy-mine__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.cy-figure .cy-mine__head h2 { margin: 0; font-size: 1.5rem; }
+.cy-mine ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.cy-mine li { padding: 1.2rem 0 .7rem; border-bottom: 1px solid var(--world-line); }
+.cy-mine__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; margin-top: .4rem; padding-left: 1.2rem; }
+.cy-mine__form { margin: .9rem 0; }
+.cypher .cy-mine__form textarea { font: italic 1.1rem/1.55 var(--world-serif); }
+.cy-figure__own textarea { width: 100%; }
+.cy-figure__own .cy-actions { margin-top: .5rem; }
+.cy-figure__sources { color: #8f8795; font-size: .8rem; line-height: 1.55; }
+
+@media (max-width: 860px) {
+  .cy-atlas__body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .cy-index { position: static; max-height: none; padding-right: 0; overflow: visible; }
+  .cy-index > :is(.cy-meta, .cy-state) { padding-left: .2rem; }
+  .cypher .cy-index li a { padding-inline: .2rem; }
+  .cy-atlas[data-open="false"] .cy-atlas__detail { display: none; }
+  .cy-atlas[data-open="true"] :is(.cy-atlas__head, .cy-atlas__tools, .cy-index) { display: none; }
+  .cy-atlas[data-open="true"] .cy-atlas__body { border-top: 0; }
+  .cy-atlas__detail { padding-top: 0; }
+  .cypher .cy-atlas__back { display: inline-flex; align-items: center; min-height: 2.6rem; margin-bottom: .8rem; }
+  .cy-figure { gap: 2rem; }
+}

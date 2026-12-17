@@ -44,7 +44,7 @@ export interface CypherText {
   updatedAt: string;
 }
 
-export type CypherTextSummary = Pick<CypherText, "id" | "title" | "form" | "theme" | "projectId" | "version" | "archivedAt" | "updatedAt"> & { lines: number; excerpt: string };
+export type CypherTextSummary = Pick<CypherText, "id" | "title" | "form" | "theme" | "projectId" | "version" | "archivedAt" | "updatedAt"> & { lines: number; /** First two written lines, separated by a line break. */ excerpt: string };
 
 export interface CypherTextSave {
   expectedVersion: number;
@@ -185,6 +185,23 @@ export interface CypherTechnique {
   rap: string;
   exercises: { prompt: string; open: boolean; check?: string }[];
   sources: string[];
+}
+
+/** Sprint 07.12 · personal state of a figure: neutral, to study, or part of the owner's arsenal. */
+export type CypherFigureState = "" | "approfondire" | "arsenale";
+export interface CypherFigureExample { id: string; version: number; body: string; author: string; context: string; updatedAt: string }
+
+/** One entry of the living atlas: reference technique or personal figure, with the owner's state, notes and examples. */
+export interface CypherFigure extends Omit<CypherTechnique, "slug" | "exercises"> {
+  /** Catalog slug, or `mia-<record id>` for a personal figure. */
+  key: string;
+  source: "catalogo" | "personale";
+  record: { id: string; version: number } | null;
+  rapExample: string;
+  poetryExample: string;
+  state: CypherFigureState;
+  note: { id: string; version: number; body: string } | null;
+  mine: CypherFigureExample[];
 }
 
 export interface CypherPathStep { slug: string; order: number; title: string; summary: string; techniques: string[]; practice: string[] }

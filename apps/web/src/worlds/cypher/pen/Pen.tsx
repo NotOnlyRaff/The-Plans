@@ -1,73 +1,80 @@
 import { lazy, useEffect, useRef, useState } from "react";
 import type { CypherText, CypherTextSummary } from "@the-plan/contracts/world-cypher";
 import type { WorldPage } from "@the-plan/contracts/world-registry";
-import { base, formatDate, href, mutate, useData } from "../api";
-import { Heading, Panel, State, errorText } from "../ui";
+import { base, formLabels, formOptions, href, mutate, useDebounced, useProjects, useSettled } from "../api";
+import { State, errorText } from "../ui";
 import { Editor } from "./Editor";
-import { IdeaBank } from "./IdeaBank";
+import { LooseBars } from "./LooseBars";
+import { ProjectDossier, Projects } from "./Projects";
+import { TextList } from "./TextList";
 import "./pen.css";
 
 const Import = lazy(() => import("./Import"));
+type Tab = "testi" | "barre" | "progetti";
 
-/** 07.E.3 · THE PEN: archivio dei testi, Idea Bank ed editor. */
+/** 07.12 · Taccuino: Testi, Barre Sparse, Progetti, and the editor of a single text. */
 export default function Pen({ rest, query }: { rest: string[]; query: URLSearchParams }) {
-  const [id = ""] = rest;
-  if (id === "new") return <NewText />;
+  const [id = "", detail = ""] = rest;
+  if (id === "new") return <NewText projectId={query.get("progetto")} />;
   if (id === "import") return <Import />;
+  if (id === "barre") return <><Head tab="barre" /><LooseBars diary={query.get("tipo") === "diario"} /></>;
+  if (id === "progetti") return detail ? <ProjectDossier key={detail} id={detail} /> : <><Head tab="progetti" /><Projects /></>;
   if (id) return <Editor key={id} id={id} query={query} />;
-  if (query.get("mode") === "ideas") return <><PenTabs current="ideas" /><IdeaBank /></>;
-  return <><PenTabs current="texts" /><TextArchive archived={query.get("archived") === "true"} /></>;
+  return <><Head tab="testi" /><TextArchive startArchived={query.get("archived") === "true"} /></>;
 }
 
-function PenTabs({ current }: { current: "texts" | "ideas" }) {
-  return <nav className="cy-tabs" aria-label="The Pen">
-    <a href={href("pen")} aria-current={current === "texts" ? "page" : undefined}>Testi</a>
-    <a href={href("pen", { mode: "ideas" })} aria-current={current === "ideas" ? "page" : undefined}>Idea Bank</a>
-  </nav>;
+const tabs: { id: Tab; label: string; path: string }[] = [
+  { id: "testi", label: "Testi", path: "pen" }, { id: "barre", label: "Barre Sparse", path: "pen/barre" }, { id: "progetti", label: "Progetti", path: "pen/progetti" },
+];
+
+function Head({ tab }: { tab: Tab }) {
+  return <header className="cy-notebook">
+    <h1 id="page-title" tabIndex={-1}>Taccuino</h1>
+    <nav className="cy-notebook__tabs" aria-label="Sezioni del Taccuino">
+      {tabs.map((entry) => <a key={entry.id} href={href(entry.path)} aria-current={entry.id === tab ? "page" : undefined}>{entry.label}</a>)}
+    </nav>
+    {tab === "testi" && <div className="cy-actions cy-notebook__actions"><a className="cy-quiet" href={href("pen/import")}>Importa</a><a className="cy-button cy-button--primary" href={href("pen/new")}>+ Nuova pagina</a></div>}
+  </header>;
 }
 
-/** Per iniziare basta aprire una pagina: il testo viene creato e l'editor si apre in scrittura libera. */
-function NewText() {
+/** Opening a page is enough to start: the text is created and the editor takes its place in the history. */
+function NewText({ projectId }: { projectId: string | null }) {
   const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    mutate<CypherText>(`${base}/texts`, "POST", {}).then((text) => { window.location.replace(href(`pen/${text.id}`, { mode: "free" })); }, (reason: unknown) => setError(errorText(reason)));
-  }, []);
-  return error ? <p className="cy-error" role="alert">{error}</p> : <p className="cy-state" role="status">Apertura di una pagina nuova…</p>;
+    mutate<CypherText>(`${base}/texts`, "POST", projectId ? { projectId, form: "rap" } : {})
+      .then((text) => window.location.replace(href(`pen/${text.id}`)), (reason: unknown) => setError(errorText(reason)));
+  }, [projectId]);
+  return error ? <p className="cy-error" role="alert">{error} <a href={href("pen")}>Torna al Taccuino</a></p> : <p className="cy-state" role="status">Apertura di una pagina nuova…</p>;
 }
 
-function TextArchive({ archived }: { archived: boolean }) {
+function TextArchive({ startArchived }: { startArchived: boolean }) {
   const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
   const [form, setForm] = useState("");
-  const params = new URLSearchParams({ limit: "60", ...(search ? { q: search } : {}), ...(form ? { form } : {}), ...(archived ? { archived: "true" } : {}) });
-  const { data, loading, error } = useData<WorldPage<CypherTextSummary>>(`${base}/texts?${params}`);
+  const [projectId, setProjectId] = useState("");
+  const [archived, setArchived] = useState(startArchived);
+  const search = useDebounced(q.trim());
+  const projects = useProjects();
+  const params = new URLSearchParams({ limit: "60", ...(search ? { q: search } : {}), ...(form ? { form } : {}), ...(projectId ? { projectId } : {}), ...(archived ? { archived: "true" } : {}) });
+  const { data, loading, error } = useSettled<WorldPage<CypherTextSummary>>(`${base}/texts?${params}`);
+  const filtered = Boolean(search || form || projectId);
   return <>
-    <Heading title="The Pen" intro="Testi rap, poesie, spoken word, monologhi e testi liberi. Nessuna struttura imposta: apri una pagina e scrivi.">
-      <a className="cy-button" href={href("pen/new")}>Apri una pagina</a>
-      <a href={href("pen/import")}>Importa</a>
-      <a href={href("pen", archived ? {} : { archived: "true" })}>{archived ? "Testi attivi" : "Archivio"}</a>
-    </Heading>
-    <Panel>
-      <form className="cy-form__row" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
-        <label>Cerca nei testi<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="titolo, tema, un verso…" /></label>
-        <label>Forma<select value={form} onChange={(e) => setForm(e.target.value)}>
-          <option value="">Tutte</option><option value="rap">Rap</option><option value="poesia">Poesia</option><option value="spoken-word">Spoken word</option>
-          <option value="monologo">Monologo</option><option value="canzone">Canzone</option><option value="libero">Libero</option></select></label>
-        <div style={{ alignSelf: "end" }}><button type="submit">Cerca</button></div>
-      </form>
-    </Panel>
-    <State loading={loading} error={error} empty={data?.items.length === 0 ? (search ? "Nessun testo corrisponde alla ricerca." : archived ? "L'archivio è vuoto." : "Nessun testo ancora. Apri una pagina per iniziare.") : false}>
-      <ul className="cy-texts">
-        {data?.items.map((t) => <li key={t.id}><a href={href(`pen/${t.id}`)}>
-          <strong>{t.title}</strong>
-          <span className="cy-texts__excerpt">{t.excerpt || "Pagina vuota"}</span>
-          <span className="cy-meta">{t.form} · {t.lines} righe · {formatDate(t.updatedAt)}</span>
-        </a></li>)}
-      </ul>
-      {data && data.total > data.items.length && <p className="cy-note">Mostrati {data.items.length} testi su {data.total}: affina la ricerca.</p>}
+    <div className="cy-tools" role="search">
+      <label className="cy-grow"><span className="sr-only">Cerca nei testi</span><input type="search" value={q} onChange={(event) => setQ(event.target.value)} placeholder="Cerca un titolo, un tema, un verso…" /></label>
+      {Boolean(projects.data?.length) && <label><span className="sr-only">Progetto</span><select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+        <option value="">Tutti i progetti</option>{projects.data?.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label>}
+      <label className="cy-check"><input type="checkbox" role="switch" checked={archived} onChange={() => setArchived(!archived)} />Archiviati</label>
+      <div className="cy-pills cy-tools__line" role="group" aria-label="Forma">
+        <button type="button" aria-pressed={!form} onClick={() => setForm("")}>Tutte</button>
+        {formOptions.map((value) => <button key={value} type="button" aria-pressed={form === value} onClick={() => setForm(value)}>{formLabels[value]}</button>)}
+      </div>
+    </div>
+    <State loading={loading} error={data ? undefined : error} empty={data?.items.length === 0
+      ? filtered ? "Nessun testo corrisponde alla ricerca." : archived ? "L'archivio è vuoto." : <><p>Il taccuino è ancora bianco.</p><a className="cy-button" href={href("pen/new")}>Scrivi la prima pagina</a></> : undefined}>
+      <TextList items={data?.items ?? []} projectTitle={(id) => projects.data?.find((project) => project.id === id)?.title} />
+      {data && data.total > data.items.length && <p className="cy-note">Qui vedi {data.items.length} testi su {data.total}: cerca per trovare gli altri.</p>}
     </State>
   </>;
 }

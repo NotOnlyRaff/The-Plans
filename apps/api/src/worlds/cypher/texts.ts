@@ -105,15 +105,18 @@ export async function listTexts(db: Queryable, query: Record<string, string | un
   const values: unknown[] = [query.archived === "true"];
   const where = ["(archived_at is not null) = $1"];
   if (query.q) {
-    const i = values.push(query.q.slice(0, 120));
-    where.push(`(to_tsvector('simple', title || ' ' || concept || ' ' || theme || ' ' || sections::text) @@ plainto_tsquery('simple', $${i}) or strpos(lower(title), lower($${i})) > 0)`);
+    // ogni parola (anche parziale) deve comparire in titolo, tema, concetto o versi: mai nelle chiavi del documento
+    for (const word of query.q.slice(0, 120).split(/\s+/u).filter(Boolean)) {
+      where.push(`strpos(lower(concat_ws(' ', title, theme, concept, (select string_agg(l, ' ') from jsonb_array_elements(sections) s, jsonb_array_elements_text(s->'lines') l))), lower($${values.push(word)})) > 0`);
+    }
   }
   if (query.projectId) where.push(`project_id = $${values.push(uuidValue(query.projectId))}`);
   if (query.form && forms.includes(query.form as typeof forms[number])) where.push(`form = $${values.push(query.form)}`);
   const { rows } = await db.query<CypherTextSummary & { total: string }>(
     `select id,title,form,theme,project_id as "projectId",version,archived_at as "archivedAt",updated_at as "updatedAt",
-      (select count(*) from jsonb_array_elements(sections) s, jsonb_array_elements_text(s->'lines') l)::int as lines,
-      coalesce((select l from jsonb_array_elements(sections) s, jsonb_array_elements_text(s->'lines') l where btrim(l) <> '' limit 1), '') as excerpt,
+      (select count(*) from jsonb_array_elements(sections) s, jsonb_array_elements_text(s->'lines') l where btrim(l) <> '')::int as lines,
+      coalesce((select string_agg(v.l, E'\\n' order by v.si, v.li) from (select l, si, li from jsonb_array_elements(sections) with ordinality s(doc, si),
+        jsonb_array_elements_text(s.doc->'lines') with ordinality x(l, li) where btrim(l) <> '' order by si, li limit 2) v), '') as excerpt,
       count(*) over () as total
      from the_plan.cypher_texts where ${where.join(" and ")} order by updated_at desc, id limit ${limit} offset ${offset}`, values);
   return { items: rows.map(({ total, ...row }) => { void total; return row; }), total: rows[0] ? Number(rows[0].total) : 0, limit, offset };

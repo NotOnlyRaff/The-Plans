@@ -73,10 +73,9 @@ function BreakArchiveSettings() {
       </header>
       <LegacyImportPanel />
       <section className="brk-panel">
-        <h2>Archivio audio e integrazione con THE CYPHER</h2>
+        <h2>Archivio audio</h2>
         <p className="brk-hint">
-          Tutte le versioni audio e i file caricati in THE BREAK restano preservati integralmente nel database e negli allegati locali,
-          e continuano a essere disponibili in THE CYPHER (sezione Flow) tramite i riferimenti <code>break:&lt;versionId&gt;</code>.
+          Tutte le versioni audio e i file caricati in THE BREAK restano preservati integralmente nel database e negli allegati locali.
         </p>
       </section>
     </div>

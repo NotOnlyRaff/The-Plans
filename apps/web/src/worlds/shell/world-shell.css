@@ -183,6 +183,34 @@
   background: rgba(223, 184, 96, 0.08);
 }
 
+/* Sprint 07.12 · «Midnight Writer's Desk»: tokens and bar strictly for THE CYPHER (its Missioni view included) */
+.world-shell[data-world="cypher"] {
+  --world-ink: #f0e7d6;
+  --world-muted: #a39ca8;
+  --world-line: rgba(232, 222, 206, 0.10);
+  --world-panel: rgba(26, 22, 32, 0.90);
+  --world-panel-strong: #1b1821;
+  --cy-wine: #943a62;
+  --cy-rose: #d884aa;
+  --cy-paper: #efe6d5;
+  --cy-ink: #221c20;
+  --cy-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+.world-shell[data-world="cypher"] {
+  background: radial-gradient(60rem 34rem at 50% -8rem, #1d1722 0%, rgba(18, 16, 21, 0) 100%), #121015;
+}
+
+.world-shell[data-world="cypher"] .world-shell__bar {
+  width: min(100% - 3rem, 78rem);
+  padding: 0.7rem 0;
+  background: rgb(18 16 21 / 92%);
+}
+
+.world-shell[data-world="cypher"] .world-shell__brand { letter-spacing: 0.2em; }
+.world-shell[data-world="cypher"] .world-shell__bar ul { justify-content: flex-end; gap: 0.5rem; }
+.world-shell[data-world="cypher"] .world-shell__bar ul a { padding: 0.5rem 0.75rem; font-size: 0.92rem; }
+
 .world-shell__state {
   display: grid;
   place-items: center;
@@ -201,4 +229,8 @@
   .world-shell__nav--break { justify-content: flex-start; gap: 0.15rem; }
   .world-shell__bar--break ul a { padding: 0.45rem 0.65rem; font-size: 0.84rem; }
   .world-shell__missions { padding: 0.38rem 0.65rem; font-size: 0.78rem; }
+  .world-shell[data-world="cypher"] .world-shell__bar { width: calc(100% - 1.25rem); justify-content: center; }
+  .world-shell[data-world="cypher"] .world-shell__brand { display: none; }
+  .world-shell[data-world="cypher"] .world-shell__bar ul { justify-content: space-between; gap: 0; }
+  .world-shell[data-world="cypher"] .world-shell__bar ul a { padding: 0.6rem 0.7rem; }
 }

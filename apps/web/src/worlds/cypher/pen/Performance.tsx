@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { href } from "../api";
 import type { EditorApi } from "./Editor";
 
 /** Performance Mode: testo grande, scorrimento regolabile, annotazioni accettate a margine. Niente da modificare per errore. */
@@ -30,8 +29,7 @@ export default function Performance({ api }: { api: EditorApi }) {
       <label>Scorrimento<input type="range" min={0} max={10} step={1} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-valuetext={speed ? `velocità ${speed}` : "fermo"} /></label>
       <button type="button" onClick={() => setSpeed(0)} disabled={!speed}>Ferma</button>
       <button type="button" onClick={() => { if (box.current) box.current.scrollTop = 0; }}>Dall'inizio</button>
-      <label style={{ display: "flex", gap: ".35rem", alignItems: "center" }}><input type="checkbox" checked={notes} onChange={() => setNotes(!notes)} />Annotazioni</label>
-      <a className="cy-button" href={href("mic", { textId: api.text.id })}>Registra con questo testo</a>
+      <label className="cy-check"><input type="checkbox" checked={notes} onChange={() => setNotes(!notes)} />Annotazioni</label>
     </div>
     <div ref={box} className="cy-performance__text" style={{ fontSize: `${size}rem` }} tabIndex={0} aria-label="Testo in esecuzione">
       {api.draft.sections.map((s) => <section key={s.id}>

@@ -1,25 +1,18 @@
 import type { WorldManifest } from "../registry";
 
-/** Sprint 07 · THE CYPHER manifest: tiny on purpose; the world, its dictionaries and its audio tools load only when opened. */
+/** Sprint 07 / 07.12 · THE CYPHER manifest: tiny on purpose; the world loads only when opened. Four destinations, no more. */
 export const manifest: WorldManifest = {
   id: "cypher",
   areaId: "rap",
   title: "THE CYPHER",
   codename: "THE CYPHER",
   tagline: "Words. Flow. Identity.",
-  accent: "#b0507a",
+  accent: "#d884aa",
   sections: [
-    { path: "", label: "Microfono" },
-    { path: "studio", label: "Panoramica" },
-    { path: "pen", label: "The Pen" },
-    { path: "lexicon", label: "Lexicon" },
-    { path: "rhetoric", label: "Rhetoric" },
-    { path: "flow", label: "Flow" },
-    { path: "freestyle", label: "Freestyle" },
-    { path: "archives", label: "Archives" },
-    { path: "mic", label: "The Mic" },
-    { path: "artist", label: "Artist" },
-    { path: "journal", label: "Journal" },
+    { path: "", label: "Studio" },
+    { path: "pen", label: "Taccuino" },
+    { path: "rhetoric", label: "Retorica" },
+    { path: "missioni", label: "Missioni" },
   ],
   load: () => import("./CypherWorld"),
 };

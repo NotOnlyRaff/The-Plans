@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import type { TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
+import type { TaskPriority, TaskStatus, TaskSummary, WorldProject } from "@the-plan/contracts";
 import type { Sector } from "../../cosmic/sectors";
 import { sectorHref } from "../../cosmic/sectors";
-import { mutateMission, usePagedMissions } from "../../missions/missionClient";
+import { mutateMission, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { projectionHref } from "../../missions/navigationContext";
 import type { WorldManifest } from "../registry";
 import "./world-missions.css";
@@ -31,11 +31,20 @@ function isTaskActive(status: TaskStatus) {
   return status !== "COMPLETED" && status !== "CANCELLED";
 }
 
-export function WorldMissionsView({ world, sector }: { world: WorldManifest; sector?: Sector }) {
+/**
+ * `initialTitle` and `initialProjectId` prepare the quick field when a world sends the user here with a mission in mind
+ * (THE CYPHER: from a figure, a text or a project). Nothing is created until the user confirms.
+ */
+export function WorldMissionsView({ world, sector, initialTitle = "", initialProjectId = null }: {
+  world: WorldManifest; sector?: Sector; initialTitle?: string; initialProjectId?: string | null;
+}) {
   const { data: tasks, loading, error: loadError } = usePagedMissions<TaskSummary>(
     `/tasks?areaId=${encodeURIComponent(world.areaId)}&order=importanza`,
   );
-  const [title, setTitle] = useState("");
+  const projects = useMissionData<WorldProject[]>(`/worlds/${encodeURIComponent(world.areaId)}/projects`);
+  const projectTitles = useMemo(() => new Map((projects.data ?? []).map((project) => [project.id, project.title])), [projects.data]);
+  const [title, setTitle] = useState(initialTitle);
+  const [projectId, setProjectId] = useState(initialProjectId);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<"active" | "completed" | "all">("active");
   const [query, setQuery] = useState("");
@@ -75,8 +84,10 @@ export function WorldMissionsView({ world, sector }: { world: WorldManifest; sec
       const created = await mutateMission<TaskSummary>("/tasks", "POST", {
         title: clean,
         areaId: world.areaId,
+        ...(projectId ? { projectId } : {}),
       });
       setTitle("");
+      setProjectId(null);
       setNotice(`Missione creata: «${created.title}».`);
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : "Creazione della missione non riuscita.");
@@ -133,6 +144,7 @@ export function WorldMissionsView({ world, sector }: { world: WorldManifest; sec
             onChange={(event) => setTitle(event.target.value)}
             maxLength={200}
             placeholder={`Nuova missione in ${world.title}…`}
+            autoFocus={Boolean(initialTitle)}
             disabled={creating}
             required
           />
@@ -140,6 +152,12 @@ export function WorldMissionsView({ world, sector }: { world: WorldManifest; sec
         <button type="submit" className="world-missions__submit" disabled={creating || !title.trim()}>
           {creating ? "Creazione…" : "Aggiungi missione"}
         </button>
+        {projectId && projectTitles.has(projectId) && (
+          <p className="world-missions__context">
+            Nel progetto «{projectTitles.get(projectId)}»
+            <button type="button" onClick={() => setProjectId(null)}>Togli</button>
+          </p>
+        )}
       </form>
 
       <div className="world-missions__bar">
@@ -219,6 +237,9 @@ export function WorldMissionsView({ world, sector }: { world: WorldManifest; sec
                       <span className={`world-missions__badge ${task.overdue ? "world-missions__badge--overdue" : ""}`}>
                         Scadenza {task.dueOn}
                       </span>
+                    )}
+                    {task.projectId && projectTitles.has(task.projectId) && (
+                      <span className="world-missions__badge">{projectTitles.get(task.projectId)}</span>
                     )}
                     {task.childCount > 0 && (
                       <span className="world-missions__badge">

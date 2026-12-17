@@ -14,7 +14,7 @@ import { getText, saveText } from "./texts.js";
 export const recordKinds = ["idea", "lexeme", "collection", "journal", "artist", "work", "analysis", "identity", "project-profile", "exercise-attempt", "path-step", "technique-note"] as const satisfies readonly CypherRecordKind[];
 
 type FieldType = "text" | "long" | "list" | "url" | "bool" | readonly string[];
-const ideaTypes = ["frase", "verso", "rima", "punchline", "metafora", "immagine", "concetto", "titolo", "tema", "frammento"] as const;
+const ideaTypes = ["frase", "verso", "quartina", "rima", "punchline", "metafora", "immagine", "concetto", "titolo", "tema", "frammento"] as const;
 const spec: Record<CypherRecordKind, Record<string, FieldType>> = {
   idea: { type: ideaTypes },
   lexeme: {
@@ -37,8 +37,14 @@ const spec: Record<CypherRecordKind, Record<string, FieldType>> = {
   "project-profile": { type: ["singolo", "EP", "album", "mixtape", "raccolta", "concept project", "progetto sperimentale", "performance"], direction: "long", beats: "list" },
   "exercise-attempt": { prompt: "long", open: "bool", exercise: "text", selfNote: "long", outcome: ["da rivedere", "corretto", "da riprovare", "aperto"] },
   "path-step": { note: "long" },
-  "technique-note": {},
+  // Sprint 07.12: no type = notes and state of a figure; see rhetoric.ts
+  "technique-note": {
+    type: ["esempio", "figura"], author: "text", context: "text",
+    category: ["significato", "struttura", "suono", "narrativa", "metrica", "rap", "stile"],
+    howItWorks: "long", differences: "long", pitfalls: "long", rapExample: "long", poetryExample: "long",
+  },
 };
+const figureStates = ["", "approfondire", "arsenale"];
 const pathStates = ["", "da iniziare", "in corso", "completato", "saltato"];
 
 function parseDetails(kind: CypherRecordKind, value: unknown) {
@@ -85,6 +91,7 @@ function parseDraft(kind: CypherRecordKind, raw: Record<string, unknown>, base?:
   }, []);
   const state = pick("state", (v) => text(v, "stato", 40), "");
   if (kind === "path-step" && !pathStates.includes(state)) invalid("Stato del percorso non valido.");
+  if (kind === "technique-note" && raw.state !== undefined && !figureStates.includes(state)) invalid("Stato della figura non valido.");
   return {
     title, tags, state,
     body: pick("body", (v) => text(v, "testo", 20000), ""),

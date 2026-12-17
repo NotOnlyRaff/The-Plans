@@ -6,11 +6,11 @@ import { useId } from "react";
  * griglia a maglia incrociata con ombreggiatura sferica, sospensione elastica e asta cromata. Il microfono grafico non
  * accede mai al microfono del dispositivo.
  */
-export function Microphone({ active = false, className = "" }: { active?: boolean; className?: string }) {
+export function Microphone({ className = "" }: { className?: string }) {
   const id = useId().replace(/:/gu, "");
   const u = (name: string) => `${name}-${id}`;
   return (
-    <svg className={`cy-mic ${active ? "is-active" : ""} ${className}`} viewBox="0 0 420 700" role="img" aria-labelledby={u("t")}>
+    <svg className={`cy-mic ${className}`} viewBox="0 0 420 700" role="img" aria-labelledby={u("t")}>
       <title id={u("t")}>Microfono da studio su asta con sospensione elastica</title>
       <defs>
         <linearGradient id={u("chrome")} x1="0" x2="1">
