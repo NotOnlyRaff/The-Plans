@@ -9,7 +9,7 @@ import { cypherWorld } from "./cypher/index.js";
 import { mindWorld } from "./mind/index.js";
 
 /**
- * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/sprint-07-parallel-contract.md).
+ * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/worlds/sprint-07-parallel-contract.md).
  * Each world owns `src/worlds/<id>/` and the `/world/<id>/*` prefix. This list is the only shared line per world:
  * it was written once by the shared foundation, so neither world needs to edit app.ts again.
  */

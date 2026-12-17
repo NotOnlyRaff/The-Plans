@@ -1,20 +1,24 @@
 # Stato di THE PLAN
 
+## Sprint 07.10.1 · Riordino documentale e pulizia `.local`
+
+Riordino strutturale senza modifiche a logica, UI, schema o migrazioni. In `docs/` restano `STATUS.md` e `INFRASTRUCTURE.md`; il resto è in `docs/core/` (documenti di fondazione), `docs/worlds/` (contratto parallelo dello Sprint 07 e una cartella per mondo) e `docs/sprints/` (documenti degli Sprint 01–06 e rapporto 07.9). Aggiornati i riferimenti in README, AGENTS, AI_CONTEXT e nei commenti del codice. Rimossi da `.local/` i cluster PostgreSQL e gli artefatti di collaudo degli Sprint 01–04; i vecchi backup sono in `.local/backups/archive/`.
+
 ## Sprint 07.9 · Audit repository e ambiente Windows
 
 Audit del 16 dicembre 2026 sul checkpoint `ad963f7`. Il checkout principale `dev` è l’unica worktree. Rimosse cinque worktree integrate e sei branch locali conclusi. La build è stata rigenerata e lo smoke con Chrome ha verificato il Command Center, la navigazione e tutti e sei i Personal Worlds su Demo Universe sintetica.
 
-Resta aperto il bootstrap da un database demo vuoto. Il launcher funziona dopo la preparazione canonica, verificata su un cluster dedicato. Il rapporto raccoglie i risultati completi, le verifiche browser storiche e le risorse preservate. Sprint 08 in attesa di incarico. [Rapporto Sprint 07.9](sprint-07.9-repository-cleanup-report.md)
+Resta aperto il bootstrap da un database demo vuoto. Il launcher funziona dopo la preparazione canonica, verificata su un cluster dedicato. Il rapporto raccoglie i risultati completi, le verifiche browser storiche e le risorse preservate. Sprint 08 in attesa di incarico. [Rapporto Sprint 07.9](sprints/sprint-07.9-repository-cleanup-report.md)
 
 ## Sprint 07 · Chiusura completa su `dev` (PR #7)
 
-Lo Sprint 07 è **chiuso e integrato su `dev`** con la PR #7 (`fc3fe52`), che unisce THE BREAK (`0028_world_break`) agli altri cinque Personal Worlds già presenti (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND) e a HOTFIX INFRA-01. Tutti e sei i mondi sono attivi sul registro API/Web, coperti da `CORE_TABLES`, dal Migration Guard (`29` migrazioni `0000`–`0028`) e dalla pipeline CI estesa ai database specialistici (`175/175` Web, `258/258` API su Windows, `257 passed | 1 skipped` DPAPI su Ubuntu). Il collegamento BREAK–CYPHER impiega riferimenti `break:<versionId>` e riproduce solo file audio effettivamente disponibili. [Consegna e verifiche](sprint-07-break-summary.md).
+Lo Sprint 07 è **chiuso e integrato su `dev`** con la PR #7 (`fc3fe52`), che unisce THE BREAK (`0028_world_break`) agli altri cinque Personal Worlds già presenti (THE BODY, THE ACADEMY, THE BRIEFCASE, THE CYPHER, THE MIND) e a HOTFIX INFRA-01. Tutti e sei i mondi sono attivi sul registro API/Web, coperti da `CORE_TABLES`, dal Migration Guard (`29` migrazioni `0000`–`0028`) e dalla pipeline CI estesa ai database specialistici (`175/175` Web, `258/258` API su Windows, `257 passed | 1 skipped` DPAPI su Ubuntu). Il collegamento BREAK–CYPHER impiega riferimenti `break:<versionId>` e riproduce solo file audio effettivamente disponibili. [Consegna e verifiche](worlds/break/sprint-07-break-summary.md).
 
 Il backlog post-Sprint 07 comprende collaudi hardware MIDI e microfono reale, Safari/Firefox, time stretching indipendente, ampliamento del rimario italiano, provider JARVIS reale, cifratura applicativa di MIND, collegamento facoltativo BREAK–MIND, protezione backup, branch protection e controlli obbligatori, CI multipiattaforma compreso DPAPI Windows, revisione estetica e delle prestazioni e importazione personale. Le prove hardware e con dati personali riguardano l’utilizzo personale; le altre voci sono miglioramenti successivi.
 
 ## Sprint 07.F · THE MIND
 
-Mondo dell'area `lavoro-mentale` (*Inner Operating System — Clarity. Balance. Awareness.*), sviluppato sul branch isolato `feature/world-mind` e integrato su `dev` con la PR #6. Migrazione `0027_world_mind` verificata su PostgreSQL 18 isolato da zero e in aggiornamento dai checkpoint precedenti (`0003`–`0026 → 0027`, schema identico). Otto stanze (The Observatory, The Mirror, The Journal, Thought Universe, The Philosophy Room, The Memory Palace, The Quiet Room, The Connection Room) su un unico Inner Journal Engine, Mental Observatory deterministico, Inner Vault & Privacy (modalità discreta, isolamento contesto globale AI, revoca massiva, blocco UI locale facoltativo distinto dalla cifratura a riposo rinviata allo Sprint 09, export JSON/Markdown) e JARVIS Reflective Companion (`Listen`, `Reflect`, `Organize`, `Explore`, `mind.*`, `proposals.mind`). Zero dipendenze npm aggiuntive; impatto sul bundle principale +0.67 kB (+0.25 kB gzip). Verificati `pnpm lint`, `typecheck`, `check:infra`, `verify:migrations`, `build`, suite completa API/Web e Visual QA in Chrome headless (15 schermate desktop e mobile, 0 overflow). [Ricerca](sprint-07-mind-research.md), [architettura](sprint-07-mind-architecture.md), [sintesi](sprint-07-mind-summary.md).
+Mondo dell'area `lavoro-mentale` (*Inner Operating System — Clarity. Balance. Awareness.*), sviluppato sul branch isolato `feature/world-mind` e integrato su `dev` con la PR #6. Migrazione `0027_world_mind` verificata su PostgreSQL 18 isolato da zero e in aggiornamento dai checkpoint precedenti (`0003`–`0026 → 0027`, schema identico). Otto stanze (The Observatory, The Mirror, The Journal, Thought Universe, The Philosophy Room, The Memory Palace, The Quiet Room, The Connection Room) su un unico Inner Journal Engine, Mental Observatory deterministico, Inner Vault & Privacy (modalità discreta, isolamento contesto globale AI, revoca massiva, blocco UI locale facoltativo distinto dalla cifratura a riposo rinviata allo Sprint 09, export JSON/Markdown) e JARVIS Reflective Companion (`Listen`, `Reflect`, `Organize`, `Explore`, `mind.*`, `proposals.mind`). Zero dipendenze npm aggiuntive; impatto sul bundle principale +0.67 kB (+0.25 kB gzip). Verificati `pnpm lint`, `typecheck`, `check:infra`, `verify:migrations`, `build`, suite completa API/Web e Visual QA in Chrome headless (15 schermate desktop e mobile, 0 overflow). [Ricerca](worlds/mind/sprint-07-mind-research.md), [architettura](worlds/mind/sprint-07-mind-architecture.md), [sintesi](worlds/mind/sprint-07-mind-summary.md).
 
 ## HOTFIX INFRA-01 · Affidabilità infrastrutturale e resilienza database
 
@@ -22,7 +26,7 @@ Consolidamento trasversale su `fix/infrastructure-reliability`: validazione prev
 
 ## Sprint 07 · THE CYPHER
 
-Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](sprint-07-cypher-summary.md).
+Mondo dell'area `rap` (World 05), integrato su `dev` con la PR #4 dal ramo `claude/project-thread-6bvs5r`. Migrazione `0026_world_cypher` verificata da zero e dalla `0025`. Superati `pnpm lint`, `typecheck`, `test` (API 228 + 1 saltato, web 161) e `build`; percorso browser con microfono finto, tastiera e telefono emulato, senza errori in console. Motore linguistico e corpus solo in chunk lazy. THE BREAK resta da integrare. [Sintesi, verifiche e limiti](worlds/cypher/sprint-07-cypher-summary.md).
 
 ## Sprint 07 · Integrazione dei primi tre Personal Worlds
 
@@ -30,43 +34,43 @@ THE BODY, THE ACADEMY e THE BRIEFCASE sono su `dev`. Migrazioni definitive: `002
 
 ## Sprint 07 · THE BRIEFCASE
 
-Mondo dell’area `lavoro`, dal checkpoint `9b3f0f4`. Portale interattivo, Career Center, Project Workshop, archivi professionali e due dashboard economiche sul registro canonico. Le proposte JARVIS richiedono conferma. [Sintesi, avvio e limiti](sprint-07-briefcase-summary.md).
+Mondo dell’area `lavoro`, dal checkpoint `9b3f0f4`. Portale interattivo, Career Center, Project Workshop, archivi professionali e due dashboard economiche sul registro canonico. Le proposte JARVIS richiedono conferma. [Sintesi, avvio e limiti](worlds/briefcase/sprint-07-briefcase-summary.md).
 
 ## Sprint 07 · THE ACADEMY
 
-Il Libro della Conoscenza, mondo dell'area `universita`, integrato su `dev` con la PR #3 dal ramo `claude/project-thread-4wevh7`. Migrazione `0023` verificata da zero e dalla `0022`, schema identico. Percorsi A–Z coperti da 16 test d'integrazione API e dal percorso browser; superati `pnpm lint`, `typecheck`, `test` (API 217 + 1 saltato, web 108) e `build`. KaTeX e highlight.js solo in chunk lazy. [Sintesi, verifiche e limiti](sprint-07-academy-summary.md).
+Il Libro della Conoscenza, mondo dell'area `universita`, integrato su `dev` con la PR #3 dal ramo `claude/project-thread-4wevh7`. Migrazione `0023` verificata da zero e dalla `0022`, schema identico. Percorsi A–Z coperti da 16 test d'integrazione API e dal percorso browser; superati `pnpm lint`, `typecheck`, `test` (API 217 + 1 saltato, web 108) e `build`. KaTeX e highlight.js solo in chunk lazy. [Sintesi, verifiche e limiti](worlds/academy/sprint-07-academy-summary.md).
 
 ## Sprint 07 · THE BODY
 
-Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](sprint-07-body-summary.md).
+Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](worlds/body/sprint-07-body-summary.md).
 
 ## Sprint 06 · sintesi
 
-Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. [Integrazione, verifiche e passaggio di consegne](sprint-06-summary.md).
+Sprint 06 concluso su `dev`. I passi 06.0–06.5 sono integrati e collaudati. Migrazioni fino alla `0020`. [Integrazione, verifiche e passaggio di consegne](sprints/sprint-06-summary.md).
 
 ## Sprint 06.5 · JARVIS Strategic Intelligence
 
-Modalità Observer, Advisor, Architect e Strategic Guardian dello stesso JARVIS, sette prospettive in una sola risposta, strumenti strategici nel Tool Registry, protezione dei dati derivati, proposte con applicazione parziale e controllo di versione, Strategic Advisor locale e Guided Analysis. Migrazione `0020` verificata da zero e da `0018`/`0019`. Su Windows sono passati tutti i 185 test API, incluso DPAPI, e i 93 web. [Uso, contratti, verifiche e limiti](sprint-06.5.md).
+Modalità Observer, Advisor, Architect e Strategic Guardian dello stesso JARVIS, sette prospettive in una sola risposta, strumenti strategici nel Tool Registry, protezione dei dati derivati, proposte con applicazione parziale e controllo di versione, Strategic Advisor locale e Guided Analysis. Migrazione `0020` verificata da zero e da `0018`/`0019`. Su Windows sono passati tutti i 185 test API, incluso DPAPI, e i 93 web. [Uso, contratti, verifiche e limiti](sprints/sprint-06.5.md).
 
 ## Sprint 06.4 · Strategic Life Management
 
-Recuperato dal checkpoint intermedio `8a835a3` e completato: periodo indicativo degli obiettivi, legame visione → obiettivi, workspace di revisione con elenco obiettivi, rinvio dei segnali in pagina. Migrazione `0019`. Test API pertinenti e percorso browser obiettivo → revisione congelata → Command Center superati su PostgreSQL isolato. [Recovery, contratti e limiti](sprint-06.4.md).
+Recuperato dal checkpoint intermedio `8a835a3` e completato: periodo indicativo degli obiettivi, legame visione → obiettivi, workspace di revisione con elenco obiettivi, rinvio dei segnali in pagina. Migrazione `0019`. Test API pertinenti e percorso browser obiettivo → revisione congelata → Command Center superati su PostgreSQL isolato. [Recovery, contratti e limiti](sprints/sprint-06.4.md).
 
 ## Sprint 06.3 · Strategic Decision Lab
 
-Su `dev`: dossier e fonti versionati, conseguenze strategiche simulate, matrice decisionale, rischi e metodi locali. Migrazione `0018` verificata da zero e dalla `0017` su PostgreSQL isolato. Superati 32 test pertinenti e il percorso browser fino alla riapertura del dossier. [Uso, contratti, collaudo e passaggio al 06.4](sprint-06.3.md).
+Su `dev`: dossier e fonti versionati, conseguenze strategiche simulate, matrice decisionale, rischi e metodi locali. Migrazione `0018` verificata da zero e dalla `0017` su PostgreSQL isolato. Superati 32 test pertinenti e il percorso browser fino alla riapertura del dossier. [Uso, contratti, collaudo e passaggio al 06.4](sprints/sprint-06.3.md).
 
 ## Sprint 06.2 · Economic Intelligence
 
-Su `dev`: Economic Center, registro manuale riconciliato, simulazioni persistenti e confronto con le dimensioni Tempo e Strategia. Migrazione `0017` verificata su PostgreSQL isolato da zero e dalla `0016`. [Uso, contratti, test e limiti](sprint-06.2.md).
+Su `dev`: Economic Center, registro manuale riconciliato, simulazioni persistenti e confronto con le dimensioni Tempo e Strategia. Migrazione `0017` verificata su PostgreSQL isolato da zero e dalla `0016`. [Uso, contratti, test e limiti](sprints/sprint-06.2.md).
 
 ## Sprint 06.1 · Temporal Intelligence
 
-Su `dev`: fotografia temporale versionata, analisi Macro, Micro e Dinamica, alternative persistenti e confronto. I dati sono importati dai servizi canonici. [Uso, contratti, prove e limiti](sprint-06.1.md).
+Su `dev`: fotografia temporale versionata, analisi Macro, Micro e Dinamica, alternative persistenti e confronto. I dati sono importati dai servizi canonici. [Uso, contratti, prove e limiti](sprints/sprint-06.1.md).
 
 ## Sprint 06.0 · Strategic Alignment & Integration
 
-Strategic Life Planner integrato su `dev` il 6 dicembre 2026, commit locali, nessun push. [Allineamento, limiti e prossimi incarichi](sprint-06-alignment.md); [prima implementazione](sprint-06.md).
+Strategic Life Planner integrato su `dev` il 6 dicembre 2026, commit locali, nessun push. [Allineamento, limiti e prossimi incarichi](sprints/sprint-06-alignment.md); [prima implementazione](sprints/sprint-06.md).
 
 **Verificata**
 - `#/strategy`: visione, tre viste, indicatori, scenari, stagioni, revisioni, diario. Migrazioni 0014–0016 da zero e dalla 0013.
@@ -84,7 +88,7 @@ Strategic Life Planner integrato su `dev` il 6 dicembre 2026, commit locali, nes
 ## Sprint 05.8 · JARVIS Finalization & Operational Readiness
 
 Lavoro del 6 dicembre 2026 su `dev`, commit locali, nessun push, Sprint 06 non iniziato.
-[Rapporto, collaudo live e procedura per il database personale](sprint-05-finalization.md).
+[Rapporto, collaudo live e procedura per il database personale](sprints/sprint-05-finalization.md).
 
 **Verificata** (simulatore, nessuna AI reale)
 - Ambienti canonici, import da testo → proposta, memorie suggerite, briefing e suggerimenti, motivi dei permessi, riepilogo consumi.
@@ -105,7 +109,7 @@ Lavoro del 6 dicembre 2026 su `dev`, commit locali, nessun push, Sprint 06 non i
 ## Sprint 05.7 · Integrazione JARVIS (Agency + Mind) su `dev`
 
 Lavoro del 6 dicembre 2026 direttamente su `dev`, commit locali, nessun push, `main` intatto, Sprint 06 non iniziato.
-[Rapporto completo: SHA, conflitti, migrazioni, sicurezza, scenari, prestazioni, collaudo reale](sprint-05-integration.md).
+[Rapporto completo: SHA, conflitti, migrazioni, sicurezza, scenari, prestazioni, collaudo reale](sprints/sprint-05-integration.md).
 
 **Verificata** (cluster PostgreSQL isolato, simulatore, nessuna AI reale)
 - Merge di `feature/jarvis-agency` (296651a) e `feature/jarvis-mind-experience` (402a06d); migrazioni 0010–0012 consolidate.
@@ -132,7 +136,7 @@ Lavoro del 6 dicembre 2026 direttamente su `dev`, commit locali, nessun push, `m
 ## Sprint 05.1 FASE B · JARVIS Intelligence Foundation
 
 Lavoro del 6 dicembre 2026 sul branch `dev`, sopra lo Sprint 04 non committato; nessun commit o push, Sprint 05.2 non iniziato.
-[Architettura, dati trasmessi, configurazione, autenticazione e punto di ripresa](AI_GATEWAY.md).
+[Architettura, dati trasmessi, configurazione, autenticazione e punto di ripresa](core/AI_GATEWAY.md).
 
 **Verificata** (con simulatore e risposte OpenAI finte, database `audit` isolato su porta 55491)
 - AI Gateway locale con provider `openai-chatgpt-plan`, `openai-api` (disattivato di default) e `mock` solo test/demo; nessun fallback automatico.
@@ -157,12 +161,12 @@ Lavoro del 6 dicembre 2026 sul branch `dev`, sopra lo Sprint 04 non committato; 
 - Troncamento della cronologia per conversazioni molto lunghe.
 
 **Bloccata**
-- Migrazione 0009 sul database personale e sulla demo: richiede approvazione esplicita (procedura in [AI_GATEWAY](AI_GATEWAY.md)). Senza 0009 le rotte AI rispondono 503 e l'app funziona senza AI.
+- Migrazione 0009 sul database personale e sulla demo: richiede approvazione esplicita (procedura in [AI_GATEWAY](core/AI_GATEWAY.md)). Senza 0009 le rotte AI rispondono 503 e l'app funziona senza AI.
 
 ## Sprint 04 · Temporal Command
 
 **Completato e verificato; in attesa di revisione finale.** Lavoro sul branch `dev`, nessun commit/push e nessun avvio dello Sprint 05.
-[Rapporto completo, API, decisioni, prove e screenshot](sprint-04-temporal-command.md).
+[Rapporto completo, API, decisioni, prove e screenshot](sprints/sprint-04-temporal-command.md).
 Le sezioni degli sprint precedenti sotto sono checkpoint storici, non la descrizione attuale dello schema.
 
 - Un solo Task Engine: sessioni multiple dello stesso record, date senza orario, eventi indipendenti e intervalli versionati.
@@ -206,7 +210,7 @@ Le sezioni degli sprint precedenti sotto sono checkpoint storici, non la descriz
 - Ambiente: con `.env` l'API punta al PostgreSQL nativo personale (5432); i test devono sempre impostare `DATABASE_URL`/`THE_PLAN_TEST_DATABASE_URL`. Le cartelle `.local/pg-0361a`, `.local/pg-0361b`, `.local/pg-0362` sono cluster temporanei di Codex, oggi fermi: lasciati al loro posto.
 
 **4. Funzionalità rimandate**
-- Sprint 04: pianificazione di una missione su più giorni (oggi `tasks.scheduled_on` è un solo giorno e `schedule_blocks` richiede istanti con orario), viste calendario giorno/settimana/mese, eventi in Time Navigation, blocchi collegati alle occorrenze, disponibilità e preferenze, trascinamento e conflitti, Fasi B–G di [sprint-04.md](sprint-04.md).
+- Sprint 04: pianificazione di una missione su più giorni (oggi `tasks.scheduled_on` è un solo giorno e `schedule_blocks` richiede istanti con orario), viste calendario giorno/settimana/mese, eventi in Time Navigation, blocchi collegati alle occorrenze, disponibilità e preferenze, trascinamento e conflitti, Fasi B–G di [sprint-04.md](sprints/sprint-04.md).
 - Completamento selettivo di più discendenti in una sola transazione; anteprima testo/Markdown e allegati oltre PDF/PNG/JPEG; paginazione del calendario; code splitting del bundle.
 - Containerizzazione completa (API e web in container) e procedura di backup automatica.
 - Integrazioni AI, servizi cloud, autenticazione remota.
@@ -549,7 +553,7 @@ Prove eseguite il 5 dicembre 2026 su PostgreSQL **isolato** (container usa e get
 
 ## Sprint 03.2 · Mission Experience Overhaul
 
-**In corso, non approvato come completo.** La revisione usa il Task Engine PostgreSQL esistente; non introduce tabelle o migrazioni nuove. Il branch di lavoro è `dev`. I dettagli e la matrice delle fasi sono in [sprint-03.2.md](sprint-03.2.md).
+**In corso, non approvato come completo.** La revisione usa il Task Engine PostgreSQL esistente; non introduce tabelle o migrazioni nuove. Il branch di lavoro è `dev`. I dettagli e la matrice delle fasi sono in [sprint-03.2.md](sprints/sprint-03.2.md).
 
 Sono operativi il Mission Architect modulare per creazione e modifica, Mission Tree condiviso in Task Matrix, nelle sei aree e nel dettaglio, creazione inline dei figli, spostamento gerarchico esplicito, cestino con scelta fra solo genitore e ramo, ripristino, Reactor con principi e anteprime di missioni reali, e panoramiche orbitali distinte per le sei aree. Il backend espone l'albero e le anteprime usando gli ID dei task esistenti. La documentazione di prodotto, design e componenti è stata aggiunta.
 
@@ -561,6 +565,6 @@ Restano sostanziali: completamento selettivo dei discendenti in una singola oper
 
 ## Sprint precedenti e Sprint 04
 
-La Foundation, l'universo cosmico e il Command Center sono presenti nel codice. Lo Sprint 03.1 ha introdotto Task Matrix, dettaglio, statistiche e dati reali, ma mantiene i limiti elencati in [sprint-03.1.md](sprint-03.1.md). La Fase A dello Sprint 04 era già presente all'inizio di questo incarico; **non è stata estesa** durante lo Sprint 03.2. Le Fasi B–G del calendario rimangono incomplete; vedere [sprint-04.md](sprint-04.md).
+La Foundation, l'universo cosmico e il Command Center sono presenti nel codice. Lo Sprint 03.1 ha introdotto Task Matrix, dettaglio, statistiche e dati reali, ma mantiene i limiti elencati in [sprint-03.1.md](sprints/sprint-03.1.md). La Fase A dello Sprint 04 era già presente all'inizio di questo incarico; **non è stata estesa** durante lo Sprint 03.2. Le Fasi B–G del calendario rimangono incomplete; vedere [sprint-04.md](sprints/sprint-04.md).
 
-[Prodotto](PRODUCT.md) · [Design](DESIGN.md) · [Componenti condivisi](COMPONENTS.md) · [Foundation](foundation.md)
+[Prodotto](core/PRODUCT.md) · [Design](core/DESIGN.md) · [Componenti condivisi](core/COMPONENTS.md) · [Foundation](core/foundation.md)

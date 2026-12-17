@@ -1,5 +1,5 @@
 /**
- * Sprint 07 · Personal Worlds shared contract (versioned in docs/sprint-07-parallel-contract.md, v1.0.0).
+ * Sprint 07 · Personal Worlds shared contract (versioned in docs/worlds/sprint-07-parallel-contract.md, v1.0.0).
  * Types shared by every specialised world (THE BODY, THE ACADEMY, …). A world never edits another world's types.
  */
 import type { AreaId } from "./worlds.js";

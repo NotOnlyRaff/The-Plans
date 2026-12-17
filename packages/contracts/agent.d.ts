@@ -10,7 +10,7 @@ import type { AgentProposal, ProposalSourceRef } from "./proposals.js";
  * I risultati degli strumenti e i frammenti del Context Engine seguono la categoria dei dati che contengono.
  */
 export type AgentDataCategory = "missions" | "areas" | "calendar" | "history" | "imports" | "memory" | "conversations" | "strategy" | "economy"
-  /** Sprint 07 · Personal Worlds (see docs/sprint-07-parallel-contract.md). `health` is the sensitive part of THE BODY. */
+  /** Sprint 07 · Personal Worlds (see docs/worlds/sprint-07-parallel-contract.md). `health` is the sensitive part of THE BODY. */
   | "body" | "health" | "academy" | "briefcase" | "break" | "cypher" | "mind";
 
 /**

@@ -3,7 +3,7 @@ import type { CypherPathStep, CypherTechnique } from "@the-plan/contracts/world-
 /**
  * Sprint 07 · THE RHETORIC: encyclopedia of writing techniques and the initial learning path.
  * All examples are original, written for THE PLAN (no quotation of protected lyrics). Sources are bibliographic
- * references for further study, listed in docs/sprint-07-cypher-content-sources.md. Academic categories and rap
+ * references for further study, listed in docs/worlds/cypher/sprint-07-cypher-content-sources.md. Academic categories and rap
  * conventions are kept distinct: the `rap` field describes common practice, not a rule.
  */
 const S = {

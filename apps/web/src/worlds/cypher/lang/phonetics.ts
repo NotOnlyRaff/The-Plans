@@ -5,7 +5,7 @@
  * L'ortografia italiana è quasi trasparente, ma non indica: accento tonico (tranne sulle tronche), apertura di e/o,
  * sonorità di s/z intervocaliche, iato o dittongo nelle sequenze con i/u. Ogni risultato dichiara quindi la fonte
  * dell'accento (scritto, lessico, regola) e i casi ambigui. Nessuna promessa di accuratezza assoluta.
- * Riferimenti e limiti: docs/sprint-07-cypher-linguistics.md.
+ * Riferimenti e limiti: docs/worlds/cypher/sprint-07-cypher-linguistics.md.
  */
 
 export type StressSource = "written" | "lexicon" | "rule" | "override";

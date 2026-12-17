@@ -7,7 +7,7 @@ import { thePlan } from "./namespace.js";
  * Sprint 05.3/05.5/05.6 · JARVIS Agency (branch feature/jarvis-agency, migrazione 0011_agency_foundation: sviluppata come 0020_agency_* e rinumerata in 05.7).
  * Proposte operative, autorizzazioni, esecuzioni dell'agente, operazioni applicate, importazioni e stato dei suggerimenti.
  * Nessun segreto: credenziali e token restano nel vault DPAPI del backend.
- * Non esportato da `schema.ts` (file condiviso): l'integratore lo unirà nello schema unico (vedi docs/sprint-05-agency.md).
+ * Non esportato da `schema.ts` (file condiviso): l'integratore lo unirà nello schema unico (vedi docs/sprints/sprint-05-agency.md).
  */
 const environments = sql`('personal','demo','test','live')`;
 

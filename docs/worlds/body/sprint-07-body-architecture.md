@@ -1,6 +1,6 @@
 # Sprint 07 · THE BODY — architettura
 
-THE BODY è il mondo dell'area `allenamento-fisico`. Rispetta il [contratto parallelo](sprint-07-parallel-contract.md): file propri, nessun nuovo motore di attività, calendario o proposte.
+THE BODY è il mondo dell'area `allenamento-fisico`. Rispetta il [contratto parallelo](../sprint-07-parallel-contract.md): file propri, nessun nuovo motore di attività, calendario o proposte.
 
 ## 1. Moduli
 

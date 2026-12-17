@@ -1,6 +1,6 @@
 # Sprint 07 · THE BODY — sintesi
 
-WORLD 01 dell'area `allenamento-fisico`, sviluppato sul ramo `claude/project-thread-vux9vd` (locale: `feature/world-body`) a partire dal checkpoint comune `31f3113`. Documenti: [ricerca](sprint-07-body-research.md), [architettura](sprint-07-body-architecture.md), [design](sprint-07-body-design.md), [fonti e licenze](sprint-07-body-content-sources.md), [import Notion](sprint-07-body-notion-import.md), [prestazioni](sprint-07-body-performance.md), [contratto parallelo](sprint-07-parallel-contract.md).
+WORLD 01 dell'area `allenamento-fisico`, sviluppato sul ramo `claude/project-thread-vux9vd` (locale: `feature/world-body`) a partire dal checkpoint comune `31f3113`. Documenti: [ricerca](sprint-07-body-research.md), [architettura](sprint-07-body-architecture.md), [design](sprint-07-body-design.md), [fonti e licenze](sprint-07-body-content-sources.md), [import Notion](sprint-07-body-notion-import.md), [prestazioni](sprint-07-body-performance.md), [contratto parallelo](../sprint-07-parallel-contract.md).
 
 ## 1. Passi
 
@@ -88,4 +88,4 @@ Da consolidare una sola volta dal responsabile dell'integrazione (§5 del contra
 **`AI_CONTEXT.md`**:
 
 - in testa, «Lavoro successivo»: *Sprint 07 · THE BODY consegnato (WORLD 01, migrazione `0022`); THE ACADEMY parte dal checkpoint comune `31f3113` secondo il contratto parallelo.*
-- sezione 6, al posto della frase sullo Sprint 07: *I mondi specialistici si registrano con manifest (web) e moduli `/world/<id>` (API) senza toccare `App.tsx` ([contratto](docs/sprint-07-parallel-contract.md)). THE BODY (`#/mondo/body`) è il primo: catalogo anatomico ed esercizi nel codice, sincronizzati in PostgreSQL; schede versionate; sessioni con snapshot; dati di salute con categoria `health` e permessi propri; nessuna diagnosi, prescrizione o avanzamento automatico.*
+- sezione 6, al posto della frase sullo Sprint 07: *I mondi specialistici si registrano con manifest (web) e moduli `/world/<id>` (API) senza toccare `App.tsx` ([contratto](../sprint-07-parallel-contract.md)). THE BODY (`#/mondo/body`) è il primo: catalogo anatomico ed esercizi nel codice, sincronizzati in PostgreSQL; schede versionate; sessioni con snapshot; dati di salute con categoria `health` e permessi propri; nessuna diagnosi, prescrizione o avanzamento automatico.*

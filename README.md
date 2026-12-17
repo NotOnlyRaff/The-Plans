@@ -87,13 +87,13 @@ Per l'istanza Compose si possono usare gli stessi comandi verso la porta 5433. L
 
 Per avviare gli artefatti compilati, usa `pnpm --filter @the-plan/api start` e `pnpm --filter @the-plan/web preview` in terminali separati dopo la build. Vite indica l'indirizzo di anteprima.
 
-La documentazione descrive architettura, migrazioni ed esito del collaudo. [Foundation](docs/foundation.md)
+La documentazione descrive architettura, migrazioni ed esito del collaudo. [Foundation](docs/core/foundation.md)
 
-La guida Expanding Energy Spheres descrive l'interazione corrente dei satelliti. Living Universe descrive l'ambiente e il collaudo del renderer. [Sfere espandibili](docs/sprint-01.3.md) · [Living Universe](docs/sprint-01.2.md) · [Home orbitale](docs/sprint-01.1.md) · [Sprint 01](docs/sprint-01.md)
+La guida Expanding Energy Spheres descrive l'interazione corrente dei satelliti. Living Universe descrive l'ambiente e il collaudo del renderer. [Sfere espandibili](docs/sprints/sprint-01.3.md) · [Living Universe](docs/sprints/sprint-01.2.md) · [Home orbitale](docs/sprints/sprint-01.1.md) · [Sprint 01](docs/sprints/sprint-01.md)
 
-Lo [stato del progetto](docs/STATUS.md) e la [guida al workspace dello Sprint 02B](docs/sprint-02b.md) descrivono le funzioni attuali. Lo [Sprint 02A](docs/sprint-02a.md) documenta la composizione visiva di partenza.
+Lo [stato del progetto](docs/STATUS.md) e la [guida al workspace dello Sprint 02B](docs/sprints/sprint-02b.md) descrivono le funzioni attuali. Lo [Sprint 02A](docs/sprints/sprint-02a.md) documenta la composizione visiva di partenza.
 
-La revisione dell'esperienza missioni è descritta in [Sprint 03.2](docs/sprint-03.2.md), [Prodotto](docs/PRODUCT.md), [Design](docs/DESIGN.md) e [Componenti condivisi](docs/COMPONENTS.md). Lo stato aggiornato al checkpoint dello Sprint 03.7 è in [STATUS](docs/STATUS.md).
+La revisione dell'esperienza missioni è descritta in [Sprint 03.2](docs/sprints/sprint-03.2.md), [Prodotto](docs/core/PRODUCT.md), [Design](docs/core/DESIGN.md) e [Componenti condivisi](docs/core/COMPONENTS.md). Lo stato aggiornato al checkpoint dello Sprint 03.7 è in [STATUS](docs/STATUS.md).
 
 ## Temporal Command · Sprint 04
 
@@ -119,5 +119,5 @@ Il database personale richiede le migrazioni **0004–0008** prima di usare ques
 Prima dell'aggiornamento occorrono backup e riavvio delle API precedenti; le operazioni sul personale richiedono approvazione esplicita.
 Questo sprint è stato verificato soltanto su audit e demo e non ha migrato il database personale.
 
-[Rapporto, verifiche e screenshot Sprint 04](docs/sprint-04-temporal-command.md) ·
-[Architettura](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md).
+[Rapporto, verifiche e screenshot Sprint 04](docs/sprints/sprint-04-temporal-command.md) ·
+[Architettura](docs/core/ARCHITECTURE.md) · [Roadmap](docs/core/ROADMAP.md).

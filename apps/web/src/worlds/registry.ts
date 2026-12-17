@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type { AreaId, WorldId } from "@the-plan/contracts";
 
 /**
- * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/sprint-07-parallel-contract.md).
+ * Sprint 07 · Personal Worlds registry (contract v1.0.0, docs/worlds/sprint-07-parallel-contract.md).
  * A world is discovered from its own `src/worlds/<id>/manifest.ts`: adding a world never edits App.tsx or this file.
  * The manifest must stay tiny (no heavy imports): the world itself is loaded on demand by `load`.
  */

@@ -1,7 +1,7 @@
 # Sprint 04 · Temporal Command
 
 Implementazione e collaudo: [rapporto completo](sprint-04-temporal-command.md).
-Stato del progetto: [STATUS](STATUS.md). Confini e fonte dei dati: [ARCHITECTURE](ARCHITECTURE.md).
+Stato del progetto: [STATUS](../STATUS.md). Confini e fonte dei dati: [ARCHITECTURE](../core/ARCHITECTURE.md).
 
 Il modello iniziale 0002 è stato esteso dalle migrazioni 0004–0008:
 date senza orario, eventi a giornata intera, versioni, annullamento logico, storico e preferenze temporali.

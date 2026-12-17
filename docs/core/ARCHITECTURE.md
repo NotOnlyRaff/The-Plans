@@ -1,6 +1,6 @@
 # Architettura di THE PLAN
 
-Riferimenti: [Foundation](foundation.md), [Task Engine](sprint-03.1.md), [Temporal Command](sprint-04-temporal-command.md), [AI Gateway](AI_GATEWAY.md).
+Riferimenti: [Foundation](foundation.md), [Task Engine](../sprints/sprint-03.1.md), [Temporal Command](../sprints/sprint-04-temporal-command.md), [AI Gateway](AI_GATEWAY.md).
 
 ## Confini
 

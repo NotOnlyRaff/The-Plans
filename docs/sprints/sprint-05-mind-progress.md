@@ -1,6 +1,6 @@
 # Sprint 05 · Mind & Experience · punto di ripresa
 
-Base comune: `6a2470d` sul branch `feature/jarvis-mind-experience`. Contratto: `docs/sprint-05-parallel-contract.md`. Nessun merge o push. Il database personale e le credenziali non sono stati consultati o modificati.
+Base comune: `6a2470d` sul branch `feature/jarvis-mind-experience`. Contratto: `docs/sprints/sprint-05-parallel-contract.md`. Nessun merge o push. Il database personale e le credenziali non sono stati consultati o modificati.
 
 | Blocco | Stato | Risultato e limite |
 | --- | --- | --- |

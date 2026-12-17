@@ -1,4 +1,4 @@
-/** Sprint 07 · bibliographic sources cited by the public catalog. Checked on 2026-12-07; see docs/sprint-07-body-content-sources.md. */
+/** Sprint 07 · bibliographic sources cited by the public catalog. Checked on 2026-12-07; see docs/worlds/body/sprint-07-body-content-sources.md. */
 export interface SourceEntry { id: string; title: string; publisher: string; year: number; url: string; license: string; use: string }
 
 export const sources: SourceEntry[] = [

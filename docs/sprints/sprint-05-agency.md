@@ -1,7 +1,7 @@
 # Sprint 05 · JARVIS Agency & Intelligence (branch `feature/jarvis-agency`)
 
 Documento di avanzamento del ramo Agency, sviluppato in parallelo al ramo Mind (Codex: 05.2 Context & Memory, 05.4 Interface).
-Contratto di riferimento: `docs/sprint-05-parallel-contract.md` (commit `6a2470d`), checkpoint comune `629b7937d2ba63fe43e8c964884a8a658a8b5f18`.
+Contratto di riferimento: `docs/sprints/sprint-05-parallel-contract.md` (commit `6a2470d`), checkpoint comune `629b7937d2ba63fe43e8c964884a8a658a8b5f18`.
 
 Regole del ramo: solo commit locali, nessun push, nessuna modifica a `main`, nessun merge col ramo Mind, nessuna richiesta AI reale
 (tutti i test usano il simulatore `mock`), database di test isolati (`audit`, `audit_agency` su un cluster PostgreSQL 18 temporaneo, porta 55492).

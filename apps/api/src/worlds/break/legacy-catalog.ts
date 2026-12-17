@@ -1,4 +1,4 @@
-// Estratto dichiarativo del catalogo THE BREAK v1.2. Vedi docs/sprint-07-break-legacy.md.
+// Estratto dichiarativo del catalogo THE BREAK v1.2. Vedi docs/worlds/break/sprint-07-break-legacy.md.
 import type { BreakLegacyCatalog } from "@the-plan/contracts/world-break-catalog";
 
 export const legacyCatalog: BreakLegacyCatalog = {

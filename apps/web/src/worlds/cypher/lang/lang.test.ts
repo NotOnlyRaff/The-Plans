@@ -6,7 +6,7 @@ import { figureHypotheses } from "./rhetoric";
 import { compare } from "./rhyme";
 
 /**
- * Casi di riferimento del motore linguistico (docs/sprint-07-cypher-linguistics.md §Casi di riferimento).
+ * Casi di riferimento del motore linguistico (docs/worlds/cypher/sprint-07-cypher-linguistics.md §Casi di riferimento).
  * Sillabazione secondo la convenzione ortografica scolastica (s impura con la sillaba successiva).
  */
 describe("THE CYPHER · sillabazione e accento", () => {

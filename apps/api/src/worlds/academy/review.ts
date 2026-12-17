@@ -5,7 +5,7 @@ import {
 
 /**
  * Sprint 07 · Flashcards and spaced review. Scheduler: Leitner boxes with doubling intervals, documented in
- * docs/sprint-07-academy-learning-engine.md. Pure, civil dates (Europe/Rome), reproducible from the review history:
+ * docs/worlds/academy/sprint-07-academy-learning-engine.md. Pure, civil dates (Europe/Rome), reproducible from the review history:
  *   box 0 = new; intervals by box 1…8 = 1, 2, 4, 8, 16, 32, 64, 128 days;
  *   again → box 1 (due tomorrow) · hard → same box (at least 1), half its interval · good → box + 1 · easy → box + 2 (max 8).
  * No percentages, no streaks, no penalties. Cards with `spaced = false` are reviewed freely and never scheduled.

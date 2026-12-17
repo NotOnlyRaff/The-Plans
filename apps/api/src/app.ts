@@ -145,7 +145,7 @@ export function createApp({
     registerStrategicRoutes(app, pool);
     registerEconomicRoutes(app, pool);
     registerAttachmentRoutes(app, pool);
-    // Sprint 07 · Personal Worlds: each world owns /world/<id>/* (docs/sprint-07-parallel-contract.md).
+    // Sprint 07 · Personal Worlds: each world owns /world/<id>/* (docs/worlds/sprint-07-parallel-contract.md).
     registerWorldModules(app, pool);
     runtime = registerAiRoutes(app, pool, ai ?? { environment });
   }

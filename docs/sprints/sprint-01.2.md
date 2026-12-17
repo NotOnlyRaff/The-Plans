@@ -35,7 +35,7 @@ Il renderer limita DPR e risoluzione, riusa il buffer e le uniform, sospende il 
 
 Con Vite attivo esegui `node apps/web/test/browser/living-universe.mjs` dalla radice. Il collaudo usa Chrome in un profilo temporaneo. Puoi impostare `THE_PLAN_CHROME` se l'eseguibile è installato in un percorso diverso. Gli screenshot e le osservazioni a 0, 5, 15 e 30 secondi vengono salvati in `.local/sprint-01.2/` o stampati nel terminale.
 
-Il confronto visivo usa lo screenshot 1440 × 900 dello Sprint 01.1 già presente in `.local/sprint-01.1/`. Il nuovo brief era allegato come testo. Non erano disponibili nuovi screenshot né `docs/DESIGN.md`, `docs/PRODUCT.md` o `docs/PRINCIPLES.md`.
+Il confronto visivo usa lo screenshot 1440 × 900 dello Sprint 01.1 già presente in `.local/sprint-01.1/`. Il nuovo brief era allegato come testo. Non erano disponibili nuovi screenshot né `docs/core/DESIGN.md`, `docs/core/PRODUCT.md` o `docs/PRINCIPLES.md`.
 
 ### Risultati su Windows
 

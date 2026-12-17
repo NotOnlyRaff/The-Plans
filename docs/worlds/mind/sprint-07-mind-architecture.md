@@ -2,7 +2,7 @@
 
 **Mondo:** `THE MIND` (`id: "mind"`, area `lavoro-mentale`, route `#/mondo/mind/*`, prefisso API `/world/mind/*`)  
 **Sottotitolo:** *Inner Operating System — Clarity. Balance. Awareness.*  
-**Contratto parallelo:** estensione v1.4.0 di `docs/sprint-07-parallel-contract.md`  
+**Contratto parallelo:** estensione v1.4.0 di `docs/worlds/sprint-07-parallel-contract.md`  
 **Migrazione:** `0027_world_mind.sql` (verificata dopo `0026_world_cypher.sql` su `origin/dev @ 72e9f7d`)
 
 ---

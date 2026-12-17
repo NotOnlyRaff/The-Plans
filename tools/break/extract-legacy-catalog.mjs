@@ -122,7 +122,7 @@ const catalog = {
     Object.entries(definitions).map(([term, definition], termIndex) => ({ id: "term" + categoryIndex + "-" + termIndex, category, term, definition }))),
   routes: entries("pageTracks", ([id, title, description]) => ({ id, title, description })),
 };
-writeFileSync(output, '// Estratto dichiarativo del catalogo THE BREAK v1.2. Vedi docs/sprint-07-break-legacy.md.\nimport type { BreakLegacyCatalog } from "@the-plan/contracts/world-break-catalog";\n\nexport const legacyCatalog: BreakLegacyCatalog = ' + JSON.stringify(catalog, null, 2) + ';\n');
+writeFileSync(output, '// Estratto dichiarativo del catalogo THE BREAK v1.2. Vedi docs/worlds/break/sprint-07-break-legacy.md.\nimport type { BreakLegacyCatalog } from "@the-plan/contracts/world-break-catalog";\n\nexport const legacyCatalog: BreakLegacyCatalog = ' + JSON.stringify(catalog, null, 2) + ';\n');
 console.log({
   embeddedStateEmpty: true,
   disciplines: catalog.disciplines.length,

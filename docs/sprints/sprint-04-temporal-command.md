@@ -163,11 +163,11 @@ Cartella locale, esclusa da Git: `.local/sprint04-final-visual/`.
 
 | Contenuto | Immagini |
 | --- | --- |
-| Quattro viste desktop | [Giorno](../.local/sprint04-final-visual/day-desktop.png), [settimana](../.local/sprint04-final-visual/week-desktop.png), [mese](../.local/sprint04-final-visual/month-desktop.png), [agenda](../.local/sprint04-final-visual/agenda-desktop.png) |
-| Multidata e proiezione | [Architect](../.local/sprint04-final-visual/architect-multidate-desktop.png), [Architect olografico](../.local/sprint04-final-visual/architect-projection.png) |
-| Routine e proposta | [Routine](../.local/sprint04-final-visual/routine-desktop.png), [Smart Planning](../.local/sprint04-final-visual/planning-desktop.png) |
-| Workspace | [Overview](../.local/sprint04-final-visual/command-overview.png), [Focus](../.local/sprint04-final-visual/command-calendar-focus.png), [ridimensionata](../.local/sprint04-final-visual/command-calendar-resized.png) |
-| Responsive | [Laptop](../.local/sprint04-final-visual/week-laptop.png), [agenda mobile](../.local/sprint04-final-visual/agenda-mobile.png), [workspace mobile](../.local/sprint04-final-visual/command-mobile.png) |
+| Quattro viste desktop | Giorno, settimana, mese, agenda |
+| Multidata e proiezione | Architect, Architect olografico |
+| Routine e proposta | Routine, Smart Planning |
+| Workspace | Overview, Focus, ridimensionata |
+| Responsive | Laptop, agenda mobile, workspace mobile |
 
 Gli screenshot e il collaudo finale Chrome usano il renderer Canvas di fallback realmente supportato dall'app,
 qualità Eco e reduced motion. WebGL software headless ha prodotto timeout ripetuti; non è stato aggirato modificando il renderer del prodotto.

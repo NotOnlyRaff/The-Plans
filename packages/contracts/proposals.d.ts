@@ -10,7 +10,7 @@ export type ProposalStatus = "draft" | "awaiting_confirmation" | "applied" | "re
 export type ProposalKind = "missions" | "planning" | "strategy" | "world";
 
 /**
- * Sprint 07 · proposal of a Personal World (contract: docs/sprint-07-parallel-contract.md).
+ * Sprint 07 · proposal of a Personal World (contract: docs/worlds/sprint-07-parallel-contract.md).
  * The world module owns the operation schema, the preview and the apply step; the Proposal Engine owns hashing,
  * confirmation, idempotency, permission re-checks and the transaction.
  */

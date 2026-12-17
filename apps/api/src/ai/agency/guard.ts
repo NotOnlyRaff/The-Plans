@@ -12,7 +12,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
  *   che l'API non concede: nessuna intestazione Access-Control-* viene mai emessa), salvo le rotte di caricamento dichiarate
  *   che accettano application/octet-stream con le stesse verifiche di Origin e Sec-Fetch-Site.
  * Client non browser locali (test, script, curl) non inviano Origin/Sec-Fetch-*: restano ammessi se l'Host è di loopback.
- * Non esiste autenticazione utente: l'API serve un solo proprietario locale (vedi docs/sprint-05-integration.md).
+ * Non esiste autenticazione utente: l'API serve un solo proprietario locale (vedi docs/sprints/sprint-05-integration.md).
  */
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
