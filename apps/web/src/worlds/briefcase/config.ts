@@ -1,96 +1,133 @@
-import type { BriefcaseInput, BriefcaseKind } from "@the-plan/contracts/world-briefcase";
+import type { WorldStatus } from "@the-plan/contracts";
+import type { BriefcaseKind } from "@the-plan/contracts/world-briefcase";
 import { worldHref } from "../registry";
 
 export const href = (path = "") => worldHref("briefcase", path);
 export const base = "/world/briefcase";
 export const area = "/worlds/lavoro";
-export const missionHref = ({ projectId, goalId }: { projectId?: string | null; goalId?: string | null } = {}) => {
-  const params = new URLSearchParams({ area: "lavoro" });
-  if (projectId) params.set("project", projectId);
-  if (goalId) params.set("goal", goalId);
-  return `#/mission/new?${params}`;
-};
 
-type RefKey = Extract<keyof BriefcaseInput, `${string}Id`>;
-type Field = [name: string, label: string, type?: "date" | "url" | "long" | "color" | readonly string[]];
-type Reference = [key: RefKey, label: string, source: string];
-interface Module {
-  title: string;
-  add: string;
-  intro: string;
-  states?: readonly string[];
-  date?: string;
-  fields?: Field[];
-  refs?: Reference[];
+/** The mission sheet opens over the Missioni list of this world, never on the old `#/task/:id` page. */
+export const missionHref = (taskId: string) => worldHref("briefcase", "missioni", { task: taskId });
+/** `project` is the public name of the parameter; `progetto` is the one the shared WorldHost reads to bind the new mission. */
+export const newMissionHref = (projectId: string) => worldHref("briefcase", "missioni", { task: "new", project: projectId, progetto: projectId });
+
+export type Tone = "active" | "done" | "planned" | "quiet";
+export const projectStates: Record<WorldStatus, { label: string; plural: string; tone: Tone }> = {
+  ACTIVE: { label: "Attivo", plural: "Attivi", tone: "active" },
+  PLANNED: { label: "Pianificato", plural: "Pianificati", tone: "planned" },
+  PAUSED: { label: "Sospeso", plural: "Sospesi", tone: "quiet" },
+  COMPLETED: { label: "Completato", plural: "Completati", tone: "done" },
+};
+export const phaseStates = ["Da pianificare", "In corso", "Completata"] as const;
+
+export function recordTone(state: string): Tone {
+  if (state === "Attiva" || state === "In corso") return "active";
+  if (state === "Completata" || state === "Conclusa") return "done";
+  return state === "Da pianificare" ? "planned" : "quiet";
 }
 
-const experience: Reference = ["experienceId", "Esperienza", "experience"];
-const skill: Reference = ["parentId", "Competenza", "skill"];
-const project: Reference = ["projectId", "Progetto", "projects"];
-const goal: Reference = ["goalId", "Obiettivo", "goals"];
-const task: Reference = ["taskId", "Missione", "tasks"];
-const resource: Reference = ["resourceId", "Risorsa canonica", "resources"];
-const stage: Reference = ["milestoneId", "Traguardo", "milestones"];
-const link: Field = ["url", "URL", "url"];
-const type = (choices: readonly string[]): Field => ["type", "Tipologia", choices];
-const progression = ["Da conoscere", "In apprendimento", "Conoscenza teorica", "In esercitazione", "Applicata in un progetto", "Applicata professionalmente", "Da approfondire"];
-export const projectTypes = ["Software", "Personale", "Professionale", "Freelance", "Prodotto digitale", "Imprenditoriale", "Creativo", "Sperimentale", "Altro"];
+/** Search that ignores case and accents. */
+export function fold(value: string) {
+  return value.toLocaleLowerCase("it-IT").normalize("NFD").replace(/\p{Diacritic}/gu, "");
+}
 
-export const modules: Record<BriefcaseKind, Module> = {
+const civil = (day: string) => new Date(`${day}T12:00:00Z`);
+export const dayLabel = (day: string) => civil(day).toLocaleDateString("it-IT", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+export const monthLabel = (day: string) => civil(day).toLocaleDateString("it-IT", { timeZone: "UTC", month: "short", year: "numeric" });
+
+export function periodLabel(start: string | null | undefined, end: string | null | undefined, format = dayLabel, open = "") {
+  if (start && end) return `${format(start)} – ${format(end)}`;
+  if (start) return open ? `${format(start)} – ${open}` : `Dal ${format(start)}`;
+  return end ? `Entro ${format(end)}` : "";
+}
+
+const storagePrefix = "the-plan.briefcase.";
+export function readPreference(key: string) {
+  try { return window.sessionStorage.getItem(storagePrefix + key); }
+  catch { return null; }
+}
+export function savePreference(key: string, value: string) {
+  try { window.sessionStorage.setItem(storagePrefix + key, value); }
+  catch { /* Navigation remains available when session storage is disabled. */ }
+}
+
+export type EditableKind = Extract<BriefcaseKind, "experience" | "role" | "progress" | "phase" | "project-profile">;
+export interface DetailField {
+  name: string;
+  label: string;
+  type?: "date" | "url" | "long" | readonly string[];
+  /** Kept for the records that already use it, never proposed on new ones. */
+  legacy?: boolean;
+}
+interface RecordForm {
+  add: string;
+  edit: string;
+  title?: string;
+  body?: string;
+  date?: string;
+  states?: readonly string[];
+  experience?: "required" | "optional";
+  fields: readonly DetailField[];
+  more?: readonly DetailField[];
+}
+
+/** Only the useful fields are in sight; whatever else a record already holds is preserved when it is saved. */
+export const forms: Record<EditableKind, RecordForm> = {
   experience: {
-    title: "Esperienze professionali", add: "Nuova esperienza", intro: "Ruoli, responsabilità e traguardi, in organizzazioni diverse.",
-    states: ["Attiva", "Conclusa", "In pausa"], date: "Inizio",
-    fields: [["company", "Organizzazione"], type(["Dipendente", "Autonomo", "Tirocinio", "Collaborazione", "Volontariato", "Altro"]), ["endDate", "Fine", "date"], ["workMode", "Modalità di lavoro"], ["responsibilities", "Responsabilità", "long"], ["stack", "Tecnologie"], ["terms", "Condizioni contrattuali", "long"], ["hours", "Orari di riferimento"], ["days", "Giorni di lavoro"], link],
-    refs: [skill, goal, resource],
+    add: "Nuova esperienza", edit: "Modifica esperienza", title: "Ruolo o titolo", body: "Note e risultati principali", date: "Inizio",
+    states: ["Attiva", "Conclusa"],
+    fields: [
+      { name: "endDate", label: "Fine", type: "date" },
+      { name: "company", label: "Organizzazione" },
+      { name: "type", label: "Tipo di rapporto", type: ["Dipendente", "Autonomo", "Tirocinio", "Collaborazione", "Volontariato", "Altro"] },
+      { name: "workMode", label: "Modalità", type: ["In sede", "Ibrida", "Da remoto"] },
+    ],
+    more: [
+      { name: "responsibilities", label: "Responsabilità", type: "long" },
+      { name: "stack", label: "Tecnologie" },
+      { name: "url", label: "Link", type: "url" },
+      { name: "terms", label: "Condizioni contrattuali", type: "long", legacy: true },
+      { name: "hours", label: "Orari di riferimento", legacy: true },
+      { name: "days", label: "Giorni di lavoro", legacy: true },
+    ],
   },
-  role: { title: "Ruoli e transizioni", add: "Nuovo ruolo", intro: "Ogni cambio di ruolo mantiene la propria data e le proprie responsabilità.", date: "Inizio", fields: [["endDate", "Fine", "date"], ["responsibilities", "Responsabilità", "long"], ["stack", "Tecnologie"]], refs: [experience] },
+  role: {
+    add: "Nuovo ruolo", edit: "Modifica ruolo", title: "Ruolo", body: "Note", date: "Inizio", experience: "required",
+    fields: [{ name: "endDate", label: "Fine", type: "date" }, { name: "responsibilities", label: "Responsabilità", type: "long" }],
+    more: [{ name: "stack", label: "Tecnologie" }],
+  },
   progress: {
-    title: "Professional Progress", add: "Nuovo progresso", intro: "Registra un risultato, una responsabilità acquisita o una competenza applicata.", date: "Data del progresso",
-    fields: [type(["Risultato", "Automazione", "Feedback", "Formazione", "Certificazione", "Responsabilità", "Altro"]), ["situation", "Situazione e compito", "long"], ["action", "Azione", "long"], ["result", "Risultato documentato", "long"]],
-    refs: [experience, skill, project, goal, task, resource],
-  },
-  "career-settings": { title: "Impostazioni Career Center", add: "Personalizza", intro: "Scegli quali riquadri rendere visibili nella panoramica.", fields: [["hidden", "Riquadri da nascondere (Esperienze, Progressi, Missioni, Economia)"], ["workMode", "Modalità di lavoro"], ["hours", "Orari di riferimento"], ["days", "Giorni di lavoro"]] },
-  "project-profile": {
-    title: "Configurazione tecnica", add: "Configura progetto", intro: "Riferimenti di sviluppo, identità e preferenze del dossier.",
-    fields: [type(projectTypes), ["purpose", "Finalità", "long"], ["priority", "Priorità", ["Alta", "Media", "Bassa"]], ["accent", "Colore (es. #b99461)"], ["hidden", "Moduli da nascondere (Roadmap, Missioni, Documentazione, Configurazione, Economia)"], ["repository", "Repository"], ["localPath", "Percorso locale"], link, ["stack", "Stack tecnologico"], ["branch", "Branch"], ["release", "Versione o release"], ["checkpoint", "Checkpoint"], ["environment", "Ambiente"]],
-    refs: [experience, goal, resource],
+    add: "Nuovo progresso", edit: "Modifica progresso", title: "Risultato o progresso", body: "Note", date: "Data", experience: "optional",
+    fields: [
+      { name: "type", label: "Tipo", type: ["Risultato", "Automazione", "Feedback", "Formazione", "Certificazione", "Responsabilità", "Altro"] },
+      { name: "result", label: "Che cosa è cambiato", type: "long" },
+    ],
+    more: [{ name: "situation", label: "Situazione di partenza", type: "long" }, { name: "action", label: "Che cosa hai fatto", type: "long" }],
   },
   phase: {
-    title: "Fasi e sprint", add: "Nuova fase", intro: "Organizza il lavoro in fasi e collega i traguardi e le missioni canonici.", date: "Data indicativa",
-    states: ["Da pianificare", "In corso", "In pausa", "Completata"],
-    fields: [type(["Fase", "Sprint", "Release"]), ["endDate", "Fine indicativa", "date"], ["dependency", "Dipendenze operative"]], refs: [stage, task, goal],
+    add: "Nuova tappa", edit: "Modifica tappa", title: "Tappa", body: "Descrizione", date: "Inizio indicativo", states: phaseStates,
+    fields: [
+      { name: "endDate", label: "Fine indicativa", type: "date" },
+      { name: "type", label: "Tipo", type: ["Fase", "Sprint", "Release"] },
+      { name: "dependency", label: "Dipende da", legacy: true },
+    ],
   },
-  skill: {
-    title: "Skill Tree", add: "Nuova competenza", intro: "Costruisci la tua mappa di competenze ed esplora le evidenze che le sostengono.",
-    states: progression, fields: [["domain", "Dominio"], ["area", "Area"], ["rationale", "Motivazione dello stato", "long"], ["academyUrl", "Collegamento interno a THE ACADEMY"]],
-    refs: [["parentId", "Competenza superiore", "skill"], ["prerequisiteId", "Prerequisito", "skill"], project, experience, goal, resource],
-  },
-  evidence: { title: "Evidenze", add: "Nuova evidenza", intro: "Associa una prova concreta alla competenza che hai sviluppato.", date: "Data dell’evidenza", fields: [type(["Esercitazione", "Progetto", "Esperienza professionale", "Certificazione", "Altro"]), ["result", "Risultato", "long"], link], refs: [skill, project, experience, resource] },
-  knowledge: {
-    title: "Knowledge Base", add: "Nuova procedura", intro: "Procedure, note e soluzioni ricercabili da riaprire quando servono.", date: "Data del documento",
-    fields: [type(["Procedura", "Runbook", "Troubleshooting", "Cheatsheet", "Appunto tecnico", "Documentazione", "Configurazione", "Comando", "ADR", "Post-mortem"]), ["tags", "Tag"], ["stack", "Tecnologie"], ["version", "Versione"], link, ["code", "Referenza di codice", "long"], ["symptoms", "Sintomi e diagnosi", "long"], ["cause", "Cause e tentativi", "long"], ["verification", "Verifica", "long"]],
-    refs: [experience, skill, resource, task, project],
-  },
-  tool: {
-    title: "Professional Toolkit", add: "Nuovo strumento", intro: "Tecnologie, ambienti, licenze e procedure riutilizzabili.",
-    fields: [type(["Strumento", "Tecnologia", "Workspace", "Ambiente", "Configurazione", "Modello"]), ["license", "Licenza"], ["version", "Versione"], link, ["localPath", "Percorso locale"], ["environment", "Ambiente"], ["port", "Porta"], ["configuration", "Configurazione con segnaposto", "long"], ["renewal", "Rinnovo", "date"]],
-    refs: [project, skill, task, resource, ["economicEntryId", "Costo nel registro economico", "economic"]],
-  },
-  opportunity: {
-    title: "Opportunity Radar", add: "Nuova opportunità", intro: "Segui candidature, colloqui e collaborazioni che hai scelto di registrare.", date: "Data di rilevazione",
-    states: ["Da valutare", "Interessante", "Da approfondire", "Candidatura preparata", "Candidatura inviata", "Colloquio", "Offerta ricevuta", "Accettata", "Rifiutata"],
-    fields: [["company", "Organizzazione"], type(["Posizione", "Collaborazione", "Progetto potenziale"]), ["contact", "Riferimento contatto"], ["deadline", "Scadenza", "date"], ["requirements", "Competenze richieste", "long"], ["terms", "Condizioni documentate", "long"], link],
-    refs: [skill, goal, task, project, resource],
-  },
-  portfolio: {
-    title: "Professional Portfolio", add: "Nuovo risultato", intro: "Raccogli i lavori e le evidenze da presentare nel tuo portfolio privato.",
-    fields: [type(["Risultato", "Progetto", "Certificazione", "Esperienza"]), ["result", "Risultato documentato", "long"], ["version", "Versione"], ["selected", "Selezione", ["Includi", "Bozza"]], link],
-    refs: [experience, project, ["parentId", "Progresso documentato", "progress"], resource],
-  },
-  idea: {
-    title: "Entrepreneurship", add: "Nuova idea", intro: "Esamina ipotesi e prove prima di decidere se avviare un progetto.", date: "Data della valutazione",
-    states: ["Da valutare", "In validazione", "Validata", "Scartata", "Convertita"],
-    fields: [["problem", "Problema", "long"], ["audience", "Pubblico"], ["hypothesis", "Proposta e ipotesi", "long"], ["validation", "Esperimenti e soglie", "long"], ["result", "Esiti degli esperimenti", "long"], ["risks", "Rischi e risorse", "long"], ["costs", "Ipotesi sui costi"], ["revenue", "Ipotesi sui ricavi"]],
-    refs: [goal, resource],
+  "project-profile": {
+    add: "Riferimenti del progetto", edit: "Riferimenti del progetto",
+    fields: [
+      { name: "type", label: "Tipologia", type: ["Software", "Personale", "Professionale", "Freelance", "Prodotto digitale", "Imprenditoriale", "Creativo", "Sperimentale", "Altro"] },
+      { name: "release", label: "Versione" },
+      { name: "stack", label: "Stack" },
+      { name: "repository", label: "Repository" },
+      { name: "url", label: "Link", type: "url" },
+      { name: "purpose", label: "Finalità", type: "long" },
+    ],
+    more: [
+      { name: "priority", label: "Priorità", type: ["Alta", "Media", "Bassa"] },
+      { name: "branch", label: "Branch" },
+      { name: "environment", label: "Ambiente" },
+      { name: "checkpoint", label: "Checkpoint" },
+      { name: "localPath", label: "Percorso locale" },
+    ],
   },
 };

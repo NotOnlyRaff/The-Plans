@@ -1,0 +1,36 @@
+/* Sprint 07.14 · «Executive Leather & Gold»: tokens and bar strictly for THE BRIEFCASE (its Missioni view included) */
+.world-shell[data-world="briefcase"] {
+  --world-ink: #f7ead8;
+  --world-muted: #bcae9e;
+  --world-line: rgba(230, 185, 131, 0.16);
+  --world-panel: #1d1815;
+  --world-panel-strong: #241e1a;
+  --bc-gold: #e6b983;
+  --bc-sage: #9ec4a3;
+  --bc-clay: #e2a58c;
+  --bc-field: #17130f;
+  --bc-field-line: rgba(230, 185, 131, 0.3);
+  background: radial-gradient(64rem 34rem at 50% -10rem, #2a211a 0%, rgba(20, 17, 15, 0) 100%), #14110f;
+}
+
+.world-shell[data-world="briefcase"] .world-shell__bar {
+  width: min(100% - 3rem, 76rem);
+  padding: 0.7rem 0;
+  background: rgb(20 17 15 / 92%);
+}
+
+.world-shell[data-world="briefcase"] .world-shell__brand { letter-spacing: 0.2em; }
+.world-shell[data-world="briefcase"] .world-shell__sigil { border-radius: 0.2rem; box-shadow: inset 0 0 0 3px #14110f, inset 0 0 0 4px rgba(230, 185, 131, 0.6); }
+.world-shell[data-world="briefcase"] .world-shell__bar ul { justify-content: flex-end; gap: 0.5rem; }
+.world-shell[data-world="briefcase"] .world-shell__bar ul a { padding: 0.5rem 0.75rem; font-size: 0.92rem; }
+
+.world-shell[data-world="briefcase"] .world-missions { width: min(100% - 3rem, 76rem); }
+.world-shell[data-world="briefcase"] .world-missions__check--done { border-color: var(--bc-sage); background: rgba(158, 196, 163, 0.18); color: var(--bc-sage); }
+
+@media (max-width: 720px) {
+  .world-shell[data-world="briefcase"] .world-shell__bar { width: calc(100% - 1.25rem); }
+  .world-shell[data-world="briefcase"] .world-shell__brand { display: none; }
+  .world-shell[data-world="briefcase"] .world-shell__bar ul { justify-content: space-between; gap: 0; }
+  .world-shell[data-world="briefcase"] .world-shell__bar ul a { min-height: 2.75rem; padding: 0.7rem 0.45rem; font-size: 0.86rem; }
+  .world-shell[data-world="briefcase"] .world-missions { width: calc(100% - 2rem); }
+}

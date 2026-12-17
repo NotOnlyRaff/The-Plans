@@ -1,18 +1,19 @@
 import type { WorldManifest } from "../registry";
+// Palette tokens only: they must also reach the shared Missioni view, which never loads the world's own module.
+import "./briefcase-shell.css";
 
 export const manifest: WorldManifest = {
   id: "briefcase",
   areaId: "lavoro",
   title: "THE BRIEFCASE",
-  codename: "The Architect",
+  codename: "THE BRIEFCASE",
   tagline: "Build your own future.",
-  accent: "#d6ac72",
+  accent: "#e6b983",
   sections: [
-    { path: "", label: "Valigetta" }, { path: "career", label: "Career Center" },
-    { path: "projects", label: "Project Workshop" }, { path: "skills", label: "Competenze" },
-    { path: "knowledge", label: "Knowledge Base" }, { path: "toolkit", label: "Toolkit" },
-    { path: "opportunities", label: "Opportunità" }, { path: "portfolio", label: "Portfolio" },
-    { path: "enterprise", label: "Idee" },
+    { path: "", label: "Valigetta" },
+    { path: "projects", label: "Progetti" },
+    { path: "career", label: "Carriera & Finanze" },
+    { path: "missioni", label: "Missioni" },
   ],
   load: () => import("./BriefcaseWorld"),
 };
