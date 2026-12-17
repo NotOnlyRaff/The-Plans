@@ -1,13 +1,14 @@
-// Sprint 07 · THE BODY: the main paths of the world in a real browser, with synthetic data only.
-// Path: portal → anatomy (search, 3D or 2D, knee schematic, card) → exercise atlas → Workout Architect (new program,
-// one exercise) → plan and start → Live Workout on a phone viewport (set logged, reload keeps the session) → complete →
-// history → recovery (episode with a month-precision date, measurement) → coverage. 3D runs on SwiftShader when available.
-// THE_PLAN_BODY_NO_WEBGL=1 repeats the path with WebGL disabled: the 2D atlas must take over.
-// Runs only against a disposable database called "audit".
+// Sprint 07.15 · THE BODY: the main paths of the world in a real browser, with synthetic data only.
+// Path: 3D body (a real click on the belly selects the abs, legacy anatomy links, search) → exercises by muscle group → new program
+// from the grouped picker → Live Workout on a phone viewport (set logged, reload keeps the session) → complete → history → mission
+// with the proposed title (kept after a reload) → recovery (episode with a month-precision date, measurement).
+// 3D runs on SwiftShader when available; THE_PLAN_BODY_NO_WEBGL=1 repeats the path without it: the muscle list must take over.
+// Runs only against a disposable database whose name starts with "audit".
 import assert from "node:assert/strict";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
+import { setTimeout as delay } from "node:timers/promises";
 import { URL } from "node:url";
 import { testUrl, withChrome } from "./chrome-harness.mjs";
 
@@ -19,6 +20,7 @@ const suite = randomUUID().slice(0, 8);
 const programTitle = "Scheda browser " + suite;
 const injuryTitle = "Episodio sintetico " + suite;
 const q = JSON.stringify;
+const noWebgl = process.env.THE_PLAN_BODY_NO_WEBGL === "1";
 
 await withChrome("sprint-07-body", async ({ page, waitFor, cdp, capture }) => {
   const find = (selector, text) => `[...document.querySelectorAll(${q(selector)})].find((e) => ${text === undefined ? "true" : `e.textContent.includes(${q(text)})`})`;
@@ -33,43 +35,38 @@ await withChrome("sprint-07-body", async ({ page, waitFor, cdp, capture }) => {
   const go = async (hash) => { await cdp("Page.navigate", { url: testUrl + "#/mondo/body/" + hash }); };
   const desktop = () => cdp("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
 
-  // 1 · portal (a live session left by an earlier manual run would block «Avvia ora»: one live session at a time)
-  await desktop();
+  // 1 · 3D body (a live session left by an earlier manual run would block «Avvia ora»: one live session at a time)
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await go("");
   await page(`(async()=>{const r=await fetch('/api/world/body/sessions/live');const j=r.ok?await r.json():null;const live=j?.session??j;
     if(live?.id) await fetch('/api/world/body/sessions/'+live.id+'/transition',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'abandon'})});return true;})()`, true);
-  await text("Know your body. Train with purpose. Recover with patience.");
-  await waitFor("document.querySelectorAll('.portal svg path').length > 100", "Atlante del portale non disegnato");
-  await capture("body-portal", 1366, 900);
+  await waitFor("[...document.querySelectorAll('.world-shell__bar nav a, .world-shell__bar li a')].length >= 5", "Barra delle sezioni incompleta");
+  await waitFor(noWebgl ? "!!document.querySelector('.stage__fallback')" : "!!document.querySelector('.body3d canvas') && !document.querySelector('.stage__loading')", "Corpo 3D non pronto");
+  if (noWebgl) await click(".dossier .pill", "Addominali");
+  else {
+    await delay(900);
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x: 494, y: 425, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  }
+  await waitFor("location.hash.includes('s=abs')", "Il clic sulla pancia non seleziona gli addominali");
+  await waitFor("document.querySelector('.dossier h1')?.textContent.includes('Addominali')", "Dossier degli addominali assente");
+  await capture("body-abs", 1440, 900);
 
-  // 2 · anatomy: search → card; the knee shows the schematic for structures missing from the 3D model
-  await go("anatomia");
-  await fill("document.querySelector('.anatomy__search input')", "medio gluteo");
-  await click(".anatomy__results button", "Medio gluteo");
-  await text("Faccia laterale del grande trocantere");
-  await waitFor("location.hash.includes('s=gluteus-medius')", "La selezione non è nell'indirizzo");
-  await waitFor("!!document.querySelector('.body3d canvas, svg.body2d')", "Né modello 3D né atlante 2D");
-  const renderer = await page("document.querySelector('.body3d canvas') ? '3d' : '2d'");
-  console.log("Renderer anatomico:", renderer);
-  await capture("body-anatomy-gluteus", 1366, 900);
-  await click("button", "Approfondisci");
-  await click(".anatomy__trail button", "Corpo");
-  await click(".anatomy__children button", "Ginocchio");
-  await waitFor("!!document.querySelector('.knee-schematic')", "Schema del ginocchio assente");
-  await page("document.querySelector('.knee-schematic path[aria-label^=\"Legamento crociato anteriore\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
-  await text("non presente nel modello 3D");
-  await click("button", "2D");
-  await waitFor("!!document.querySelector('svg.body2d') && !document.querySelector('.body3d canvas')", "Atlante 2D non disponibile o modello 3D non rilasciato");
+  // 2 · legacy links and search lead to the same body
+  await go("anatomia?s=rectus-abdominis");
+  await waitFor("!location.hash.includes('anatomia') && document.querySelector('.dossier')?.textContent.includes('Addominali')", "Il vecchio indirizzo dell'anatomia non si risolve");
+  await go("");
+  await fill("document.querySelector('.dossier input[type=search]')", "soleo");
+  await click(".finder__results button", "Soleo");
+  await waitFor("document.querySelector('.dossier')?.textContent.includes('Polpacci')", "La ricerca non porta ai polpacci");
 
-  // 3 · exercise atlas: filter, card with variants by name and the gap stated (no invented image)
+  // 3 · exercises divided by muscle group, then filtered; the card lists its variants
+  await desktop();
   await go("esercizi");
-  await waitFor("!!document.querySelector('.atlas .exercise-tile')", "Atlante esercizi non disponibile");
+  await waitFor("document.querySelectorAll('.atlas .atlas__region').length === 6", "Esercizi non divisi nelle sei regioni");
   await fill("document.querySelector('.atlas input[type=search]')", "squat con bilanciere");
-  await waitFor("document.querySelectorAll('.atlas .exercise-tile').length === 1", "Filtro non applicato");
-  await click(".atlas .exercise-tile", "Squat con bilanciere");
-  await text("Più facile");
+  await waitFor("document.querySelectorAll('.atlas .card').length === 1", "Filtro non applicato");
+  await click(".atlas .card", "Squat con bilanciere");
   await text("Goblet squat");
-  await text("Nessuna immagine");
 
   // 4 · Workout Architect: a new weekly program with one catalog exercise
   await go("schede/nuovo");
@@ -77,11 +74,12 @@ await withChrome("sprint-07-body", async ({ page, waitFor, cdp, capture }) => {
   await fill(labelled("Titolo"), programTitle);
   await click("button", "+ Esercizio");
   await fill("document.querySelector('.picker input[type=search]')", "goblet");
+  await waitFor("!!document.querySelector('.picker section h3')", "Esercizi non divisi per muscolo");
   await click(".picker li button", "Goblet squat");
   await click("button", "Salva");
   await text("Pianifica o avvia");
   await text(programTitle);
-  await click(".plan-box button", "Avvia ora");
+  await click("[aria-label='Pianifica o avvia'] button", "Avvia ora");
 
   // 5 · Live Workout on a phone viewport: one set, reload, the session and the set are still there
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -104,14 +102,25 @@ await withChrome("sprint-07-body", async ({ page, waitFor, cdp, capture }) => {
   // 6 · history: the logged load is shown as real data
   await desktop();
   await go("storico?esercizio=goblet-squat");
-  await waitFor("!!document.querySelector('.history')", "Storico non disponibile");
+  await waitFor("location.hash.includes('vista=storico') && !!document.querySelector('.history')", "Storico non disponibile");
   await text("Carico massimo reale");
   await text("24 kg");
   await capture("body-history", 1366, 900);
 
-  // 7 · recovery: month-precision onset, a measurement; nothing is diagnosed or advanced automatically
+  // 7 · a mission from the program: the proposed title survives a reload and the mission belongs to THE BODY
+  await go("schede");
+  await click("a", programTitle);
+  await click("a", "Crea Missione");
+  const proposed = `document.querySelector('.wms-title-input')?.value.includes(${q(programTitle)})`;
+  await waitFor(proposed, "Titolo della missione non proposto");
+  await page("location.reload()");
+  await waitFor(proposed, "Titolo perso dopo il ricaricamento");
+  await click(".wms-footer button[type=submit]");
+  await waitFor(`[...document.querySelectorAll('.world-missions__item')].some((e) => e.textContent.includes(${q(programTitle)}))`, "Missione non presente fra quelle di THE BODY");
+
+  // 8 · recovery: month-precision onset, a measurement; nothing is diagnosed or advanced automatically
   await go("recupero");
-  await text("Infortuni e recupero");
+  await waitFor("document.querySelector('.body-world h1')?.textContent === 'Recupero'", "Recupero non disponibile");
   await click("button", "Nuovo episodio");
   await fill(labelled("Titolo"), injuryTitle);
   await fill(`[...document.querySelectorAll('label')].find((l) => l.textContent.startsWith('Esordio — precisione'))?.querySelector('select')`, "month");
@@ -127,8 +136,5 @@ await withChrome("sprint-07-body", async ({ page, waitFor, cdp, capture }) => {
   await text("ultima 110 °");
   await capture("body-recovery", 1366, 900);
 
-  // 8 · coverage matrix with explicit gaps
-  await go("esercizi?vista=copertura");
-  await text("Una riga a zero è una lacuna dichiarata");
-  console.log("THE BODY: percorso browser completato (" + renderer + ").");
-}, { disableWebgl: process.env.THE_PLAN_BODY_NO_WEBGL === "1" });
+  console.log(`THE BODY: percorso browser completato (${noWebgl ? "senza WebGL" : "3D"}).`);
+}, { disableWebgl: noWebgl });

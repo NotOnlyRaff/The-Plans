@@ -280,6 +280,13 @@ describe.skipIf(!database)("THE CYPHER · persistenza, versioni, take, import e 
     const ended = await req<{ status: string; endedAt: string }>("PATCH", `/sessions/${session.id}`, { expectedVersion: 1, status: "completed", words: [{ word: "luna", at: 0 }], reflection: "Note sintetiche." });
     expect(ended.status).toBe("completed");
     expect(ended.endedAt).toBeTruthy();
+    // The database clock can be ahead of Node's: closing still works and the end never precedes the start.
+    const ahead = await req<{ id: string }>("POST", "/sessions", { kind: "freestyle" }, 201);
+    await pool.query("update the_plan.cypher_sessions set started_at=now() + interval '1 minute' where id=$1", [ahead.id]);
+    const open = await req<{ version: number; endedAt: string | null }>("PATCH", `/sessions/${ahead.id}`, { expectedVersion: 1, notes: "Ancora aperta." });
+    expect(open.endedAt).toBeNull();
+    const closed = await req<{ startedAt: string; endedAt: string }>("PATCH", `/sessions/${ahead.id}`, { expectedVersion: open.version, status: "completed" });
+    expect(closed.endedAt).toBe(closed.startedAt);
     const badConfig = await app.inject({ method: "POST", url: `${prefix}/sessions`, payload: { kind: "freestyle", config: { score: 10 } } });
     expect(badConfig.statusCode).toBe(400);
     const planned = await req<{ id: string }>("POST", "/plan", { title: `Sessione ${tag}`, startsAt: "2041-03-04T18:00:00+01:00", minutes: 45 }, 201);

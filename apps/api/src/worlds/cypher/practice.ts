@@ -148,8 +148,10 @@ export async function updateSession(db: Queryable, id: string, raw: unknown) {
     if (!Array.isArray(body.words) || body.words.length > 2000) invalid("Elenco di parole non valido.");
     words = body.words.map((w) => { const o = objectValue(w); return { word: text(o.word, "parola", 60), at: int(o.at, "istante", 0, 86_400_000, 0) }; });
   }
+  // started_at comes from the PostgreSQL clock, this one from Node: the update never lets the end precede the start.
   const ended = status === "active" ? null : current.endedAt ?? new Date().toISOString();
-  const { rows } = await db.query<CypherSession>(`update the_plan.cypher_sessions set status=$2,words=$3,notes=$4,reflection=$5,config=$6,ended_at=$7,version=version+1,updated_at=now()
+  const { rows } = await db.query<CypherSession>(`update the_plan.cypher_sessions set status=$2,words=$3,notes=$4,reflection=$5,config=$6,
+      ended_at=case when $7::timestamptz is null then null else greatest($7::timestamptz,started_at) end,version=version+1,updated_at=now()
     where id=$1 returning ${sessionColumns}`,
   [id, status, JSON.stringify(words), body.notes === undefined ? current.notes : text(body.notes, "note", 8000),
     body.reflection === undefined ? current.reflection : text(body.reflection, "autovalutazione", 8000),

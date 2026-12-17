@@ -1,6 +1,16 @@
 # Stato di THE PLAN
 
-## THE ACADEMY · Redesign in revisione sul branch `codex/academy-redesign` · 17 dicembre 2026
+## Sprint 07.15 · Redesign di THE BODY e integrazione con THE ACADEMY (chiuso localmente su `dev`)
+
+- **Integrazione.** `feat/body-redesign` (`6d58bd9`) e `codex/academy-redesign` (`a0c976e`) sono uniti in `dev` a `9484012`, senza conflitti e senza push. Nessuna migrazione nuova: restano 31 (`0000`–`0030`).
+- **THE BODY, cinque sezioni:** `Corpo 3D`, `Esercizi`, `Schede`, `Recupero`, `Missioni`. Un solo corpo 3D interattivo sostituisce portale, sagome 2D e pagina Anatomia. I vecchi indirizzi (`anatomia?s=`, `storico`) portano alla pagina corrispondente. Senza WebGL i muscoli si scelgono dall’elenco.
+- **Addominali e gruppi:** le guaine che coprivano il retto dell’addome sono ritagliate al caricamento (`anatomy/surgery.ts`), `body.glb` è invariato. `muscleGroups.ts` raccoglie le strutture in 24 gruppi e 6 regioni, usati da corpo, catalogo, selettore e modulo degli esercizi.
+- **Missioni:** il titolo proposto da THE BODY viaggia nell’indirizzo (`titolo`) e `WorldMissionsView` lo passa alla scheda condivisa, quindi resta dopo un ricaricamento.
+- **THE CYPHER, correzione:** una sessione chiusa pochi millisecondi dopo l’avvio poteva ricevere un `409`, perché `started_at` usa l’orologio di PostgreSQL e `ended_at` quello di Node. Ora la fine non precede mai l’inizio.
+- **Verifiche (PostgreSQL 18 isolato `audit`):** `lint`, `typecheck`, `build`, `check:infra` (`23/23` API + `7/7` Web), Web `162/162` su 25 file, API `263/263` su 49 file. In Chrome superati `academy-redesign.mjs` e `academy-world.mjs` sul codice unito e `body-world.mjs`, riscritto per le nuove pagine, con e senza WebGL. Su THE BODY controllate 20 viste a `390×844` senza scorrimento orizzontale.
+- **Limiti:** telefono fisico, Safari e Firefox non provati. L’elenco esercizi dell’API non contiene i muscoli secondari: la pagina li ricava con 29 piccole richieste.
+
+## THE ACADEMY · Redesign (integrato su `dev` il 17 dicembre 2026)
 
 Il checkpoint del codice è `bc4a724`, basato su `dev` locale a `697e7cd`. La [mappa delle pagine](worlds/academy/sprint-07-academy-design.md) descrive Libro, Materie, Agenda e Missioni, le funzioni secondarie e i collegamenti precedenti. L’[architettura](worlds/academy/sprint-07-academy-architecture.md) documenta anche come ripetere il collaudo.
 
@@ -100,7 +110,7 @@ Il Libro della Conoscenza, mondo dell'area `universita`, integrato su `dev` con 
 
 ## Sprint 07 · THE BODY
 
-Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](worlds/body/sprint-07-body-summary.md).
+Versione originale, poi riprogettata nello Sprint 07.15. Mondo dell'area `allenamento-fisico` e fondamenta comuni dei mondi (07.0), su `dev` tramite la PR #2. Migrazioni `0021`–`0022`. [Sintesi](worlds/body/sprint-07-body-summary.md).
 
 ## Sprint 06 · sintesi
 
