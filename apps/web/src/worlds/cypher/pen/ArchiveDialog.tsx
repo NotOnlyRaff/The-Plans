@@ -12,3 +12,16 @@ export function ArchiveDialog({ title, pending = false, blocked = false, onArchi
       : pending && <p className="cy-confirm__warn">Ci sono modifiche non ancora salvate. Verranno salvate prima: in archivio va la versione che hai davanti.</p>}
   </Confirm>;
 }
+
+/** The only way a text disappears for good: it says what goes with it and what stays. */
+export function DeleteDialog({ title, archived = false, blocked = false, onDelete, onClose }: {
+  title: string; archived?: boolean; blocked?: boolean; onDelete: () => Promise<void>; onClose: () => void;
+}) {
+  const action = useAction();
+  return <Confirm title={`Eliminare «${title}»?`} confirm="Elimina per sempre" busy={action.busy} disabled={blocked} error={action.error} onClose={onClose}
+    onConfirm={() => void action.run(onDelete)}>
+    <p>Spariscono il testo, i suoi commenti e le versioni precedenti. Le Barre Sparse che hai usato restano.</p>
+    <p className="cy-confirm__warn">{blocked ? "Questo testo è stato salvato anche altrove. Chiudi qui e scegli prima quale versione tenere."
+      : `Non si può annullare.${archived ? "" : " Se vuoi solo toglierlo di mezzo, archivialo: lo ritrovi quando vuoi."}`}</p>
+  </Confirm>;
+}

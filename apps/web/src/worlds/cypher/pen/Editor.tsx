@@ -3,7 +3,7 @@ import type { CypherRecord, CypherSection, CypherText } from "@the-plan/contract
 import { announceMissionChange, RequestError } from "../../../missions/missionClient";
 import { base, href, mutate, request, useData } from "../api";
 import { Menu, errorText, type MenuItem } from "../ui";
-import { ArchiveDialog } from "./ArchiveDialog";
+import { ArchiveDialog, DeleteDialog } from "./ArchiveDialog";
 import { useComments } from "./Comments";
 import { toolLabels, type Tool } from "./DeskTools";
 import { changes, isFocus, pick, type Draft } from "./draft";
@@ -54,7 +54,7 @@ function useKeyboardRoom() {
  * Editor of a text: local draft, automatic save 1.5 s after the last change with the expected version, 409 conflicts that
  * never lose the draft. One bar (state, comments, menu of the page); every other tool opens on request beside the page.
  */
-export function Editor({ id, query, onArchived }: { id: string; query: URLSearchParams; onArchived: (text: CypherText) => void }) {
+export function Editor({ id, query, onArchived }: { id: string; query: URLSearchParams; onArchived: (text: CypherText & { deleted?: boolean }) => void }) {
   const focus = isFocus(query.get("mode"));
   const loaded = useData<CypherText>(`${base}/texts/${id}`);
   const [server, setServer] = useState<CypherText | null>(null);
@@ -66,6 +66,7 @@ export function Editor({ id, query, onArchived }: { id: string; query: URLSearch
   const [caret, setCaret] = useState({ sectionId: "", line: 0 });
   const [picked, setPicked] = useState<string | null>(null);
   const [archiving, setArchiving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [locked, setLocked] = useState(false);
   const [page, setPage] = useState<Page>(storedPage);
   const comments = useComments(id, server?.version);
@@ -162,6 +163,15 @@ export function Editor({ id, query, onArchived }: { id: string; query: URLSearch
     onArchived(text);
     window.location.hash = href("pen");
   }
+  async function remove() {
+    window.clearTimeout(timer.current);
+    await inFlight.current;
+    const current = latest.current.server!;
+    await mutate(`${base}/texts/${id}`, "DELETE", { expectedVersion: current.version });
+    latest.current = { server: null, draft: null }; // nothing is left to save on the way out
+    onArchived({ ...current, deleted: true });
+    window.location.hash = href("pen");
+  }
   const restore = () => setArchived(false).then(() => setMessage("La pagina è di nuovo nel Taccuino."), (reason: unknown) => setMessage(errorText(reason)));
   const chosenLine = picked ?? `${caret.sectionId}:${caret.line}`;
   const api: EditorApi = {
@@ -190,6 +200,7 @@ export function Editor({ id, query, onArchived }: { id: string; query: URLSearch
     { label: "Pagina scura", checked: page === "notte", divider: true, onSelect: togglePage },
     { label: "Concentrazione", checked: focus, onSelect: () => { window.location.hash = href(`pen/${id}`, focus ? {} : { mode: "focus" }); } },
     server.archivedAt ? { label: "Ripristina nel Taccuino", divider: true, onSelect: () => void restore() } : { label: "Archivia pagina…", hint: "Si può ripristinare", divider: true, onSelect: () => setArchiving(true) },
+    { label: "Elimina…", hint: "Per sempre", onSelect: () => setDeleting(true) },
   ];
   const count = comments.personal?.length ?? 0;
   const showing = panel === "commenti";
@@ -223,6 +234,7 @@ export function Editor({ id, query, onArchived }: { id: string; query: URLSearch
         </Suspense></div>
       </aside>}
     </div>
+    {deleting && <DeleteDialog title={draft.title.trim() || server.title} archived={Boolean(server.archivedAt)} blocked={Boolean(conflict)} onDelete={remove} onClose={() => setDeleting(false)} />}
     {archiving && <ArchiveDialog title={draft.title.trim() || server.title} pending={status !== "saved"} blocked={Boolean(conflict)} onArchive={archive} onClose={() => setArchiving(false)} />}
   </div>;
 }

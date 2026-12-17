@@ -1,4 +1,6 @@
 /* THE CYPHER · «Midnight Writer's Desk». I token del mondo sono in shell/world-shell.css, così valgono anche per Missioni. */
+/* sotto ogni pagina resta un po' di vuoto: il fondo non è mai a filo dello schermo */
+.world-shell[data-world="cypher"]:not(:has(.cy-editor)) { padding-bottom: 8rem; }
 .cypher { width: min(100% - 3rem, 78rem); margin: 0 auto; padding: 1.8rem 0 4rem; }
 
 /* campi e comandi */

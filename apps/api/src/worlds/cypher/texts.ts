@@ -188,6 +188,19 @@ export async function setArchived(db: Queryable, id: string, raw: unknown) {
   return rows[0]!;
 }
 
+/**
+ * Removes a text for good, with what exists only for it: comments, history, flows and the record of where a bar was used.
+ * Bars, recordings and sessions are works of their own: they stay, no longer tied to the text.
+ */
+export async function deleteText(db: Queryable, id: string, raw: unknown) {
+  const current = await getText(db, id, true);
+  if (current.version !== expectedVersion(objectValue(raw))) conflict("Il testo è cambiato.", current);
+  for (const table of ["cypher_records", "cypher_sessions", "cypher_takes"]) await db.query(`update the_plan.${table} set text_id=null where text_id=$1`, [id]);
+  for (const table of ["cypher_links", "cypher_flows", "cypher_annotations", "cypher_text_revisions"]) await db.query(`delete from the_plan.${table} where text_id=$1`, [id]);
+  await db.query("delete from the_plan.cypher_texts where id=$1", [id]);
+  return { id };
+}
+
 export async function duplicateText(db: Queryable, id: string) {
   const source = await getText(db, id);
   return createText(db, {

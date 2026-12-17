@@ -10,7 +10,7 @@ import { createRecord, getRecord, insertIdea, lexemeFlashcard, listRecords, reco
 import { addExample, listFigures, savePersonal } from "./rhetoric.js";
 import { deleteTake, getTake, listTakes, maxTakeBytes, storeTake, takeStream, updateTake } from "./takes.js";
 import {
-  createAnnotation, createText, duplicateText, getRevision, getText, listAnnotations, listRevisions, listTexts, restoreRevision, saveText, setArchived, updateAnnotation,
+  createAnnotation, createText, deleteText, duplicateText, getRevision, getText, listAnnotations, listRevisions, listTexts, restoreRevision, saveText, setArchived, updateAnnotation,
 } from "./texts.js";
 
 type Req = FastifyRequest<{ Params: Record<string, string>; Querystring: Record<string, string | undefined>; Body: unknown }>;
@@ -60,6 +60,7 @@ export function registerCypherRoutes(app: FastifyInstance, pool: Pool) {
   write("POST", "/texts", async (db, r) => createText(db, r.body ?? {}), 201);
   write("PATCH", "/texts/:id", async (db, r) => saveText(db, uuidValue(r.params.id), r.body));
   write("POST", "/texts/:id/archive", async (db, r) => setArchived(db, uuidValue(r.params.id), r.body));
+  write("DELETE", "/texts/:id", async (db, r) => deleteText(db, uuidValue(r.params.id), r.body));
   write("POST", "/texts/:id/duplicate", async (db, r) => duplicateText(db, uuidValue(r.params.id)), 201);
   get("/texts/:id/revisions", async (r) => ({ items: await listRevisions(pool, uuidValue(r.params.id)) }));
   get("/texts/:id/revisions/:revision", async (r) => getRevision(pool, r.params.id!, r.params.revision!));

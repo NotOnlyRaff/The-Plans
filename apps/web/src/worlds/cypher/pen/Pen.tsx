@@ -4,7 +4,7 @@ import type { WorldPage } from "@the-plan/contracts/world-registry";
 import { base, formLabels, formOptions, href, mutate, useDebounced, useProjects, useSettled } from "../api";
 import { announceMissionChange, versionConflict } from "../../../missions/missionClient";
 import { Feedback, State, errorText, useAction } from "../ui";
-import { ArchiveDialog } from "./ArchiveDialog";
+import { ArchiveDialog, DeleteDialog } from "./ArchiveDialog";
 import { Editor } from "./Editor";
 import { LooseBars } from "./LooseBars";
 import { ProjectDossier, Projects } from "./Projects";
@@ -14,7 +14,7 @@ import "./pen.css";
 const Import = lazy(() => import("./Import"));
 type Tab = "testi" | "barre" | "progetti";
 /** The last page that left the Taccuino or came back: said above the list, with the way to undo it. */
-type Moved = Pick<CypherText, "id" | "title" | "version" | "archivedAt">;
+type Moved = Pick<CypherText, "id" | "title" | "version" | "archivedAt"> & { deleted?: boolean };
 
 /** 07.12 · Taccuino: Testi, Barre Sparse, Progetti, and the editor of a single text. */
 export default function Pen({ rest, query }: { rest: string[]; query: URLSearchParams }) {
@@ -63,6 +63,14 @@ async function setArchived(text: Pick<CypherText, "id" | "version">, archived: b
   }
 }
 
+async function deleteText(text: Pick<CypherText, "id" | "version">) {
+  try { await mutate(`${base}/texts/${text.id}`, "DELETE", { expectedVersion: text.version }); } catch (reason) {
+    if (!versionConflict(reason)) throw reason;
+    announceMissionChange();
+    throw new Error("La pagina è cambiata nel frattempo e non è stata eliminata. Chiudi e riprova.", { cause: reason });
+  }
+}
+
 function TextArchive({ startArchived, moved, onMoved }: { startArchived: boolean; moved: Moved | null; onMoved: (moved: Moved | null) => void }) {
   const [q, setQ] = useState("");
   const [form, setForm] = useState("");
@@ -70,6 +78,7 @@ function TextArchive({ startArchived, moved, onMoved }: { startArchived: boolean
   const [archived, setShowArchived] = useState(startArchived);
   const [leaving, setLeaving] = useState<CypherTextSummary | null>(null);
   const [told, setTold] = useState(0);
+  const [doomed, setDoomed] = useState<CypherTextSummary | null>(null);
   const notice = useRef<HTMLDivElement>(null);
   const action = useAction();
   const search = useDebounced(q.trim());
@@ -78,7 +87,7 @@ function TextArchive({ startArchived, moved, onMoved }: { startArchived: boolean
   const { data, loading, error } = useSettled<WorldPage<CypherTextSummary>>(`${base}/texts?${params}`);
   const filtered = Boolean(search || form || projectId);
   /** The card is gone from this list: the focus goes to the sentence that says where the page is now. */
-  function tell(text: CypherText) {
+  function tell(text: Moved) {
     onMoved(text);
     setTold((count) => count + 1);
   }
@@ -86,7 +95,7 @@ function TextArchive({ startArchived, moved, onMoved }: { startArchived: boolean
   const restore = (text: Pick<CypherText, "id" | "version">) => action.run(async () => tell(await setArchived(text, false)));
   return <>
     {moved && <div className="cy-moved" role="status" ref={notice} tabIndex={-1}>
-      {moved.archivedAt ? <><p>«{moved.title}» è in archivio.</p>
+      {moved.deleted ? <p>«{moved.title}» è stato eliminato.</p> : moved.archivedAt ? <><p>«{moved.title}» è in archivio.</p>
         <button type="button" className="cy-quiet" disabled={action.busy} onClick={() => void restore(moved)}>Annulla</button>
         {!archived && <button type="button" className="cy-quiet" onClick={() => setShowArchived(true)}>Apri l'archivio</button>}</>
         : <><p>«{moved.title}» è di nuovo nel Taccuino.</p><a href={href(`pen/${moved.id}`)}>Apri la pagina</a></>}
@@ -103,12 +112,13 @@ function TextArchive({ startArchived, moved, onMoved }: { startArchived: boolean
         {formOptions.map((value) => <button key={value} type="button" aria-pressed={form === value} onClick={() => setForm(value)}>{formLabels[value]}</button>)}
       </div>
     </div>
-    {archived && <p className="cy-note cy-archive__note">Le pagine tolte dal Taccuino restano qui, intere e con i loro commenti, finché non le ripristini.</p>}
+    {archived && <p className="cy-note cy-archive__note">Le pagine tolte dal Taccuino restano qui, intere e con i loro commenti, finché non le ripristini o le elimini.</p>}
     <State loading={loading} error={data ? undefined : error} empty={data?.items.length === 0
       ? filtered ? "Nessun testo corrisponde alla ricerca." : archived ? "L'archivio è vuoto." : <><p>Il taccuino è ancora bianco.</p><a className="cy-button" href={href("pen/new")}>Scrivi la prima pagina</a></> : undefined}>
-      <TextList items={data?.items ?? []} projectTitle={(id) => projects.data?.find((project) => project.id === id)?.title} onArchive={setLeaving} onRestore={(text) => void restore(text)} />
+      <TextList items={data?.items ?? []} projectTitle={(id) => projects.data?.find((project) => project.id === id)?.title} onArchive={setLeaving} onRestore={(text) => void restore(text)} onDelete={setDoomed} />
       {data && data.total > data.items.length && <p className="cy-note">Qui vedi {data.items.length} testi su {data.total}: cerca per trovare gli altri.</p>}
     </State>
+    {doomed && <DeleteDialog title={doomed.title} archived={Boolean(doomed.archivedAt)} onClose={() => setDoomed(null)} onDelete={async () => { await deleteText(doomed); setDoomed(null); tell({ ...doomed, deleted: true }); }} />}
     {leaving && <ArchiveDialog title={leaving.title} onClose={() => setLeaving(null)} onArchive={async () => { const text = await setArchived(leaving, true); setLeaving(null); tell(text); }} />}
   </>;
 }

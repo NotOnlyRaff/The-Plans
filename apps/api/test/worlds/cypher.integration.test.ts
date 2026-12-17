@@ -175,6 +175,21 @@ describe.skipIf(!database)("THE CYPHER · persistenza, versioni, take, import e 
     expect(await all()).toHaveLength(4);
   });
 
+  it("elimina un testo per sempre e lascia le barre che vi erano state inserite", async () => {
+    const text = await req<CypherText>("POST", "/texts", { title: `Da eliminare ${tag}`, sections: [{ id: "a", kind: "strofa", label: "", lines: ["un verso"], note: "" }] }, 201);
+    const bar = await req<CypherRecord>("POST", "/records/idea", { title: `Barra ${tag}`, body: "barra che resta" }, 201);
+    await req("POST", `/texts/${text.id}/annotations`, { kind: "nota", body: "x" }, 201);
+    const { text: used } = await req<{ text: CypherText }>("POST", `/ideas/${bar.id}/insert`, { textId: text.id, sectionId: "a", expectedVersion: 1 });
+    const stays = await req<CypherText>("POST", "/texts", { title: `Resta ${tag}` }, 201);
+    const remove = async (id: string, version: number) => (await app.inject({ method: "DELETE", url: `${prefix}/texts/${id}`, payload: { expectedVersion: version } })).statusCode;
+    expect(await remove(text.id, used.version + 5)).toBe(409);
+    expect(await remove(text.id, used.version)).toBe(200);
+    expect(await remove(text.id, used.version)).toBe(404);
+    expect((await pool.query("select (select count(*) from the_plan.cypher_annotations where text_id=$1)+(select count(*) from the_plan.cypher_text_revisions where text_id=$1)+(select count(*) from the_plan.cypher_links where text_id=$1) as n", [text.id])).rows[0].n).toBe("0");
+    expect(await req<CypherRecord>("GET", `/record/${bar.id}`)).toMatchObject({ body: "barra che resta", usedIn: [] });
+    expect((await req<CypherText>("GET", `/texts/${stays.id}`)).id).toBe(stays.id);
+  });
+
   it("segue i versi solo quando la destinazione è certa", () => {
     const follow = (before: string[], after: string[], at: number) => followAnchors([{ id: "a", lines: before }], [{ id: "a", lines: after }], [{ lineId: `a:${at}`, lastLine: before[at]! }])[0]!.lineId;
     expect(follow(["uno", "due"], ["due", "uno"], 0)).toBe("a:1"); // scambiati

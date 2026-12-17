@@ -1,7 +1,8 @@
-/* THE CYPHER · Studio: il palco è un solo comando, il resto è testo. */
+/* THE CYPHER · Studio: il palco è un solo comando, il resto è testo. Un solo menu: quello accanto al palco; sul telefono la barra in alto. */
+@media (min-width: 861px) { .world-shell:has(.cy-portal) .world-shell__bar { display: none; } }
 .cy-portal {
   display: grid; grid-template: "stage title" 1fr "stage rooms" 1fr / minmax(0, 1.25fr) minmax(0, 1fr); gap: 2.2rem clamp(2rem, 5vw, 5rem);
-  width: min(100% - 3rem, 78rem); height: calc(100dvh - 8.5rem); min-height: 36rem; max-height: 52rem; margin: 0 auto; padding: 1rem 0 2rem; box-sizing: border-box;
+  width: min(100% - 3rem, 78rem); height: calc(100dvh - 5rem); min-height: 36rem; max-height: 52rem; margin: 0 auto; padding: 1.6rem 0 2rem; box-sizing: border-box;
 }
 .cy-portal__title { grid-area: title; align-self: end; }
 .cy-portal__title h1 { margin: 0; color: var(--world-ink); font: 400 clamp(2.6rem, 5.4vw, 4.7rem)/1 var(--world-serif); letter-spacing: .02em; }
@@ -51,6 +52,7 @@
   .cy-mic__body { translate: 0 -52px; } /* il foglio non copre la griglia */
   .cy-stage__sheet { margin-bottom: 1.1rem; }
   .cy-portal__rooms { margin-top: .6rem; }
+  .cy-portal__rooms ul { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cy-mic__body, .cy-mic__light, .cy-stage, .cy-stage__sheet, .cy-stage__action > span, .cy-portal__rooms li a { transition: none; }

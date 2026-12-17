@@ -76,6 +76,9 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await cdp("Page.navigate", { url: testUrl });
   await go();
   await has(".cy-portal");
+  assert.equal(await page(`getComputedStyle(document.querySelector(".world-shell__bar")).display`), "none", "Nello Studio c'è solo il menu accanto al palco");
+  assert.deepEqual(await page(`[...document.querySelectorAll(".cy-portal__rooms li strong")].map((el) => el.textContent)`), ["Taccuino", "Retorica", "Missioni"]);
+  assert.ok(await page(`document.documentElement.scrollHeight - innerHeight > 60`), "Si può scendere sotto il palco");
   assert.deepEqual(await page(`[...document.querySelectorAll(".world-shell__bar ul a")].map((a) => a.textContent.trim())`), ["Studio", "Taccuino", "Retorica", "Missioni"]);
   assert.equal(await page(`document.querySelectorAll('.world-shell__bar a[href$="/missioni"]').length`), 1);
   await waitFor(`document.querySelector(".cy-stage").getAttribute("href") === "#/mondo/cypher/pen/new"`, "A taccuino vuoto il microfono apre una pagina nuova");
@@ -354,6 +357,34 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await press("Enter", 13); // Annulla
   await says("è di nuovo nel Taccuino", ".cy-moved");
   await says(`Ultima corsa ${tag}`, ".cy-texts");
+  // ── Eliminazione: dalla scheda e dall'editor, sempre con conferma ──
+  const extra = await post("/world/cypher/texts", { title: `Da buttare ${tag}` });
+  const second = await post("/world/cypher/texts", { title: `Da buttare anche questo ${tag}` });
+  await go("missioni");
+  await go("pen");
+  await pick(`.cy-texts__menu > button[aria-label="Azioni su Da buttare ${tag}"]`);
+  await click2("Elimina…");
+  await says(`Eliminare «Da buttare ${tag}»?`, ".cy-confirm");
+  await waitFor(`document.activeElement.textContent === "Annulla"`, "La scelta prudente è già pronta");
+  await shot("16-elimina");
+  await press("Escape", 27);
+  await gone(".cy-confirm");
+  assert.equal((await get(`/world/cypher/texts/${extra.id}`)).id, extra.id);
+  await pick(`.cy-texts__menu > button[aria-label="Azioni su Da buttare ${tag}"]`);
+  await click2("Elimina…");
+  await click("Elimina per sempre", ".cy-confirm");
+  await says(`«Da buttare ${tag}» è stato eliminato.`, ".cy-moved");
+  await waitFor(`document.activeElement === document.querySelector(".cy-moved")`, "Il focus va all'avviso");
+  await waitFor(`document.querySelectorAll(".cy-texts li").length === 2`, "Scheda tolta dall'elenco");
+  await go(`pen/${second.id}`);
+  await fill(field, "una riga non ancora salvata");
+  await menu("Elimina…");
+  await click("Elimina per sempre", ".cy-confirm");
+  await at("#/mondo/cypher/pen");
+  await says(`«Da buttare anche questo ${tag}» è stato eliminato.`, ".cy-moved");
+  await waitFor(`document.querySelectorAll(".cy-texts li").length === 1`, "Pagina eliminata dall'editor");
+  done("Eliminazione: annulla, dalla scheda, dall'editor con modifiche in sospeso");
+
   done("Archivio: dall'editor con modifiche, dalla lista con la tastiera, annulla e ripristina");
 
   // ── Il microfono riprende l'ultima pagina, da tastiera ──
@@ -517,7 +548,7 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   const pages = await page(`document.querySelectorAll(".cy-texts li").length`);
   await touched(".cy-texts__menu > button");
   await has('[role="menu"]');
-  await touched('[role="menu"] button:last-child');
+  await touched('[role="menu"] button:nth-child(2)');
   await has(".cy-confirm[open]");
   await shot("14-archivia");
   await touched(".cy-confirm .cy-primary");
