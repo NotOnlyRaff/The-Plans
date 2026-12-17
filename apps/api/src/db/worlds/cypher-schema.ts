@@ -74,7 +74,11 @@ export const cypherTextRevisions = thePlan.table("cypher_text_revisions", {
 export const cypherAnnotations = thePlan.table("cypher_annotations", {
   id: uuid().defaultRandom().primaryKey(),
   textId: uuid("text_id").notNull().references(() => cypherTexts.id),
-  lineId: text("line_id").notNull(),
+  /** Address of the verse («section:position»); empty for a comment on the page and for one whose verse is gone. */
+  lineId: text("line_id"),
+  anchor: text().notNull().default("line"),
+  /** Words of the verse at the last save: they tell whether the address still holds. `quote` keeps the original ones. */
+  lastLine: text("last_line"),
   quote: text().notNull().default(""),
   kind: text().notNull(),
   label: text().notNull().default(""),
@@ -90,6 +94,7 @@ export const cypherAnnotations = thePlan.table("cypher_annotations", {
   check("cypher_annotation_status", sql`${t.status} in ('accepted','hypothesis','rejected')`),
   check("cypher_annotation_origin", sql`${t.origin} in ('user','analysis','agent')`),
   check("cypher_annotation_body", sql`length(${t.body}) <= 4000 and length(${t.label}) <= 120`),
+  check("cypher_annotation_anchor", sql`${t.anchor} in ('line','page','lost') and (${t.anchor} = 'line') = (${t.lineId} is not null) and (${t.anchor} = 'line' or ${t.kind} = 'nota')`),
   index("cypher_annotation_text_idx").on(t.textId, t.lineId),
 ]);
 

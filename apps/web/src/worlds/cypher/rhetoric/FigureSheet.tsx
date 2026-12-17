@@ -6,8 +6,10 @@ import { categoryLabel, ideaTypeFor, linkFigures, stateLabels } from "./atlas";
 
 const personalPath = (key: string) => `${base}/rhetoric/${key}/personal`;
 
-export function Quote({ text }: { text: string }) {
-  return <blockquote className="cy-quote"><p>{text}</p></blockquote>;
+/** One block per verse: a long verse that wraps is indented, so it is never mistaken for two. Quotation marks are drawn once. */
+export function Quote({ text: written, own = false }: { text: string; own?: boolean }) {
+  const text = own ? written : written.replace(/^«([^«»]*)»$/u, "$1");
+  return <blockquote className="cy-quote" data-own={own || undefined}>{text.split(/\r?\n/u).map((line, index) => <p key={index}>{line || "\u200b"}</p>)}</blockquote>;
 }
 
 /** The author's sheet of one figure: what it is, how it sounds, when it fails, and everything the owner added to it. */
@@ -40,7 +42,7 @@ export function FigureSheet({ figure, figures, onEdit }: { figure: CypherFigure;
       {effect.length > 0 && <div><h2>Come funziona, che effetto fa</h2>{effect.map((text) => <p key={text}>{text}</p>)}</div>}
       {figure.differences && <div><h2>Da non confondere</h2><p>{linked(figure.differences)}</p></div>}
       {figure.pitfalls && <div><h2>Trappole da evitare</h2><p>{figure.pitfalls}</p></div>}
-      {figure.examples.length > 0 && <div><h2>Altri esempi</h2>{figure.examples.map((text) => <p key={text} className="cy-figure__example">{text}</p>)}</div>}
+      {figure.examples.length > 0 && <div><h2>Altri esempi</h2>{figure.examples.map((text) => <Quote key={text} text={text} />)}</div>}
     </section>}
 
     <Workbench figure={figure} />
@@ -109,7 +111,7 @@ function Examples({ figure }: { figure: CypherFigure }) {
     {figure.mine.length === 0 && !adding && <p className="cy-note">Le barre che incarnano questa figura, tue o di chi studi, restano qui.</p>}
     {figure.mine.length > 0 && <ul>{figure.mine.map((entry) => <li key={entry.id}>
       {editing === entry.id ? <ExampleForm label="Salva modifiche" initial={entry} onCancel={() => setEditing(null)} onSave={(draft) => update(entry, draft)} />
-        : <><Quote text={entry.body} />
+        : <><Quote text={entry.body} own />
           <div className="cy-mine__foot"><span className="cy-meta">{[entry.author, entry.context].filter(Boolean).join(", ")}</span>
             <span className="cy-actions"><button type="button" className="cy-quiet" onClick={() => setEditing(entry.id)}>Modifica</button>
               <button type="button" className="cy-quiet" onClick={() => void archive(entry.id, entry.version, true)} disabled={action.busy}>Elimina</button></span></div></>}

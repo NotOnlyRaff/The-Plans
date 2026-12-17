@@ -68,8 +68,14 @@ export type CypherAnnotationKind = "nota" | "figura" | "rima" | "accento" | "flo
 export interface CypherAnnotation {
   id: string;
   textId: string;
-  lineId: string;
+  /** `line`: on a verse; `page`: on the whole page; `lost`: its verse cannot be found any more (the quotation stays). */
+  anchor: "line" | "page" | "lost";
+  /** «section:position»; null unless `anchor` is `line`. */
+  lineId: string | null;
+  /** The verse as it was when the comment was written. */
   quote: string;
+  /** Personal comments on a verse: the verse as it is now in the saved text. */
+  currentLine: string | null;
   kind: CypherAnnotationKind;
   label: string;
   body: string;

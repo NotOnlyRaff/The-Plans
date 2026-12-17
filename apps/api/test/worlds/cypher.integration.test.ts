@@ -5,9 +5,10 @@ import { join } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentPermissionKey } from "@the-plan/contracts/agent";
-import type { CypherFigure, CypherFlow, CypherRecord, CypherText, CypherTextSummary } from "@the-plan/contracts/world-cypher";
+import type { CypherAnnotation, CypherFigure, CypherFlow, CypherRecord, CypherText, CypherTextSummary } from "@the-plan/contracts/world-cypher";
 import { createApp } from "../../src/app.js";
 import { defaultPermissions } from "../../src/ai/agency/permissions.js";
+import { followAnchors } from "../../src/worlds/cypher/anchors.js";
 import { invokeTool } from "../../src/ai/agency/tools.js";
 
 const database = process.env.THE_PLAN_CYPHER_TEST_DATABASE_URL ?? process.env.THE_PLAN_TEST_DATABASE_URL;
@@ -102,6 +103,87 @@ describe.skipIf(!database)("THE CYPHER · persistenza, versioni, take, import e 
     const clash = await app.inject({ method: "PATCH", url: `${prefix}/flows/${flow.id}`, payload: { expectedVersion: 1, cells: [{ bar: 0, step: 0, syllable: "a" }, { bar: 0, step: 0, syllable: "b" }] } });
     expect(clash.statusCode).toBe(400);
     expect((await req<{ items: CypherFlow[] }>("GET", `/texts/${created.id}/flows`)).items).toHaveLength(2);
+  });
+
+  it("tiene i commenti personali sulla pagina e sui versi, senza spostarli di nascosto e senza toccare il testo", async () => {
+    const sections = [
+      { id: "a", kind: "strofa", label: "", lines: ["la notte mi conosce", "conto le finestre accese", "il fiato corto sul marciapiede"], note: "" },
+      { id: "b", kind: "ritornello", label: "", lines: ["resta qui", "resta qui"], note: "" },
+    ];
+    const text = await req<CypherText>("POST", "/texts", { title: `Commenti ${tag}`, sections }, 201);
+    const path = `/texts/${text.id}/annotations`;
+    const all = async () => (await req<{ items: CypherAnnotation[] }>("GET", path)).items;
+    const of = async (id: string) => (await all()).find((entry) => entry.id === id);
+    const status = async (method: "POST" | "PATCH", url: string, payload: object) => (await app.inject({ method, url: prefix + url, payload })).statusCode;
+    let version = 1;
+    const save = async (lines: Record<string, string[]>) => {
+      const saved = await req<CypherText>("PATCH", `/texts/${text.id}`, { expectedVersion: version, patch: { sections: sections.map((section) => ({ ...section, lines: lines[section.id] ?? section.lines })) } });
+      version = saved.version;
+    };
+
+    const page = await req<CypherAnnotation>("POST", path, { kind: "nota", body: "Manca un finale" }, 201);
+    expect(page).toMatchObject({ anchor: "page", lineId: null, quote: "", origin: "user" });
+    const verse = await req<CypherAnnotation>("POST", path, { kind: "nota", lineId: "a:1", quote: "conto le finestre accese", body: "Accorcia" }, 201);
+    const refrain = await req<CypherAnnotation>("POST", path, { kind: "nota", lineId: "b:0", quote: "resta qui", body: "Più piano" }, 201);
+    expect(verse).toMatchObject({ anchor: "line", lineId: "a:1", currentLine: "conto le finestre accese" });
+    expect(await status("POST", path, { kind: "nota", lineId: "a:0", quote: "un altro verso", body: "x" })).toBe(409);
+    expect(await status("POST", path, { kind: "nota", lineId: "a:9", quote: "assente", body: "x" })).toBe(409);
+    expect(await status("POST", path, { kind: "nota", body: "  " })).toBe(400);
+    expect(await status("POST", path, { kind: "figura", label: "metafora" })).toBe(400); // solo i commenti possono stare sulla pagina
+    expect((await req<CypherText>("GET", `/texts/${text.id}`)).version).toBe(1);
+
+    // inserito un verso sopra, poi riscritto il verso: il commento lo segue e tiene la citazione di partenza
+    await save({ a: ["apro gli occhi", ...sections[0]!.lines] });
+    expect(await of(verse.id)).toMatchObject({ lineId: "a:2", version: 1 });
+    await save({ a: ["apro gli occhi", "la notte mi conosce", "conto le finestre accese sul viale", "il fiato corto sul marciapiede"] });
+    expect(await of(verse.id)).toMatchObject({ anchor: "line", lineId: "a:2", quote: "conto le finestre accese", currentLine: "conto le finestre accese sul viale" });
+    // spostato in un'altra sezione
+    await save({ a: ["la notte mi conosce"], b: ["resta qui", "resta qui", "conto le finestre accese sul viale"] });
+    expect(await of(verse.id)).toMatchObject({ lineId: "b:2" });
+    // tolto: il commento resta, staccato; se il verso ricompare lo ritrova
+    await save({ a: ["la notte mi conosce"], b: ["resta qui", "resta qui", "tutt'altra frase"] });
+    expect(await of(verse.id)).toMatchObject({ anchor: "lost", lineId: null, currentLine: null, quote: "conto le finestre accese", body: "Accorcia" });
+    await save({ a: ["conto le finestre accese sul viale"], b: ["resta qui", "resta qui"] });
+    expect(await of(verse.id)).toMatchObject({ anchor: "line", lineId: "a:0" });
+    // fra due versi identici non si può sapere quale sia rimasto
+    expect(await of(refrain.id)).toMatchObject({ anchor: "line", lineId: "b:0" });
+    await save({ a: ["conto le finestre accese sul viale"], b: ["resta qui"] });
+    expect(await of(refrain.id)).toMatchObject({ anchor: "lost", quote: "resta qui" });
+
+    // modifica, conflitto, rimozione reversibile
+    const edited = await req<CypherAnnotation>("PATCH", `/annotations/${page.id}`, { expectedVersion: 1, body: "Il finale c'è" });
+    expect(edited).toMatchObject({ version: 2, body: "Il finale c'è", anchor: "page" });
+    expect(await status("PATCH", `/annotations/${page.id}`, { expectedVersion: 1, body: "vecchio" })).toBe(409);
+    expect(await status("PATCH", `/annotations/${page.id}`, { expectedVersion: 2, body: " " })).toBe(400);
+    const removed = await req<CypherAnnotation>("PATCH", `/annotations/${page.id}`, { expectedVersion: 2, archived: true });
+    expect(await of(page.id)).toBeUndefined();
+    expect(await status("PATCH", `/annotations/${page.id}`, { expectedVersion: removed.version, body: "x" })).toBe(404);
+    await req("PATCH", `/annotations/${page.id}`, { expectedVersion: removed.version, archived: false });
+    expect(await of(page.id)).toMatchObject({ body: "Il finale c'è" });
+
+    // una nota scritta prima della migrazione, il cui verso era già cambiato, non finge di sapere dove stare
+    const old = (await pool.query("insert into the_plan.cypher_annotations (text_id,line_id,quote,kind,body) values ($1,'a:0','un verso di allora','nota','vecchia') returning id", [text.id])).rows[0].id as string;
+    expect(await of(old)).toMatchObject({ anchor: "lost", quote: "un verso di allora", body: "vecchia" });
+
+    // archivio: i commenti restano con la pagina, che esce dalle attive e torna intera
+    const archived = await req<CypherText>("POST", `/texts/${text.id}/archive`, { expectedVersion: version, archived: true });
+    expect((await req<{ items: CypherTextSummary[] }>("GET", "/texts?limit=100")).items.some((item) => item.id === text.id)).toBe(false);
+    expect((await req<{ items: CypherTextSummary[] }>("GET", "/texts?limit=100&archived=true")).items.some((item) => item.id === text.id)).toBe(true);
+    expect(await status("POST", path, { kind: "nota", body: "x" })).toBe(400);
+    const back = await req<CypherText>("POST", `/texts/${text.id}/archive`, { expectedVersion: archived.version, archived: false });
+    expect(back.sections.map((section) => section.lines)).toEqual([["conto le finestre accese sul viale"], ["resta qui"]]);
+    expect(await all()).toHaveLength(4);
+  });
+
+  it("segue i versi solo quando la destinazione è certa", () => {
+    const follow = (before: string[], after: string[], at: number) => followAnchors([{ id: "a", lines: before }], [{ id: "a", lines: after }], [{ lineId: `a:${at}`, lastLine: before[at]! }])[0]!.lineId;
+    expect(follow(["uno", "due"], ["due", "uno"], 0)).toBe("a:1"); // scambiati
+    expect(follow(["uno", "due"], ["due", "uno"], 1)).toBe("a:0");
+    expect(follow(["torna", "torna", "fine"], ["torna", "torna", "fine nuova"], 1)).toBe("a:1");
+    expect(follow(["torna", "torna"], ["torna", "torna", "torna"], 0)).toBeNull();
+    expect(follow(["scrivo sul muro"], ["scrivo sul muro di casa", "scrivo sul muro di notte"], 0)).toBeNull(); // due eredi possibili
+    expect(follow(["scrivo sul muro"], ["bevo un caffè"], 0)).toBeNull();
+    expect(follow(["scrivo sul muro"], [""], 0)).toBeNull();
   });
 
   it("tiene l'atlante delle figure: stato, appunti, esempi e figure personali nelle schede esistenti", async () => {

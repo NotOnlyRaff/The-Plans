@@ -1,37 +1,20 @@
-import { useState, type ReactNode } from "react";
-import type { CypherFigure, CypherForm, CypherRecord } from "@the-plan/contracts/world-cypher";
-import { base, formLabels, formOptions, href, request, useDebounced, useFigures, useProjects, useRecords } from "../api";
+import { useState } from "react";
+import type { CypherFigure, CypherForm, CypherRecord, CypherSection, CypherSectionKind } from "@the-plan/contracts/world-cypher";
+import { formLabels, formOptions, href, useDebounced, useFigures, useProjects, useRecords } from "../api";
 import { filterFigures, noFilters } from "../rhetoric/atlas";
 import { Feedback, MissionComposer, State, useAction } from "../ui";
 import type { EditorApi } from "./Editor";
 import { QuickBar } from "./LooseBars";
-import { barText, duplicateSection, moveLine, moveSection, sectionName } from "./notebook";
+import { addSection, barText, duplicateSection, moveLine, moveSection, sectionKinds, sectionName } from "./notebook";
 
-type Tab = "barre" | "retorica" | "dettagli";
-const tabs: { id: Tab; label: string }[] = [{ id: "barre", label: "Barre Sparse" }, { id: "retorica", label: "Retorica" }, { id: "dettagli", label: "Dettagli & Struttura" }];
+export type Tool = "struttura" | "dettagli" | "barre" | "retorica";
+export const toolLabels: Record<Tool, string> = { struttura: "Sezioni e struttura", dettagli: "Dettagli del testo", barre: "Barre Sparse", retorica: "Retorica" };
 
-/**
- * 07.12 · the drawer of the desk: what may be needed while writing, one thing at a time. Beside the page on a wide
- * screen, a sheet from the bottom on a phone (closed until asked for).
- */
-export default function DeskDrawer({ api, children }: { api: EditorApi; children: ReactNode }) {
-  const [open, setOpen] = useState(() => window.matchMedia("(min-width: 1001px)").matches);
-  const [tab, setTab] = useState<Tab>("barre");
-  return <div className="cy-workdesk" data-open={open}>
-    <div className="cy-workdesk__page">{children}</div>
-    {!open && <button type="button" className="cy-tray__open" aria-expanded="false" onClick={() => setOpen(true)}>Apri il cassetto</button>}
-    {open && <aside className="cy-tray" aria-label="Cassetto della scrivania" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
-      <header>
-        <div className="cy-tray__tabs" role="group" aria-label="Strumenti">{tabs.map((entry) => <button key={entry.id} type="button" aria-pressed={tab === entry.id} onClick={() => setTab(entry.id)}>{entry.label}</button>)}</div>
-        <button type="button" className="cy-quiet" aria-label="Chiudi il cassetto" onClick={() => setOpen(false)}>✕</button>
-      </header>
-      <div className="cy-tray__body">
-        {tab === "barre" && <Bars api={api} />}
-        {tab === "retorica" && <MiniAtlas />}
-        {tab === "dettagli" && <Details api={api} />}
-      </div>
-    </aside>}
-  </div>;
+/** What may be needed while writing, one thing at a time and only when asked for, from the menu of the page. */
+export default function DeskTools({ tool, api }: { tool: Tool; api: EditorApi }) {
+  if (tool === "struttura") return <Structure api={api} />;
+  if (tool === "dettagli") return <Details api={api} />;
+  return tool === "barre" ? <Bars api={api} /> : <MiniAtlas />;
 }
 
 function Bars({ api }: { api: EditorApi }) {
@@ -56,6 +39,7 @@ function Bars({ api }: { api: EditorApi }) {
       </li>)}</ul>
     </State>
     <QuickBar compact />
+    <a href={href("pen/barre")}>Apri tutte le Barre Sparse</a>
   </>;
 }
 
@@ -71,7 +55,7 @@ function MiniAtlas() {
   const shown = q.trim() ? found : [...found].sort((a, b) => rank(a) - rank(b));
   if (open) return <article className="cy-mini">
     <button type="button" className="cy-quiet" onClick={() => setKey("")}>← Tutte le figure</button>
-    <h2>{open.name}</h2>
+    <h3>{open.name}</h3>
     <p>{open.definition}</p>
     {open.rapExample && <blockquote className="cy-mini__quote">{open.rapExample}</blockquote>}
     {open.mine.slice(0, 2).map((entry) => <blockquote key={entry.id} className="cy-mini__quote">{entry.body}</blockquote>)}
@@ -90,7 +74,6 @@ function MiniAtlas() {
 function Details({ api }: { api: EditorApi }) {
   const { draft, update } = api;
   const projects = useProjects();
-  const action = useAction();
   const forms: CypherForm[] = draft.form === "monologo" ? [...formOptions, "monologo"] : [...formOptions];
   return <>
     <fieldset className="cy-form cy-tray__fields" disabled={api.readOnly}>
@@ -110,13 +93,9 @@ function Details({ api }: { api: EditorApi }) {
           <label>Punto di vista<input value={draft.pointOfView} maxLength={120} onChange={(event) => update({ pointOfView: event.target.value })} /></label>
         </div></details>
     </fieldset>
-    <Structure api={api} />
-    <LineNotes api={api} />
     <div className="cy-tray__end">
       <MissionComposer label="+ Crea Missione per questo testo" title={`Finire il testo: ${draft.title.trim() || "Senza titolo"}`.slice(0, 200)} projectId={draft.projectId} />
-      <button type="button" className="cy-quiet" disabled={action.busy} onClick={() => void action.run(() => api.archive())}>{api.text.archivedAt ? "Ripristina il testo" : "Archivia il testo"}</button>
     </div>
-    <Feedback error={action.error} />
   </>;
 }
 
@@ -126,19 +105,27 @@ function Structure({ api }: { api: EditorApi }) {
   const [line, setLine] = useState("");
   const [to, setTo] = useState("");
   const written = (id: string) => sections.find((section) => section.id === id)?.lines.map((text, index) => ({ text, index })).filter(({ text }) => text.trim()) ?? [];
+  const change = (id: string, patch: Partial<CypherSection>) => api.setSections(sections.map((section) => (section.id === id ? { ...section, ...patch } : section)));
   return <section className="cy-structure" aria-label="Struttura">
-    <h2>Struttura</h2>
     <ol>{sections.map((section, index) => {
       const name = sectionName(sections, section.id);
-      return <li key={section.id}><span>{name} <span className="cy-meta">{written(section.id).length || ""}</span></span>
-        <span className="cy-structure__tools">
+      const count = written(section.id).length;
+      return <li key={section.id}>
+        <div className="cy-structure__name">
+          <label><span className="sr-only">Nome di {name}</span><input value={section.label} maxLength={80} readOnly={api.readOnly} placeholder={name} onChange={(event) => change(section.id, { label: event.target.value })} /></label>
+          <label><span className="sr-only">Tipo di {name}</span><select value={section.kind} disabled={api.readOnly} onChange={(event) => change(section.id, { kind: event.target.value as CypherSectionKind })}>
+            {sectionKinds.map((kind) => <option key={kind.id} value={kind.id}>{kind.label}</option>)}</select></label>
+        </div>
+        <div className="cy-structure__tools">
+          <span className="cy-meta">{count === 1 ? "1 verso" : `${count} versi`}</span>
           <button type="button" className="cy-quiet" aria-label={`Sposta su ${name}`} disabled={api.readOnly || index === 0} onClick={() => api.setSections(moveSection(sections, section.id, -1))}>↑</button>
           <button type="button" className="cy-quiet" aria-label={`Sposta giù ${name}`} disabled={api.readOnly || index === sections.length - 1} onClick={() => api.setSections(moveSection(sections, section.id, 1))}>↓</button>
           <button type="button" className="cy-quiet" aria-label={`Duplica ${name}`} disabled={api.readOnly} onClick={() => api.setSections(duplicateSection(sections, section.id))}>Duplica</button>
           <button type="button" className="cy-quiet" aria-label={`Elimina ${name}`} disabled={api.readOnly || sections.length === 1}
-            onClick={() => { if (!written(section.id).length || window.confirm(`Eliminare «${name}» con i suoi versi?`)) api.setSections(sections.filter((entry) => entry.id !== section.id)); }}>Elimina</button>
-        </span></li>;
+            onClick={() => { if (!count || window.confirm(`Eliminare «${name}» con i suoi versi?`)) api.setSections(sections.filter((entry) => entry.id !== section.id)); }}>Elimina</button>
+        </div></li>;
     })}</ol>
+    <button type="button" disabled={api.readOnly} onClick={() => api.setSections(addSection(sections))}>+ Sezione</button>
     {sections.length > 1 && <details className="cy-fold"><summary>Sposta un verso in un'altra sezione</summary>
       <div className="cy-form">
         <label>Da<select value={from} onChange={(event) => { setFrom(event.target.value); setLine(""); }}><option value="">Scegli…</option>{sections.map((section) => <option key={section.id} value={section.id}>{sectionName(sections, section.id)}</option>)}</select></label>
@@ -147,24 +134,4 @@ function Structure({ api }: { api: EditorApi }) {
         <button type="button" disabled={api.readOnly || !from || !line || !to || from === to} onClick={() => { api.setSections(moveLine(sections, from, Number(line), to)); setLine(""); }}>Sposta</button>
       </div></details>}
   </section>;
-}
-
-function LineNotes({ api }: { api: EditorApi }) {
-  const [lineId, setLineId] = useState("");
-  const [body, setBody] = useState("");
-  const action = useAction();
-  const lines = api.draft.sections.flatMap((section) => section.lines.map((text, index) => ({ id: `${section.id}:${index}`, text }))).filter((line) => line.text.trim());
-  const notes = api.annotations.filter((entry) => entry.kind === "nota" && entry.status === "accepted");
-  async function add() {
-    const saved = await action.run(() => request(`${base}/texts/${api.text.id}/annotations`, { method: "POST", body: JSON.stringify({ kind: "nota", lineId, body: body.trim(), quote: lines.find((line) => line.id === lineId)?.text ?? "" }) }));
-    if (saved) { setBody(""); api.reloadAnnotations(); }
-  }
-  return <details className="cy-fold"><summary>Note su un verso{notes.length > 0 && ` (${notes.length})`}</summary>
-    {notes.length > 0 && <ul className="cy-rows">{notes.map((note) => <li key={note.id}><span><em>{note.quote}</em><br />{note.body || note.label}</span></li>)}</ul>}
-    <form className="cy-form" onSubmit={(event) => { event.preventDefault(); if (lineId && body.trim()) void add(); }}>
-      <label>Verso<select value={lineId} onChange={(event) => setLineId(event.target.value)}><option value="">Scegli…</option>{lines.map((line) => <option key={line.id} value={line.id}>{line.text.slice(0, 70)}</option>)}</select></label>
-      <label>Nota<textarea rows={2} value={body} maxLength={4000} onChange={(event) => setBody(event.target.value)} /></label>
-      <button type="submit" disabled={action.busy || !lineId || !body.trim()}>Aggiungi nota</button>
-      <Feedback error={action.error} />
-    </form></details>;
 }

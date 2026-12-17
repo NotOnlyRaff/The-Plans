@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CypherFigure, CypherFigureState } from "@the-plan/contracts/world-cypher";
 import { href, useFigures } from "../api";
 import { State } from "../ui";
@@ -21,6 +21,16 @@ export default function Rhetoric({ rest }: { rest: string[] }) {
   const shown = useMemo(() => filterFigures(figures, filters), [figures, filters]);
   const open = key ? figures.find((figure) => figure.key === key) : undefined;
   const filtered = Boolean(filters.q || filters.category || filters.state);
+  // the chosen figure is always in sight in its own column, even when it was opened from a link or a cross reference
+  const index = useRef<HTMLElement>(null);
+  const ready = Boolean(data);
+  useEffect(() => {
+    const box = index.current;
+    const current = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !current || box.scrollHeight <= box.clientHeight) return;
+    const [outer, inner] = [box.getBoundingClientRect(), current.getBoundingClientRect()];
+    if (inner.top < outer.top || inner.bottom > outer.bottom) box.scrollTop += inner.top - outer.top - box.clientHeight / 3;
+  }, [key, ready]);
   const toggleState = (state: CypherFigureState) => setFilters({ ...filters, state: filters.state === state ? "" : state });
 
   return <div className="cy-atlas" data-open={Boolean(key)}>
@@ -47,7 +57,7 @@ export default function Rhetoric({ rest }: { rest: string[] }) {
 
     <State loading={loading} error={data ? undefined : error}>
       <div className="cy-atlas__body">
-        <nav className="cy-index" aria-label="Indice delle figure">
+        <nav className="cy-index" ref={index} aria-label="Indice delle figure">
           <p className="cy-meta" role="status">{shown.length === 1 ? "1 voce" : `${shown.length} voci`}{filtered && <> · <button type="button" className="cy-quiet" onClick={() => setFilters(noFilters)}>Azzera i filtri</button></>}</p>
           {shown.length === 0 && <p className="cy-state">{filters.state === "arsenale" && !filters.q ? "Qui l'arsenale è ancora vuoto: apri una figura che usi davvero e aggiungila." : "Nessuna figura corrisponde. Prova un'altra parola, o aggiungila tu."}</p>}
           <ul>{shown.map((figure) => <li key={figure.key}>

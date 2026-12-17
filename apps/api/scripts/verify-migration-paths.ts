@@ -111,7 +111,7 @@ for (const [label, lastIdx, ai] of [["B · aggiornamento da 0003", 3, false], ["
 
 // Sprint 06.5 + 07 · upgrade from 0018, 0019, and 0022 (Personal Worlds): synthetic strategic data,
 // an existing mission proposal and existing permissions must survive unchanged (same hash, same grants).
-for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19], ["J · aggiornamento da 0022", 22], ["K · aggiornamento da 0025", 25], ["L · aggiornamento da 0026", 26], ["M · aggiornamento da 0027", 27], ["N · aggiornamento da 0028", 28]] as const) {
+for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggiornamento da 0019", 19], ["J · aggiornamento da 0022", 22], ["K · aggiornamento da 0025", 25], ["L · aggiornamento da 0026", 26], ["M · aggiornamento da 0027", 27], ["N · aggiornamento da 0028", 28], ["O · aggiornamento da 0029", 29]] as const) {
   const name = `audit_mig_${lastIdx}`;
   await withDb(name, async (pool) => {
     await migrateTo(pool, folderUpTo(lastIdx));
@@ -121,8 +121,12 @@ for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggio
     const proposal = (await pool.query(`insert into the_plan.ai_proposals(environment,owner,origin,kind,status,title,rationale,hash,operations,preview,sources,conflicts)
       values ('test','local-owner','agent','missions','awaiting_confirmation','Proposta sintetica','',repeat('a',64),'[{"op":"create","ref":"$a","fields":{"title":"x"}}]'::jsonb,'[]','[]','[]') returning id`)).rows[0].id as string;
     await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('test','read.missions','*',false)");
+    // 0030 · an annotation written before comments of a page existed keeps its verse, its quotation and its words
+    const noted = lastIdx < 29 ? null : (await pool.query(`with t as (insert into the_plan.cypher_texts(title) values ('Testo sintetico') returning id)
+      insert into the_plan.cypher_annotations(text_id,line_id,kind,body,quote) select id,'s1:0','nota','Nota sintetica','Verso sintetico' from t returning id`)).rows[0].id as string;
     await migrateTo(pool, full);
     const problems: string[] = [];
+    if (noted && !(await pool.query("select 1 from the_plan.cypher_annotations where id=$1 and line_id='s1:0' and body='Nota sintetica' and quote='Verso sintetico' and anchor='line' and last_line is null", [noted])).rowCount) problems.push("annotazione modificata");
     if (!(await pool.query("select 1 from the_plan.goals where id=$1 and title='Obiettivo sintetico'", [goal])).rowCount) problems.push("obiettivo perso");
     if (!(await pool.query("select 1 from the_plan.strategic_records where id=$1 and version=1", [record])).rowCount) problems.push("scenario perso");
     const kept = (await pool.query("select hash,strategy,kind from the_plan.ai_proposals where id=$1", [proposal])).rows[0];

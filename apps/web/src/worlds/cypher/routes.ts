@@ -3,11 +3,17 @@
  * place where that work lives now. Returns the new sub-path (query included), or null when the address is current.
  */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/** Modes of the editor that no longer exist: the address opens the same text, ready to be written. */
+const retiredModes = new Set(["analysis", "performance", "revisions", "workshop"]);
 const current = new Set(["", "pen", "rhetoric", "missioni"]);
 
 export function retiredRoute(path: string, query: URLSearchParams): string | null {
   const [section = "", first = "", second = ""] = path.split("/");
-  if (section === "pen") return !first && query.get("mode") === "ideas" ? "pen/barre" : null;
+  if (section === "pen") {
+    const mode = query.get("mode") ?? "";
+    if (!first) return mode === "ideas" ? "pen/barre" : null;
+    return uuid.test(first) && retiredModes.has(mode) ? `pen/${first}` : null;
+  }
   if (section === "rhetoric") return first === "percorso" ? "rhetoric" : null;
   if (current.has(section)) return null;
   const textId = query.get("textId") ?? query.get("text") ?? "";

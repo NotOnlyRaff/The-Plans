@@ -1,5 +1,14 @@
 # Stato di THE PLAN
 
+## Sprint 07.12.1 · Rifinitura di THE CYPHER: archivio, scrittura, commenti, microfono
+
+- **Verificata — Taccuino:** una pagina si archivia dal menu della scheda o dal menu `Pagina ⋯` dell'editor, con conferma che riporta il titolo; esce dall'elenco e da «Riprendi scrittura» e si ripristina da `Archivio` o con `Annulla`. Con modifiche in sospeso il testo viene prima salvato; con un conflitto `409` aperto l'archiviazione è bloccata.
+- **Verificata — Editor:** una barra (stato, `Commenti`, `Pagina ⋯`), titolo e versi sullo stesso foglio; struttura, dettagli, Barre Sparse e Retorica si aprono a richiesta. Rimossi Analisi, Performance, Revisioni e il motore linguistico `lang/` (lo usava solo l'Analisi); i vecchi indirizzi riportano alla pagina. Snapshot, `overrides` e route API restano.
+- **Verificata — Commenti:** note personali (`cypher_annotations`, tipo `nota`) sulla pagina o su un verso. La migrazione additiva `0030_cypher_comments` rende `line_id` facoltativo e aggiunge `anchor` (`line`/`page`/`lost`) e `last_line`. A ogni salvataggio del testo l'API segue i versi (`anchors.ts`); se il verso non è determinabile il commento resta con la citazione originale. Le annotazioni dell'analisi e di JARVIS restano separate, in sola lettura.
+- **Verificata — Retorica e Studio:** solo rifinitura visiva per l'atlante; il microfono SVG originale è un unico comando (`Riprendi scrittura` / `Nuova pagina`), senza accesso al microfono del dispositivo.
+- **Verifiche (PostgreSQL 18 isolato `audit`):** `lint`, `typecheck`, `build`, `check:infra` (`23/23` + `7/7`), `verify:migrations` (`31` migrazioni, percorsi `A`–`O`), API `262/262` su 49 file, Web `138/138` su 23 file (in meno i test del motore linguistico rimosso). Chrome a `1440×900` e `390×844` con `cypher-world.mjs`: 12 percorsi, nessun errore di pagina, console o risorsa.
+- **Implementata ma non verificata:** tastiera su telefono fisico (provata solo riducendo l'altezza della finestra), Safari e Firefox. La `0030` non è stata applicata al database personale.
+
 ## Sprint 07.11.1 · Nuova Scheda Missione in Overlay Armonioso & Pulizia Missioni (chiuso localmente su `dev`)
 
 - **Pulizia `WorldMissionsView`:** rimosso definitivamente il link esterno `Progetti e area ↗`; `+ Nuova con dettagli` e il clic su qualunque missione/«Dettagli» mantengono l'utente dentro il mondo corrente aprendo la scheda in overlay (`#/mondo/<worldId>/missioni?task=<id>` / `?task=new`), preservando montata e visibile la lista del mondo in sottofondo (`WorldHost` non rimonta la vista al cambio di `?task`). Palette *Warm Analog Listening Room* armonizzata in `[data-world-missions="break"]` senza blu/ciano freddi; intatte le integrazioni CYPHER (`initialTitle`, `initialProjectId`, `projectTitles`).

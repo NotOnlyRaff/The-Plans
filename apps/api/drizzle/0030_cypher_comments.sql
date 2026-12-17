@@ -1,0 +1,4 @@
+ALTER TABLE "the_plan"."cypher_annotations" ALTER COLUMN "line_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "the_plan"."cypher_annotations" ADD COLUMN "anchor" text DEFAULT 'line' NOT NULL;--> statement-breakpoint
+ALTER TABLE "the_plan"."cypher_annotations" ADD COLUMN "last_line" text;--> statement-breakpoint
+ALTER TABLE "the_plan"."cypher_annotations" ADD CONSTRAINT "cypher_annotation_anchor" CHECK ("the_plan"."cypher_annotations"."anchor" in ('line','page','lost') and ("the_plan"."cypher_annotations"."anchor" = 'line') = ("the_plan"."cypher_annotations"."line_id" is not null) and ("the_plan"."cypher_annotations"."anchor" = 'line' or "the_plan"."cypher_annotations"."kind" = 'nota'));

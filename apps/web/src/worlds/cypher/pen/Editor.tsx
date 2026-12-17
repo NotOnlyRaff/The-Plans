@@ -1,15 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CypherAnnotation, CypherRecord, CypherSection, CypherSectionKind, CypherText } from "@the-plan/contracts/world-cypher";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { CypherRecord, CypherSection, CypherText } from "@the-plan/contracts/world-cypher";
 import { announceMissionChange, RequestError } from "../../../missions/missionClient";
 import { base, href, mutate, request, useData } from "../api";
-import { errorText } from "../ui";
-import { changes, modeOf, modes, pick, type Draft } from "./draft";
-import { addSection, sectionKinds, sectionName } from "./notebook";
+import { Menu, errorText, type MenuItem } from "../ui";
+import { ArchiveDialog } from "./ArchiveDialog";
+import { useComments } from "./Comments";
+import { toolLabels, type Tool } from "./DeskTools";
+import { changes, isFocus, pick, type Draft } from "./draft";
+import { Sheet } from "./Sheet";
 
-const Analysis = lazy(() => import("./Analysis"));
-const Revisions = lazy(() => import("./Revisions"));
-const DeskDrawer = lazy(() => import("./DeskDrawer"));
-const Performance = lazy(() => import("./Performance"));
+const Comments = lazy(() => import("./Comments"));
+const DeskTools = lazy(() => import("./DeskTools"));
 
 export interface EditorApi {
   text: CypherText;
@@ -19,14 +20,13 @@ export interface EditorApi {
   setSections: (sections: CypherSection[]) => void;
   /** Section the owner is writing in: where a loose bar lands. */
   activeSection: string;
-  setActiveSection: (id: string) => void;
-  annotations: CypherAnnotation[];
-  reloadAnnotations: () => void;
+  setCaret: (caret: { sectionId: string; line: number }) => void;
+  /** Verse a new comment would go to: the one under the cursor, or the one picked from the list. */
+  chosenLine: string;
+  chooseLine: (lineId: string) => void;
   /** Writes what is pending; false when the text could not be saved (the draft stays open). */
-  saveNow: (snapshot?: { note: string }) => Promise<boolean>;
+  saveNow: () => Promise<boolean>;
   insertBar: (bar: CypherRecord, again: boolean) => Promise<void>;
-  restore: (revisionId: string) => Promise<void>;
-  archive: () => Promise<void>;
 }
 
 type Page = "carta" | "notte";
@@ -35,28 +35,55 @@ function storedPage(): Page {
   try { return window.localStorage.getItem(pageKey) === "notte" ? "notte" : "carta"; } catch { return "carta"; }
 }
 
+/** Room taken by the on-screen keyboard: the panel of a phone stays above it instead of ending underneath. */
+function useKeyboardRoom() {
+  const [room, setRoom] = useState({ bottom: 0, height: 0 });
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const measure = () => setRoom({ bottom: Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)), height: Math.round(view.height) });
+    measure();
+    view.addEventListener("resize", measure);
+    view.addEventListener("scroll", measure);
+    return () => { view.removeEventListener("resize", measure); view.removeEventListener("scroll", measure); };
+  }, []);
+  return room;
+}
+
 /**
  * Editor of a text: local draft, automatic save 1.5 s after the last change with the expected version, 409 conflicts that
- * never lose the draft. The four modes share the same draft.
+ * never lose the draft. One bar (state, comments, menu of the page); every other tool opens on request beside the page.
  */
-export function Editor({ id, query }: { id: string; query: URLSearchParams }) {
-  const mode = modeOf(query.get("mode"));
+export function Editor({ id, query, onArchived }: { id: string; query: URLSearchParams; onArchived: (text: CypherText) => void }) {
+  const focus = isFocus(query.get("mode"));
   const loaded = useData<CypherText>(`${base}/texts/${id}`);
   const [server, setServer] = useState<CypherText | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [status, setStatus] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [message, setMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState<CypherText | null>(null);
-  const [showRevisions, setShowRevisions] = useState(false);
-  const [annotations, setAnnotations] = useState<CypherAnnotation[]>([]);
-  const [focused, setFocused] = useState("");
+  const [panel, setPanel] = useState<Tool | "commenti" | null>(null);
+  const [caret, setCaret] = useState({ sectionId: "", line: 0 });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
   const [locked, setLocked] = useState(false);
   const [page, setPage] = useState<Page>(storedPage);
+  const comments = useComments(id, server?.version);
+  const keyboard = useKeyboardRoom();
+  const bar = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const inFlight = useRef<Promise<unknown> | null>(null);
   const preserve = useRef(false);
   const latest = useRef<{ server: CypherText | null; draft: Draft | null }>({ server: null, draft: null });
   useLayoutEffect(() => { latest.current = { server, draft }; });
+  useEffect(() => {
+    if (!panel) return;
+    heading.current?.focus({ preventScroll: true });
+    // on a phone the panel takes the lower half: the page moves up under its bar, so its verses stay in sight
+    const top = bar.current?.getBoundingClientRect().top ?? 0;
+    if (top > 0 && window.matchMedia("(max-width: 1000px)").matches) window.scrollBy(0, top);
+  }, [panel]);
 
   // a newer version from the server is adopted only when nothing is waiting to be saved (update during render)
   const [seen, setSeen] = useState<CypherText | undefined>(undefined);
@@ -70,27 +97,22 @@ export function Editor({ id, query }: { id: string; query: URLSearchParams }) {
     setServer(text); setDraft(pick(text)); setConflict(null); setStatus("saved");
   }, []);
 
-  const reloadAnnotations = useCallback(() => {
-    void request<{ items: CypherAnnotation[] }>(`${base}/texts/${id}/annotations`).then((result) => setAnnotations(result.items), () => undefined);
-  }, [id]);
-  useEffect(() => { reloadAnnotations(); }, [reloadAnnotations]);
-
-  const saveNow = useCallback(async (snapshot?: { note: string }): Promise<boolean> => {
+  const saveNow = useCallback(async (): Promise<boolean> => {
     // one write at a time: a second request waits, then works on the version the first one produced
     while (inFlight.current) await inFlight.current;
     const { server: current, draft: next } = latest.current;
     if (!current || !next) return false;
     const patch = changes(next, current);
-    if (!Object.keys(patch).length && !snapshot) { setStatus("saved"); return true; }
+    if (!Object.keys(patch).length) { setStatus("saved"); return true; }
     setStatus("saving");
-    const write = request<CypherText>(`${base}/texts/${id}`, { method: "PATCH", body: JSON.stringify({ expectedVersion: current.version, patch, snapshot: snapshot ?? null, preserve: preserve.current }) })
+    const write = request<CypherText>(`${base}/texts/${id}`, { method: "PATCH", body: JSON.stringify({ expectedVersion: current.version, patch, preserve: preserve.current }) })
       .then((saved) => {
         preserve.current = false;
         latest.current.server = saved;
         setServer(saved);
         setConflict(null);
         setStatus(latest.current.draft === next ? "saved" : "dirty");
-        setMessage(snapshot ? `Versione salvata${snapshot.note ? `: «${snapshot.note}»` : ""}.` : null);
+        setMessage(null);
         return true;
       }, (reason: unknown) => {
         setStatus("error");
@@ -132,44 +154,58 @@ export function Editor({ id, query }: { id: string; query: URLSearchParams }) {
   async function onServer(action: (current: CypherText) => Promise<CypherText>) {
     if (!await saveNow()) throw new Error("Prima di continuare serve salvare il testo: controlla l'avviso in alto.");
     setLocked(true);
-    try { adopt(await action(latest.current.server!)); } finally { setLocked(false); }
+    try { const result = await action(latest.current.server!); adopt(result); return result; } finally { setLocked(false); }
   }
+  const setArchived = (archived: boolean) => onServer((current) => mutate<CypherText>(`${base}/texts/${id}/archive`, "POST", { expectedVersion: current.version, archived }));
+  async function archive() {
+    const text = await setArchived(true);
+    onArchived(text);
+    window.location.hash = href("pen");
+  }
+  const restore = () => setArchived(false).then(() => setMessage("La pagina è di nuovo nel Taccuino."), (reason: unknown) => setMessage(errorText(reason)));
+  const chosenLine = picked ?? `${caret.sectionId}:${caret.line}`;
   const api: EditorApi = {
-    text: server, draft, update, setSections, annotations, reloadAnnotations, saveNow,
+    text: server, draft, update, setSections, saveNow,
     readOnly: locked || Boolean(server.archivedAt),
-    activeSection: draft.sections.some((section) => section.id === focused) ? focused : draft.sections.at(-1)?.id ?? "",
-    setActiveSection: setFocused,
-    insertBar: (bar, again) => onServer(async (current) => (await mutate<{ text: CypherText }>(`${base}/ideas/${bar.id}/insert`, "POST", { textId: id, sectionId: api.activeSection, expectedVersion: current.version, again })).text),
-    restore: (revisionId) => onServer((current) => mutate<CypherText>(`${base}/texts/${id}/revisions/${revisionId}/restore`, "POST", { expectedVersion: current.version })),
-    archive: () => onServer((current) => mutate<CypherText>(`${base}/texts/${id}/archive`, "POST", { expectedVersion: current.version, archived: !current.archivedAt })),
+    activeSection: draft.sections.some((section) => section.id === caret.sectionId) ? caret.sectionId : draft.sections.at(-1)?.id ?? "",
+    setCaret: (next) => { setPicked(null); if (next.sectionId !== caret.sectionId || next.line !== caret.line) setCaret(next); },
+    chosenLine,
+    chooseLine: setPicked,
+    insertBar: async (entry, again) => { await onServer(async (current) => (await mutate<{ text: CypherText }>(`${base}/ideas/${entry.id}/insert`, "POST", { textId: id, sectionId: api.activeSection, expectedVersion: current.version, again })).text); },
   };
-  const statusLabel = server.archivedAt ? "Archiviato" : { saved: "Salvato", dirty: "Da salvare", saving: "Salvataggio…", error: "Non salvato" }[status];
+  const statusLabel = server.archivedAt ? "In archivio" : { saved: "Salvato", dirty: "Da salvare", saving: "Salvataggio…", error: "Non salvato" }[status];
   function togglePage() {
     const next: Page = page === "carta" ? "notte" : "carta";
     setPage(next);
     try { window.localStorage.setItem(pageKey, next); } catch { /* the choice lasts until the page is closed */ }
   }
+  function closePanel() {
+    const opener = panel === "commenti" ? ".cy-editor__comments" : ".cy-editor__menu > button";
+    setPanel(null);
+    bar.current?.querySelector<HTMLButtonElement>(opener)?.focus();
+  }
+  const tool = (entry: Tool): MenuItem => ({ label: toolLabels[entry], onSelect: () => setPanel(entry) });
+  const menu: MenuItem[] = [
+    tool("struttura"), tool("dettagli"), tool("barre"), tool("retorica"),
+    { label: "Pagina scura", checked: page === "notte", divider: true, onSelect: togglePage },
+    { label: "Concentrazione", checked: focus, onSelect: () => { window.location.hash = href(`pen/${id}`, focus ? {} : { mode: "focus" }); } },
+    server.archivedAt ? { label: "Ripristina nel Taccuino", divider: true, onSelect: () => void restore() } : { label: "Archivia pagina…", hint: "Si può ripristinare", divider: true, onSelect: () => setArchiving(true) },
+  ];
+  const count = comments.personal?.length ?? 0;
+  const showing = panel === "commenti";
+  const marked = new Set(showing ? comments.personal?.flatMap((entry) => (entry.lineId ? [entry.lineId] : [])) : []);
 
-  return <div className={`cy-editor is-${mode}`} data-page={page}>
-    <header className="cy-editor__bar">
+  return <div className={`cy-editor ${focus ? "is-focus" : ""}`} data-page={page} data-tight={keyboard.height > 0 && keyboard.height < 560 ? true : undefined} style={{ "--kb": `${keyboard.bottom}px`, ...(keyboard.height ? { "--view": `${keyboard.height}px` } : {}) } as CSSProperties}>
+    <h1 id="page-title" tabIndex={-1} className="sr-only">{draft.title || "Senza titolo"}</h1>
+    <header className="cy-editor__bar" ref={bar}>
       <a className="cy-quiet cy-editor__back" href={href("pen")}>← Taccuino</a>
-      <h1 id="page-title" tabIndex={-1} className="sr-only">{draft.title || "Senza titolo"}</h1>
-      <input aria-label="Titolo" className="cy-editor__title" value={draft.title} maxLength={160} readOnly={api.readOnly}
-        onChange={(event) => update({ title: event.target.value })} onFocus={(event) => { if (event.target.value === "Senza titolo") event.target.select(); }}
-        onBlur={() => { if (!draft.title.trim()) update({ title: server.title }); }} />
-      <span className={`cy-editor__status is-${status}`} role="status" title={`Versione ${server.version}`}>{statusLabel}</span>
+      <span className={`cy-editor__status is-${status}`} role="status">{statusLabel}</span>
       {status === "error" && !conflict && <button type="button" onClick={() => void saveNow()}>Riprova</button>}
-      <nav className="cy-editor__modes" aria-label="Modalità">
-        {modes.map((entry) => <a key={entry.id} href={href(`pen/${id}`, entry.id === "write" ? {} : { mode: entry.id })} aria-current={entry.id === mode ? "page" : undefined} title={entry.hint}>{entry.label}</a>)}
-      </nav>
-      <span className="cy-editor__tools">
-        <button type="button" className="cy-quiet" onClick={togglePage} aria-label={`Pagina: ${page === "carta" ? "Carta" : "Notte"}. Passa a ${page === "carta" ? "Notte" : "Carta"}`}>
-          <span data-on={page === "carta"}>Carta</span> / <span data-on={page === "notte"}>Notte</span></button>
-        <button type="button" className="cy-quiet" onClick={() => setShowRevisions(true)}>Revisioni</button>
-      </span>
+      <button type="button" className="cy-quiet cy-editor__comments" aria-expanded={showing} onClick={() => (showing ? closePanel() : setPanel("commenti"))}>Commenti{count > 0 && <span className="cy-count">{count}</span>}</button>
+      <Menu label="Menu della pagina" className="cy-editor__menu" items={menu}>Pagina <span aria-hidden="true">⋯</span></Menu>
     </header>
     {message && <p className={status === "error" ? "cy-error" : "cy-done"} role={status === "error" ? "alert" : "status"}>{message}</p>}
-    {server.archivedAt && <p className="cy-note">Questo testo è in archivio, in sola lettura. <button type="button" onClick={() => void api.archive().catch((reason: unknown) => setMessage(errorText(reason)))}>Ripristina</button></p>}
+    {server.archivedAt && <p className="cy-note cy-editor__archived">Questa pagina è in archivio, in sola lettura. <button type="button" onClick={() => void restore()}>Ripristina nel Taccuino</button></p>}
     {conflict && <div className="cy-conflict" role="alert">
       <p>Questo testo è stato salvato altrove (versione {conflict.version}). La tua bozza è ancora qui.</p>
       <div className="cy-actions">
@@ -177,37 +213,16 @@ export function Editor({ id, query }: { id: string; query: URLSearchParams }) {
         <button type="button" onClick={() => adopt(conflict)}>Usa la versione salvata</button>
       </div>
     </div>}
-    <Suspense fallback={<p className="cy-state" role="status">Caricamento…</p>}>
-      {showRevisions && <Revisions api={api} onClose={() => setShowRevisions(false)} />}
-      {mode === "write" && <DeskDrawer api={api}><Sheet api={api} /></DeskDrawer>}
-      {mode === "focus" && <Sheet api={api} minimal />}
-      {mode === "analysis" && <Analysis api={api} />}
-      {mode === "performance" && <Performance api={api} />}
-    </Suspense>
+    <div className="cy-workdesk" data-open={Boolean(panel)}>
+      <Sheet api={api} marked={marked} target={showing && comments.draft.on === "line" && !server.archivedAt ? chosenLine : null} />
+      {panel && <aside className="cy-tray" aria-labelledby="cy-tray-title" onKeyDown={(event) => { if (event.key === "Escape") closePanel(); }}>
+        <header><h2 id="cy-tray-title" ref={heading} tabIndex={-1}>{showing ? "Commenti" : toolLabels[panel as Tool]}</h2>
+          <button type="button" className="cy-quiet" aria-label="Chiudi il pannello" onClick={closePanel}>✕</button></header>
+        <div className="cy-tray__body"><Suspense fallback={<p className="cy-state" role="status">Caricamento…</p>}>
+          {showing ? <Comments api={api} comments={comments} /> : <DeskTools key={panel} tool={panel as Tool} api={api} />}
+        </Suspense></div>
+      </aside>}
+    </div>
+    {archiving && <ArchiveDialog title={draft.title.trim() || server.title} pending={status !== "saved"} blocked={Boolean(conflict)} onArchive={archive} onClose={() => setArchiving(false)} />}
   </div>;
-}
-
-/** The page. Section names stay quiet above the verses; in Concentrazione only the verses remain. */
-export function Sheet({ api, minimal = false }: { api: EditorApi; minimal?: boolean }) {
-  const { sections } = api.draft;
-  const blank = sections.every((section) => section.lines.every((line) => !line.trim()));
-  const change = (id: string, patch: Partial<CypherSection>) => api.setSections(sections.map((section) => (section.id === id ? { ...section, ...patch } : section)));
-  return <div className={`cy-sheet cy-paper ${minimal ? "is-minimal" : ""}`}>
-    {sections.map((section, index) => <section key={section.id} className="cy-sheet__section" aria-label={sectionName(sections, section.id)} onFocus={() => api.setActiveSection(section.id)}>
-      {!minimal && <div className="cy-sheet__head">
-        <input aria-label="Nome della sezione" value={section.label} maxLength={80} readOnly={api.readOnly} placeholder={sectionName(sections, section.id)} onChange={(event) => change(section.id, { label: event.target.value })} />
-        <select aria-label="Tipo di sezione" value={section.kind} disabled={api.readOnly} onChange={(event) => change(section.id, { kind: event.target.value as CypherSectionKind })}>
-          {sectionKinds.map((kind) => <option key={kind.id} value={kind.id}>{kind.label}</option>)}
-        </select>
-      </div>}
-      <Lines value={section.lines} label={`Versi di ${sectionName(sections, section.id)}`} readOnly={api.readOnly} autoFocus={blank && index === 0} onChange={(lines) => change(section.id, { lines })} />
-    </section>)}
-    {!api.readOnly && <button type="button" className="cy-sheet__add" onClick={() => api.setSections(addSection(sections))}>+ Sezione</button>}
-  </div>;
-}
-
-function Lines({ value, onChange, label, readOnly, autoFocus }: { value: string[]; onChange: (lines: string[]) => void; label: string; readOnly: boolean; autoFocus: boolean }) {
-  const text = useMemo(() => value.join("\n"), [value]);
-  return <textarea className="cy-sheet__lines" aria-label={label} spellCheck lang="it" value={text} rows={Math.max(4, value.length + 1)} readOnly={readOnly} autoFocus={autoFocus}
-    placeholder={autoFocus ? "Scrivi il primo verso…" : undefined} onChange={(event) => onChange(event.target.value.split("\n").map((line) => line.slice(0, 500)))} />;
 }

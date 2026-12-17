@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CypherFigure, CypherSection, CypherText } from "@the-plan/contracts/world-cypher";
 import { originLabel } from "../../src/missions/navigationContext";
-import { changes, modeOf, pick } from "../../src/worlds/cypher/pen/draft";
+import { changes, isFocus, pick } from "../../src/worlds/cypher/pen/draft";
 import {
   addSection, barHeading, barPayload, barText, barTypeLabel, duplicateSection, formatLabel, moveLine, moveSection, sectionName,
 } from "../../src/worlds/cypher/pen/notebook";
@@ -35,6 +35,8 @@ describe("THE CYPHER 07.12 · navigazione", () => {
     const to = (path: string, query = "") => retiredRoute(path, new URLSearchParams(query));
     for (const path of ["", "pen", `pen/${id}`, "pen/barre", "rhetoric", "rhetoric/metafora", "missioni"]) expect(to(path)).toBeNull();
     expect(to("pen", "mode=ideas")).toBe("pen/barre");
+    for (const mode of ["analysis", "performance", "revisions", "workshop"]) expect(to(`pen/${id}`, `mode=${mode}`)).toBe(`pen/${id}`);
+    for (const mode of ["focus", "free"]) expect(to(`pen/${id}`, `mode=${mode}`)).toBeNull();
     expect(to("mic")).toBe("pen");
     expect(to("flow", `textId=${id}`)).toBe(`pen/${id}`);
     expect(to("mic", "textId=../../x")).toBe("pen");
@@ -126,11 +128,12 @@ describe("THE CYPHER 07.12 · Taccuino", () => {
   it("invia solo ciò che cambia, mai tempo e base, mai un titolo vuoto", () => {
     const text: CypherText = {
       id: "t", title: "Notte", form: "rap", concept: "", theme: "", genre: "", mood: "", pointOfView: "", bpm: 92, beatRef: "base", projectId: null, sections: [section("a", ["uno"])],
-      notes: "", overrides: {}, origin: "user", version: 3, archivedAt: null, createdAt: "", updatedAt: "",
+      notes: "", overrides: { stress: { ancora: "àncora" } }, origin: "user", version: 3, archivedAt: null, createdAt: "", updatedAt: "",
     };
     const draft = pick(text);
     expect(draft).not.toHaveProperty("bpm");
     expect(draft).not.toHaveProperty("beatRef");
+    expect(draft).not.toHaveProperty("overrides"); // le correzioni della vecchia analisi restano dove sono
     expect(changes(draft, text)).toEqual({});
     expect(changes({ ...draft, title: "Notte " }, text)).toEqual({});
     expect(changes({ ...draft, title: " " }, text)).toEqual({});
@@ -138,7 +141,7 @@ describe("THE CYPHER 07.12 · Taccuino", () => {
     expect(changes({ ...draft, sections }, text)).toEqual({ sections });
   });
 
-  it("riconosce i modi dei vecchi collegamenti", () => {
-    expect(["free", "workshop", "analysis", "performance", null].map(modeOf)).toEqual(["focus", "write", "analysis", "performance", "write"]);
+  it("riconosce la concentrazione anche dai vecchi collegamenti", () => {
+    expect(["focus", "free", "write", null].map(isFocus)).toEqual([true, true, false, false]);
   });
 });

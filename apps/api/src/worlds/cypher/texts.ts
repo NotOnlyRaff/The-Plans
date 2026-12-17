@@ -4,6 +4,7 @@ import type { WorldPage } from "@the-plan/contracts/world-registry";
 import {
   assertRapProject, conflict, expectedVersion, invalid, notFound, objectValue, optionalId, page, text, uuidValue, type Queryable,
 } from "./common.js";
+import { followAnchors, lineAt } from "./anchors.js";
 
 /**
  * Sprint 07 · THE PEN: artistic texts. The whole structure (sections and lines) is one versioned document, so reordering,
@@ -171,6 +172,7 @@ export async function saveText(db: Queryable, id: string, raw: unknown) {
     const { rows } = await db.query<CypherText>(`update the_plan.cypher_texts set ${sets.join(",")},version=version+1,updated_at=now() where id=$1 returning ${columns}`,
       [id, ...keys.map((k) => (k === "sections" || k === "overrides" ? JSON.stringify(patch[k]) : patch[k]))]);
     next = rows[0]!;
+    if (patch.sections) await followComments(db, id, current.sections, next.sections);
   }
   const snapshot = body.snapshot ? objectValue(body.snapshot) : null;
   if (snapshot) await addRevision(db, next, "snapshot", text(snapshot.note, "nota della versione", 300));
@@ -216,38 +218,74 @@ export async function restoreRevision(db: Queryable, id: string, revisionId: str
   const { rows } = await db.query<CypherText>(`update the_plan.cypher_texts set title=$2,sections=$3,notes=$4,concept=$5,theme=$6,overrides=$7,version=version+1,updated_at=now()
     where id=$1 returning ${columns}`, [id, snap.title ?? current.title, JSON.stringify(parseSections(snap.sections ?? current.sections)), snap.notes ?? "",
     snap.concept ?? "", snap.theme ?? "", JSON.stringify(snap.overrides ?? {})]);
+  await followComments(db, id, current.sections, rows[0]!.sections);
   return rows[0]!;
 }
 
-// ── Annotations (artist notes, accepted/rejected figure hypotheses, rhyme and stress notes) ───────────────
+// ── Annotations: personal comments (`nota`, on the page or on a verse) and the figures of the analysis and of JARVIS ──
 const annotationKinds = ["nota", "figura", "rima", "accento", "flow", "revisione"] as const;
-const annColumns = `id,text_id as "textId",line_id as "lineId",quote,kind,label,body,status,origin,version,created_at as "createdAt",updated_at as "updatedAt"`;
+const annColumns = `id,text_id as "textId",anchor,line_id as "lineId",quote,kind,label,body,status,origin,version,created_at as "createdAt",updated_at as "updatedAt"`;
+type StoredAnnotation = Omit<CypherAnnotation, "currentLine"> & { lastLine: string | null };
+
+/** A comment is shown on a verse only while that verse is really there; comments written before `last_line` use the quotation. */
+function located({ lastLine, ...row }: StoredAnnotation, sections: CypherSection[]): CypherAnnotation {
+  if (row.kind !== "nota" || row.anchor !== "line") return { ...row, currentLine: null };
+  const now = lineAt(sections, row.lineId);
+  return now && now === (lastLine ?? row.quote).trim() ? { ...row, currentLine: now } : { ...row, anchor: "lost", lineId: null, currentLine: null };
+}
+
+/** After every save of the verses, in the same transaction. Versions stay put: a comment being edited is not a conflict. */
+async function followComments(db: Queryable, textId: string, before: CypherSection[], after: CypherSection[]) {
+  const { rows } = await db.query<{ id: string; lineId: string | null; lastLine: string }>(`select id,line_id as "lineId",coalesce(last_line,quote) as "lastLine"
+    from the_plan.cypher_annotations where text_id=$1 and kind='nota' and anchor<>'page' order by id for update`, [textId]);
+  const next = rows.length ? followAnchors(before, after, rows) : [];
+  for (const [index, row] of rows.entries()) {
+    const { lineId, lastLine } = next[index]!;
+    if (lineId !== row.lineId || lastLine !== row.lastLine) {
+      await db.query("update the_plan.cypher_annotations set line_id=$2,last_line=$3,anchor=$4 where id=$1", [row.id, lineId, lastLine, lineId ? "line" : "lost"]);
+    }
+  }
+}
 
 export async function listAnnotations(db: Queryable, textId: string): Promise<CypherAnnotation[]> {
-  return (await db.query<CypherAnnotation>(`select ${annColumns} from the_plan.cypher_annotations where text_id=$1 and archived_at is null order by created_at`, [uuidValue(textId)])).rows;
+  const { sections } = await getText(db, textId);
+  const { rows } = await db.query<StoredAnnotation>(`select ${annColumns},last_line as "lastLine" from the_plan.cypher_annotations where text_id=$1 and archived_at is null order by created_at,id`, [textId]);
+  return rows.map((row) => located(row, sections));
 }
 
+/** A `nota` without `lineId` is a comment on the whole page; on a verse, the quotation sent must be the verse stored there. */
 export async function createAnnotation(db: Queryable, textId: string, raw: unknown, origin: "user" | "analysis" | "agent" = "user") {
   const b = objectValue(raw);
-  await getText(db, textId);
+  const target = await getText(db, textId, true);
   const kind = annotationKinds.includes(b.kind as typeof annotationKinds[number]) ? b.kind : invalid("Tipo di annotazione non valido.");
   const status = b.status === "hypothesis" || b.status === "rejected" ? b.status : "accepted";
-  const lineId = text(b.lineId, "riga", 60);
-  if (!lineId) invalid("Indica la riga annotata.");
-  const { rows } = await db.query<CypherAnnotation>(`insert into the_plan.cypher_annotations (text_id,line_id,quote,kind,label,body,status,origin)
-    values ($1,$2,$3,$4,$5,$6,$7,$8) returning ${annColumns}`,
-  [textId, lineId, text(b.quote, "citazione", 500), kind, text(b.label, "etichetta", 120), text(b.body, "annotazione", 4000), status, origin]);
-  return rows[0]!;
+  const lineId = text(b.lineId, "riga", 60) || null;
+  const body = text(b.body, "annotazione", 4000);
+  let quote = text(b.quote, "citazione", 500);
+  if (kind === "nota") {
+    if (target.archivedAt) invalid("Ripristina il testo dall’archivio prima di commentarlo.");
+    if (!body) invalid("Scrivi il commento.");
+    const line = lineAt(target.sections, lineId);
+    if (lineId && (!line || line !== quote)) conflict("Il verso è cambiato: sceglilo di nuovo. Il commento è ancora qui.", target);
+    quote = line ?? "";
+  } else if (!lineId) invalid("Indica la riga annotata.");
+  const { rows } = await db.query<StoredAnnotation>(`insert into the_plan.cypher_annotations (text_id,anchor,line_id,quote,last_line,kind,label,body,status,origin)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning ${annColumns},last_line as "lastLine"`,
+  [textId, lineId ? "line" : "page", lineId, quote, kind === "nota" && lineId ? quote : null, kind, text(b.label, "etichetta", 120), body, status, origin]);
+  return located(rows[0]!, target.sections);
 }
 
+/** `archived: true` removes an annotation from view without deleting it; `archived: false` brings it back. */
 export async function updateAnnotation(db: Queryable, id: string, raw: unknown) {
   const b = objectValue(raw);
-  const current = (await db.query<CypherAnnotation>(`select ${annColumns} from the_plan.cypher_annotations where id=$1 and archived_at is null for update`, [uuidValue(id)])).rows[0];
-  if (!current) notFound("Annotazione");
-  if (current.version !== expectedVersion(b)) conflict("L’annotazione è cambiata.", current);
+  const current = (await db.query<StoredAnnotation & { archivedAt: string | null }>(`select ${annColumns},last_line as "lastLine",archived_at as "archivedAt" from the_plan.cypher_annotations where id=$1 for update`, [uuidValue(id)])).rows[0];
+  if (!current || (current.archivedAt && b.archived !== false)) notFound("Annotazione");
+  if (current.version !== expectedVersion(b)) conflict("Il commento è cambiato.", current);
   const status = b.status === undefined ? current.status : (["accepted", "hypothesis", "rejected"].includes(b.status as string) ? b.status : invalid("Stato non valido."));
-  const { rows } = await db.query<CypherAnnotation>(`update the_plan.cypher_annotations set label=$2,body=$3,status=$4,archived_at=case when $5 then now() else null end,
-    version=version+1,updated_at=now() where id=$1 returning ${annColumns}`,
-  [id, b.label === undefined ? current.label : text(b.label, "etichetta", 120), b.body === undefined ? current.body : text(b.body, "annotazione", 4000), status, b.archived === true]);
-  return rows[0]!;
+  const body = b.body === undefined ? current.body : text(b.body, "annotazione", 4000);
+  if (current.kind === "nota" && b.body !== undefined && !body) invalid("Un commento vuoto non si salva: se non serve più, rimuovilo.");
+  const { rows } = await db.query<StoredAnnotation>(`update the_plan.cypher_annotations set label=$2,body=$3,status=$4,archived_at=case when $5 then now() else null end,
+    version=version+1,updated_at=now() where id=$1 returning ${annColumns},last_line as "lastLine"`,
+  [id, b.label === undefined ? current.label : text(b.label, "etichetta", 120), body, status, b.archived === true]);
+  return located(rows[0]!, (await getText(db, current.textId)).sections);
 }

@@ -1,4 +1,5 @@
-// Sprint 07.12 · THE CYPHER: Studio, Taccuino, Retorica, Missioni and Mission Control, on desktop and on a phone.
+// Sprint 07.12 · THE CYPHER: Studio (the microphone), Taccuino (archive, page, comments), Retorica, Missioni and Mission Control, on
+// desktop and on a phone. The Taccuino must be empty at the start: the microphone is checked with and without a page.
 // Writes only synthetic data, through the interface. Needs API and web on an isolated database `audit*`:
 //   THE_PLAN_TEST_URL=http://127.0.0.1:<port>/ node apps/web/test/browser/cypher-world.mjs
 // Screenshots go to .local/sprint-07-cypher under the working directory (never in the repository).
@@ -28,7 +29,7 @@ const post = async (path, body) => {
 const checks = [];
 const done = (name) => { checks.push(name); console.log("✓", name); };
 
-await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press }) => {
+await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press, tap }) => {
   // every error of every page, resources included, ends up in sessionStorage and survives navigation
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
     const note = (text) => { const list = JSON.parse(sessionStorage.getItem("qa") || "[]"); list.push(location.hash + " :: " + text); sessionStorage.setItem("qa", JSON.stringify(list)); };
@@ -56,7 +57,7 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
     await page(`(() => { const el = ${one(selector)}; el.focus(); el.select?.(); })()`);
     await cdp("Input.insertText", { text: value });
   };
-  const choose = (selector, value) => page(`(() => { const el = ${one(selector)}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ${q(value)}); el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  const choose = async (selector, value) => { await has(selector); await page(`(() => { const el = ${one(selector)}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ${q(value)}); el.dispatchEvent(new Event("change", { bubbles: true })); })()`); };
   const go = async (path = "") => {
     await cdp("Page.navigate", { url: new URL("#/mondo/cypher" + (path ? "/" + path : ""), testUrl).href });
     await has('[data-world="cypher"]');
@@ -77,7 +78,9 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await has(".cy-portal");
   assert.deepEqual(await page(`[...document.querySelectorAll(".world-shell__bar ul a")].map((a) => a.textContent.trim())`), ["Studio", "Taccuino", "Retorica", "Missioni"]);
   assert.equal(await page(`document.querySelectorAll('.world-shell__bar a[href$="/missioni"]').length`), 1);
-  assert.equal(await page(`document.querySelector(".cy-portal__book").getAttribute("href")`), "#/mondo/cypher/pen");
+  await waitFor(`document.querySelector(".cy-stage").getAttribute("href") === "#/mondo/cypher/pen/new"`, "A taccuino vuoto il microfono apre una pagina nuova");
+  await says("Nuova pagina", ".cy-stage");
+  assert.equal(await page(`document.querySelectorAll('.cy-portal a[href$="/pen/new"]').length`), 1, "Una sola strada per la stessa azione");
   assert.equal(await page(`!!document.querySelector('.cy-portal :is(form, input), .cy-portal a[href*="mic"], .cy-portal a[href*="studio"]')`), false);
   await shot("01-studio-vuoto");
   for (const [label, hash] of [["Taccuino", "#/mondo/cypher/pen"], ["Retorica", "#/mondo/cypher/rhetoric"], ["Missioni", "#/mondo/cypher/missioni"], ["Studio", "#/mondo/cypher"]]) {
@@ -170,56 +173,207 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await reload();
   await waitFor(`document.querySelector(".cy-dossier__idea textarea")?.value.startsWith("Sei notti")`, "Concept persistente");
   await click("+ Nuovo testo in questo progetto", ".cy-dossier");
-  await has(".cy-sheet__lines");
+  await has(".cy-sheet__lines textarea");
   const verses = `Scrivo col fiato corto sopra il marciapiede\nla notte mi conosce ma nessuno ci crede\nconto le finestre come fossero monete ${tag}`;
-  await fill(".cy-sheet__lines", verses);
-  await fill(".cy-editor__title", `Ultima corsa ${tag}`);
-  await waitFor(`document.querySelector(".cy-editor__status").textContent === "Salvato"`, "Salvataggio automatico");
+  const field = ".cy-sheet__lines textarea";
+  const saved = () => waitFor(`document.querySelector(".cy-editor__status").textContent === "Salvato"`, "Salvataggio automatico");
+  const menu = async (label) => { await pick(".cy-editor__menu > button"); await click2(label); };
+  const click2 = async (label) => { const find = `[...document.querySelectorAll('[role^="menuitem"]')].find((el) => el.querySelector("span").textContent === ${q(label)})`; await waitFor("!!" + find, "Voce di menu: " + label); await page(find + ".click()"); };
+  await waitFor(`document.activeElement === document.querySelector(${q(field)})`, "Si comincia dai versi");
+  assert.equal(await page(`document.querySelectorAll(".cy-editor :is(select, aside)").length`), 0, "Pagina senza selettori né pannelli");
+  await shot("07-pagina-bianca");
+  await cdp("Input.insertText", { text: verses });
+  await fill(".cy-sheet__title textarea", `Ultima corsa ${tag}`);
+  await saved();
   await click("+ Sezione", ".cy-sheet");
-  await waitFor(`document.querySelectorAll(".cy-sheet__section").length === 2`, "Seconda sezione");
-  await choose(".cy-sheet__section:nth-of-type(2) select", "ritornello");
-  await page(`document.querySelectorAll(".cy-sheet__lines")[1].focus()`);
+  await waitFor(`document.querySelectorAll(".cy-sheet__section").length === 2 && document.activeElement === document.querySelectorAll(${q(field)})[1]`, "Seconda sezione, pronta per scrivere");
+  await menu("Sezioni e struttura");
+  await choose(".cy-structure li:nth-of-type(2) select", "ritornello");
+  await says("Ritornello", ".cy-sheet");
+  await shot("08-struttura");
+  await page(`document.querySelectorAll(${q(field)})[1].focus()`);
+  await menu("Barre Sparse");
   await says("«Ritornello»", ".cy-tray");
   await fill(".cy-tray .cy-quickbar textarea", `Il silenzio paga l'affitto ${tag}`);
   await click("Salva barra", ".cy-tray");
   await says(`Il silenzio paga l'affitto ${tag}`, ".cy-tray__bars");
   await page(`[...document.querySelectorAll(".cy-tray__bars li")].find((li) => li.textContent.includes("paga l'affitto ${tag}")).querySelector("button").click()`);
-  await waitFor(`document.querySelectorAll(".cy-sheet__lines")[1].value.includes("paga l'affitto ${tag}")`, "Barra inserita nella sezione corrente");
+  await waitFor(`document.querySelectorAll(${q(field)})[1].value.includes("paga l'affitto ${tag}")`, "Barra inserita nella sezione corrente");
   await says("già in questo testo", ".cy-tray");
-  await shot("07-editor-barre");
-  await click("Retorica", ".cy-tray__tabs");
+  await shot("08-barre");
+  await menu("Retorica");
   await fill('.cy-tray input[type="search"]', "anafora");
-  await waitFor(`document.querySelector(".cy-mini__list strong")?.textContent.startsWith("Anafora")`, "Ricerca nel cassetto");
+  await waitFor(`document.querySelector(".cy-mini__list strong")?.textContent.startsWith("Anafora")`, "Ricerna nel pannello");
   await pick(".cy-mini__list button");
   await says("Anafora", ".cy-mini");
-  await shot("08-editor-retorica");
-  await click("Dettagli & Struttura", ".cy-tray__tabs");
+  await menu("Sezioni e struttura");
   await click("Sposta su Ritornello", ".cy-structure");
-  await waitFor(`document.querySelector(".cy-sheet__lines").value.includes("paga l'affitto")`, "Sezione spostata");
+  await waitFor(`document.querySelector(${q(field)}).value.includes("paga l'affitto")`, "Sezione spostata");
+  await click("Sposta giù Ritornello", ".cy-structure");
+  await menu("Dettagli del testo");
   await click("+ Crea Missione per questo testo", ".cy-tray");
   await waitFor(`document.querySelector(".cy-tray .cy-mission input").value === ${q(`Finire il testo: Ultima corsa ${tag}`)}`, "Missione dal testo");
-  await shot("09-editor-dettagli");
-  await click("Annulla", ".cy-tray .cy-mission");
-  await pick(".cy-editor__tools button");
+  await shot("09-dettagli");
+  await press("Escape", 27); // la Missione si chiude, poi il pannello
+  await press("Escape", 27);
+  if (await page(`!!document.querySelector(".cy-tray")`)) await click("Chiudi il pannello");
+  await gone(".cy-tray");
+  await menu("Pagina scura");
   await has('.cy-editor[data-page="notte"]');
-  await shot("10-editor-notte");
-  await pick(".cy-editor__tools button");
-  await click("Revisioni", ".cy-editor");
-  await fill(".cy-drawer input", "prima stesura");
-  await click("Salva versione", ".cy-drawer");
-  await says("prima stesura", ".cy-drawer .cy-rows");
-  await click("Confronta", ".cy-drawer");
-  await has(".cy-diff");
-  await shot("11-revisioni");
-  await click("Chiudi", ".cy-drawer");
-  for (const [mode, selector] of [["Analisi", ".cy-an-line"], ["Performance", ".cy-performance__text"], ["Concentrazione", ".cy-sheet.is-minimal"]]) {
-    await click(mode, ".cy-editor__modes");
-    await has(selector);
-    if (mode === "Analisi") await pick(".cy-word");
-    await shot("12-" + mode.toLowerCase());
+  await shot("10-notte");
+  await menu("Pagina scura");
+  await saved();
+  const address = await page("location.hash");
+  for (const mode of ["analysis", "performance", "revisions"]) {
+    await go(address.replace("#/mondo/cypher/", "") + "?mode=" + mode);
+    await at(address);
+    await waitFor(`document.querySelector(${q(field)})?.value.startsWith("Scrivo col fiato")`, "Vecchio indirizzo: " + mode);
   }
+  assert.equal(await page(`/analisi|performance|revisioni/iu.test(document.querySelector("main").innerText)`), false);
+  done("Taccuino: pagina bianca, struttura, barre, retorica, dettagli, vecchi indirizzi");
+
+  // ── Commenti ──
+  const id = address.split("/").at(-1);
+  const stored = () => get(`/world/cypher/texts/${id}`);
+  const notes = async () => (await get(`/world/cypher/texts/${id}/annotations`)).items;
+  const toggle = ".cy-editor__comments";
+  const caret = (line) => page(`(() => { const el = document.querySelector(${q(field)}); const at = el.value.split("\\n").slice(0, ${line}).join("\\n").length + (${line} ? 1 : 0); el.focus(); el.setSelectionRange(at, at); el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true })); })()`);
+  const rewrite = async (change) => { const text = await page(`document.querySelector(${q(field)}).value`); await fill(field, change(text)); };
+  await pick(toggle);
+  await has(".cy-comments__new");
+  await fill(".cy-comments__new textarea", "Manca una chiusa che torni al marciapiede.");
+  await click("Aggiungi commento", ".cy-tray");
+  await says("Manca una chiusa", ".cy-tray");
+  // un commento su un verso mentre la bozza non è ancora salvata: prima il testo, poi il commento, e niente si perde
+  await rewrite((text) => `Apro la porta al buio\n${text}`);
+  await caret(2);
+  await click("Un verso", ".cy-tray");
+  await waitFor(`document.querySelector(".cy-comments__new select option:checked").textContent.startsWith("la notte mi conosce")`, "Il verso sotto il cursore è già scelto");
+  await fill(".cy-comments__new textarea", "Più corto, si inciampa.");
+  await shot("11-commento-verso");
+  await click("Aggiungi commento", ".cy-tray");
+  await says("Più corto, si inciampa.", ".cy-tray");
+  assert.ok((await stored()).sections[0].lines[0] === "Apro la porta al buio", "La bozza è stata salvata, non sostituita");
+  assert.deepEqual((await notes()).map((entry) => [entry.anchor, entry.lineId?.split(":")[1] ?? null]), [["page", null], ["line", "2"]]);
+  // una bozza di commento sopravvive alla chiusura del pannello e alla ricarica
+  await fill(".cy-comments__new textarea", "Bozza di commento");
+  await click("Chiudi il pannello");
+  await waitFor(`document.activeElement === document.querySelector(${q(toggle)})`, "Il focus torna su Commenti");
+  await saved();
+  await reload();
+  await waitFor(`document.querySelector(${q(toggle)})?.textContent === "Commenti2"`, "Commenti dopo la ricarica");
+  await pick(toggle);
+  await waitFor(`document.querySelector(".cy-comments__new textarea").value === "Bozza di commento"`, "Bozza di commento conservata");
+  await says("Più corto, si inciampa.", ".cy-tray");
+  await fill(".cy-comments__new textarea", " ");
+  await click("Modifica", '.cy-comment[data-anchor="line"]');
+  await fill('.cy-comment[data-anchor="line"] textarea', "Accorcia: si inciampa.");
+  await click("Salva", '.cy-comment[data-anchor="line"]');
+  await says("Accorcia: si inciampa.", '.cy-comment[data-anchor="line"]');
+  // verso spostato, poi riscritto, poi tolto
+  const noted = async (check, what) => { for (let turn = 0; turn < 60; turn += 1) { const found = (await notes()).find((entry) => entry.body.startsWith("Accorcia")); if (check(found)) return; await delay(120); } assert.fail(what); };
+  const move = (text, change) => { const lines = text.split("\n"); const at = lines.findIndex((line) => line.startsWith("la notte mi conosce")); const [verse] = lines.splice(at, 1); return change(lines, verse).join("\n"); };
+  await rewrite((text) => move(text, (lines, verse) => [verse, ...lines]));
+  await noted((entry) => entry.lineId?.endsWith(":0"), "Il commento segue il verso spostato");
+  await rewrite((text) => move(text, (lines) => ["la notte mi conosce ma nessuno se ne accorge", ...lines]));
+  await noted((entry) => entry.anchor === "line" && entry.currentLine.endsWith("se ne accorge"), "Il commento segue il verso riscritto");
+  await says("Il verso è cambiato", ".cy-comment:has(.cy-comment__verse)");
+  await shot("12-commenti");
+  await rewrite((text) => move(text, (lines) => lines));
+  await noted((entry) => entry.anchor === "lost" && entry.quote.startsWith("la notte mi conosce ma nessuno ci crede"), "Il commento resta, staccato");
+  await says("non c'è più", '.cy-comment[data-anchor="lost"]');
+  await says("nessuno ci crede", '.cy-comment[data-anchor="lost"]');
+  await shot("13-commento-senza-verso");
+  await click("Rimuovi", '.cy-comment[data-anchor="lost"]');
+  await says("Commento rimosso.", ".cy-tray");
+  await waitFor(`document.querySelectorAll(".cy-comment").length === 1`, "Commento tolto");
+  await page(`[...document.querySelectorAll(".cy-tray .cy-done button")].at(-1).click()`);
+  await waitFor(`document.querySelectorAll(".cy-comment").length === 2`, "Commento ritrovato");
+  await press("Escape", 27);
+  done("Commenti: pagina, verso, bozza, modifica, spostato, riscritto, tolto, annulla");
+
+  // ── Conflitto: la bozza non si perde ──
+  await saved();
+  const other = await stored();
+  await globalThis.fetch(`${api}/world/cypher/texts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedVersion: other.version, patch: { concept: "da un'altra finestra" } }) });
+  await rewrite((text) => text + "\nbozza che resta");
+  await has(".cy-conflict");
+  await menu("Archivia pagina…");
+  await has(".cy-confirm[open]");
+  assert.equal(await page(`[...document.querySelectorAll(".cy-confirm button")].at(-1).disabled`), true, "Con un conflitto aperto non si archivia");
+  await press("Escape", 27);
+  await gone(".cy-confirm");
+  await click("Mantieni la mia bozza come nuova versione", ".cy-conflict");
+  await saved();
+  assert.ok((await stored()).sections[0].lines.includes("bozza che resta"));
+  await page(`sessionStorage.setItem("qa", JSON.stringify(JSON.parse(sessionStorage.getItem("qa") || "[]").filter((line) => !line.includes("HTTP 409") && !line.includes("409 (Conflict)"))))`);
+
+  // ── Archivio dall'editor, con modifiche in sospeso ──
+  await rewrite((text) => text + `\nultima riga ${tag}`);
+  await menu("Archivia pagina…");
+  await says("modifiche non ancora salvate", ".cy-confirm");
+  await shot("14-archivia");
+  await press("Escape", 27);
+  await gone(".cy-confirm");
+  await waitFor(`document.activeElement === document.querySelector(".cy-editor__menu > button")`, "Annullando, il focus torna al menu");
+  await waitFor(`document.querySelector(${q(field)}).value.includes("ultima riga")`, "Annullando, la bozza resta");
+  await rewrite((text) => text + " ancora");
+  await menu("Archivia pagina…");
+  await page(`[...document.querySelectorAll(".cy-confirm button")].at(-1).click()`);
+  await at("#/mondo/cypher/pen");
+  await says(`«Ultima corsa ${tag}» è in archivio.`, ".cy-moved");
+  assert.equal(await page(`!!document.querySelector(".cy-texts li")`), false);
+  const kept = await stored();
+  assert.ok(kept.archivedAt && kept.sections[0].lines.includes(`ultima riga ${tag} ancora`), "In archivio c'è l'ultima versione");
+  await go();
+  await waitFor(`document.querySelector(".cy-stage").getAttribute("href") === "#/mondo/cypher/pen/new"`, "Il microfono non riprende una pagina archiviata");
+  await go("pen?archived=true");
+  await says(`Ultima corsa ${tag}`, ".cy-texts");
+  await shot("15-archivio");
+  await page(`document.querySelector(".cy-texts__restore").click()`);
+  await says("è di nuovo nel Taccuino", ".cy-moved");
+  await waitFor(`document.activeElement === document.querySelector(".cy-moved")`, "Il focus va all'avviso");
+  await go(address.replace("#/mondo/cypher/", ""));
+  await waitFor(`document.querySelector(${q(toggle)})?.textContent === "Commenti2"`, "I commenti tornano con la pagina");
+
+  // ── Archivio dalla lista, solo tastiera ──
+  await go("pen");
+  await has(".cy-texts__menu > button");
+  await page(`document.querySelector(".cy-texts__menu > button").focus()`);
+  await press("Enter", 13);
+  await waitFor(`document.activeElement.getAttribute("role") === "menuitem"`, "Menu aperto da tastiera");
+  await shot("16-menu-scheda");
+  await press("ArrowDown", 40);
+  await press("Enter", 13);
+  await says(`Archiviare «Ultima corsa ${tag}»?`, ".cy-confirm");
+  await press("Tab", 9);
+  await press("Enter", 13);
+  await says("è in archivio", ".cy-moved");
+  await waitFor(`document.activeElement === document.querySelector(".cy-moved")`, "Il focus va all'avviso");
+  await press("Tab", 9);
+  await press("Enter", 13); // Annulla
+  await says("è di nuovo nel Taccuino", ".cy-moved");
+  await says(`Ultima corsa ${tag}`, ".cy-texts");
+  done("Archivio: dall'editor con modifiche, dalla lista con la tastiera, annulla e ripristina");
+
+  // ── Il microfono riprende l'ultima pagina, da tastiera ──
+  await go();
+  await waitFor(`document.querySelector(".cy-stage").getAttribute("href") === ${q(address)}`, "Il microfono riprende l'ultima pagina");
+  await says("Riprendi scrittura", ".cy-stage");
+  await says(`Ultima corsa ${tag}`, ".cy-stage");
+  await shot("17-studio-ripresa");
+  await page(`document.querySelector("#page-title").focus()`);
+  await press("Tab", 9);
+  await waitFor(`document.activeElement === document.querySelector(".cy-stage")`, "Il microfono si raggiunge con Tab");
+  await delay(500);
+  await shot("18-studio-focus");
+  await press("Enter", 13);
+  await at(address);
+  await has(field);
+  done("Microfono: vuoto, ripresa, tastiera");
+
   // quello che è ancora in sospeso non si perde uscendo
-  await fill(".cy-sheet__lines", `Versi lasciati a metà ${tag}`);
+  await fill(field, `Versi lasciati a metà ${tag}`);
   await click("← Taccuino", ".cy-editor");
   await at("#/mondo/cypher/pen");
   await says(`Versi lasciati a metà ${tag}`, ".cy-texts");
@@ -227,7 +381,7 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await fill('.cy-tools input[type="search"]', `marciapiede ${tag}`);
   await waitFor(`document.querySelectorAll(".cy-texts li").length === 1`, "Ricerca nei versi");
   assert.equal(await page(`!!document.querySelector(".cy-editor") || /metronomo|microfono|bpm/iu.test(document.querySelector("main").innerText)`), false);
-  done("Taccuino: progetto, testo, cassetto, barra inserita, revisioni, modalità");
+  done("Taccuino: uscita con modifiche in sospeso, ricerca nei versi");
 
   await post("/world/cypher/texts", { title: "Treno in ritardo", form: "poesia", sections: [{ id: "a", kind: "strofa", label: "", note: "", lines: ["Treno in ritardo, idee in anticipo", "il binario sa il mio nome"] }] });
   await post("/world/cypher/texts", { title: "Monete", form: "spoken-word", sections: [{ id: "a", kind: "strofa", label: "", note: "", lines: ["Ogni luce spenta è una storia", "che non ha ancora trovato chi la legga"] }] });
@@ -274,10 +428,10 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   const task = (await get("/tasks?areaId=rap&limit=100")).find((entry) => entry.title === mission);
   assert.equal(task.priority, "MEDIUM");
   assert.equal((await get("/tasks/stats")).totalActive, before + 1);
-  await click(`Apri dettagli di ${mission}`);
-  await at(`#/task/${task.id}`);
-  await says("THE CYPHER");
-  await shot("20-architect");
+  await click(`Apri scheda di ${mission}`);
+  await waitFor(`location.hash.includes(${q(`task=${task.id}`)})`, "Scheda della Missione nel mondo");
+  await waitFor(`document.querySelector('[role="dialog"] [aria-label="Titolo della missione"]')?.value === ${q(mission)}`, "Titolo nella scheda");
+  await shot("20-scheda-missione");
   await cdp("Page.navigate", { url: new URL("#/", testUrl).href });
   await has(".reactor-toggle");
   await delay(900);
@@ -307,9 +461,12 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   // ── Telefono ──
   await use(mobile);
   await go();
-  await says("Riprendi scrittura", ".cy-portal");
-  await waitFor(`!!document.querySelector(".cy-resume__page")`, "Ultima pagina");
+  await says("Riprendi scrittura", ".cy-stage");
+  assert.ok(await page(`document.querySelector(".cy-stage__action").getBoundingClientRect().bottom < innerHeight`), "L'azione del microfono si vede senza scorrere");
   await shot("01-studio");
+  const touched = async (selector) => { const box = await page(`(() => { const el = ${one(selector)}; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`); await tap(box); };
+  await touched(".cy-stage");
+  await waitFor(`/^#\\/mondo\\/cypher\\/pen\\/[0-9a-f-]{36}$/u.test(location.hash)`, "Il tocco sul microfono apre la pagina");
   await go("rhetoric");
   await has(".cy-index li");
   await click("Rap", ".cy-atlas__categories");
@@ -335,17 +492,40 @@ await withChrome("sprint-07-cypher", async ({ cdp, page, waitFor, capture, press
   await shot("08-dossier");
   await pick(".cy-dossier .cy-texts a");
   await has(".cy-sheet__lines");
-  assert.equal(await page(`!!document.querySelector(".cy-tray")`), false, "Su telefono il cassetto parte chiuso");
+  assert.equal(await page(`!!document.querySelector(".cy-tray")`), false, "Il pannello parte chiuso");
   await shot("09-editor");
-  await click("Apri il cassetto");
-  await has(".cy-tray__bars li");
-  await shot("10-cassetto");
-  await click("Dettagli & Struttura", ".cy-tray__tabs");
-  await shot("11-dettagli");
-  await click("Chiudi il cassetto");
-  await click("Analisi", ".cy-editor__modes");
-  await has(".cy-an-line");
-  await shot("12-analisi");
+  await touched(".cy-editor__comments");
+  await has(".cy-tray .cy-comments__new");
+  await shot("10-commenti");
+  // tastiera aperta: restano la barra, qualche verso e il campo del commento
+  await use({ ...mobile, height: 480 });
+  await page(`document.querySelector(".cy-comments__new textarea").focus()`);
+  await delay(300);
+  assert.ok(await page(`document.querySelector(".cy-tray").getBoundingClientRect().top > 150 && document.querySelector(".cy-tray").getBoundingClientRect().bottom <= innerHeight + 1`), "Il pannello lascia spazio alla pagina");
+  await shot("11-commenti-tastiera");
+  await touched('.cy-tray [aria-label="Chiudi il pannello"]');
+  await gone(".cy-tray");
+  await page(`document.querySelector(".cy-sheet__lines textarea").focus()`);
+  await shot("12-scrittura-tastiera");
+  await use(mobile);
+  await touched(".cy-editor__menu > button");
+  await has('[role="menu"]');
+  await shot("13-menu");
+  await press("Escape", 27);
+  await go("pen");
+  await has(".cy-texts__menu > button");
+  const pages = await page(`document.querySelectorAll(".cy-texts li").length`);
+  await touched(".cy-texts__menu > button");
+  await has('[role="menu"]');
+  await touched('[role="menu"] button:last-child');
+  await has(".cy-confirm[open]");
+  await shot("14-archivia");
+  await touched(".cy-confirm .cy-primary");
+  await has(".cy-moved");
+  await waitFor(`document.querySelectorAll(".cy-texts li").length === ${pages - 1}`, "Pagina archiviata al tocco");
+  await shot("15-archiviata");
+  await touched(".cy-moved button");
+  await waitFor(`document.querySelectorAll(".cy-texts li").length === ${pages}`, "Pagina tornata al tocco");
   done("Telefono: tutte le viste senza scorrimento orizzontale");
 
   const found = await errors();
