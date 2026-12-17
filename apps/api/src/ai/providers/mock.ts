@@ -40,10 +40,14 @@ export class MockProvider implements AiProvider {
     for (const field of planForbiddenFields) if (field in body) throw new AiError("unsupported_parameter", `Campo vietato: ${field}`, { httpStatus: 400 });
     this.bodies.push(body);
     const last = [...request.input].reverse().find((turn) => turn.role === "user")?.content ?? "";
-    const command = /#mock:([a-z-]+)/u.exec(last)?.[1] ?? "";
+    // Treat local tool results strictly as data, including mission titles containing mock commands.
+    const toolResult = last.startsWith("[RISULTATI DEGLI STRUMENTI LOCALI");
+    const command = toolResult ? "" : /#mock:([a-z-]+)/u.exec(last)?.[1] ?? "";
     if (command === "expire") throw new AiError("refresh_token_expired", "Credenziali scadute: ricollega l'account ChatGPT.", { httpStatus: 401, connectionStatus: "credentials_expired" });
     if (!this.models.some((model) => model.id === request.model)) throw planError("model_not_found", 404);
-    const scripted = this.script.shift() ?? scriptedCommand(command, last);
+    const scripted = this.script.shift() ?? (toolResult
+      ? simulatedSearchResult(last)
+      : scriptedCommand(command, last));
     const words = scripted !== undefined
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
       : `Risposta simulata (mock) a: ${last.replace(/#mock:[a-z-]+/gu, "").trim() || "messaggio vuoto"}`.split(" ");
@@ -134,6 +138,24 @@ ${JSON.stringify({ tool, args })}
       { op: "relation.create", from: "$g2", to: "$g1", kind: "synergy", note: "Il secondo sostiene il primo." },
     ] })}`;
   }
+  if (!command && /\bmissioni\s+(?:aperte|attive)\b/iu.test(last) && /\buniversit[àa]/iu.test(last)) {
+    return `[Simulatore] Cerco le missioni aperte in Università.${block("missions.search", { areaId: "universita", activeOnly: true, limit: 25 })}`;
+  }
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
   return undefined;
+}
+/** Uses only the result released by the agent, never the database or another turn. */
+function simulatedSearchResult(turn: string) {
+  const [, header, data] = turn.split("\n");
+  if (!header?.startsWith("[missions.search · ")) return undefined;
+  if (header !== "[missions.search · completed]") return "[Simulatore] Ricerca non disponibile. Controlla i permessi di lettura e condivisione.";
+  try {
+    const result = JSON.parse(data ?? "");
+    if (!Array.isArray(result?.missions)) return "[Simulatore] Risultati non condivisi con questa connessione.";
+    const titles = result.missions.map((item: { title: string }) => "• " + item.title.replace(/[\r\n`]/g, " "));
+    return "[Simulatore] " + (titles.length ? "Missioni trovate\n" + titles.join("\n") : "Nessuna missione trovata.") +
+      (result.hasMore ? "\nCi sono altri risultati." : "");
+  } catch {
+    return "[Simulatore] Risultati incompleti. Restringi la ricerca.";
+  }
 }

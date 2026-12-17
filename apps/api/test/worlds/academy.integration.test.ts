@@ -273,6 +273,11 @@ describe.skipIf(!url)("THE ACADEMY · API on disposable PostgreSQL (synthetic da
     expect(event.title).toContain("data provvisoria");
     const plan = await req("POST", `/sittings/${provisional.id}/prep-plan`, { topicIds: [ids.limits, ids.sequences] }, 201);
     expect(plan).toMatchObject({ subtasks: 2, dueOn: addDays(sittingDate, -1) });
+    const dayBefore = addDays(sittingDate, -1);
+    const agenda = await req("GET", `/planner?from=${dayBefore}&to=${dayBefore}`);
+    expect(agenda.missions).toContainEqual(expect.objectContaining({ id: plan.taskId, dueOn: dayBefore }));
+    expect(agenda.missions).toContainEqual(expect.objectContaining({ topicId: ids.sequences, dueOn: dayBefore }));
+    expect(agenda.sittings.some((item: Json) => item.id === provisional.id)).toBe(false);
     const tasks = (await pool.query("select title,area_id,topic_id,parent_id from the_plan.tasks where id=$1 or parent_id=$1 order by parent_id nulls first", [plan.taskId])).rows;
     expect(tasks[0]).toMatchObject({ area_id: "universita", parent_id: null });
     expect(tasks.slice(1).map((t: Json) => t.topic_id).sort()).toEqual([ids.limits, ids.sequences].sort());
@@ -386,7 +391,7 @@ describe.skipIf(!url)("THE ACADEMY · API on disposable PostgreSQL (synthetic da
   });
 
   it("serves the planner and analytics without scores: recorded vs planned vs declared vs verified (paths V–W)", async () => {
-    const planner = await req("GET", `/planner?from=${today}&to=${addDays(today, 31)}`);
+    const planner = await req("GET", `/planner?from=${today}&to=${addDays(today, 32)}`);
     expect(planner.sittings.some((s: Json) => s.examId === ids.exam)).toBe(true);
     expect(planner.lessons.length).toBeGreaterThan(0);
     expect(planner.minutes.planned).toBeGreaterThanOrEqual(90);
@@ -453,6 +458,11 @@ describe.skipIf(!url)("THE ACADEMY · API on disposable PostgreSQL (synthetic da
     const context = { pool, environment: "test" as const, conversationId: null, runId: null, connectionId: connection.id, signal: new AbortController().signal };
     expect(await invokeTool({ ...context, permissions: new Set() }, "academy.book", { view: "overview" })).toMatchObject({ status: "denied" });
     const academy = new Set(["read.academy", "share.academy", "propose.academy"] as const);
+    const schedule = await invokeTool({ ...context, permissions: new Set(academy) }, "academy.book", { view: "planner", from: today, to: addDays(today, 40) });
+    expect(schedule.status).toBe("completed");
+    expect(schedule.output?.data).not.toHaveProperty("missions");
+    expect(JSON.stringify(schedule.output?.data)).not.toMatch(/"(?:prepTaskId|taskId|conflicts)"/u);
+    expect(await invokeTool({ ...context, permissions: new Set(academy) }, "missions.search", { areaId: "universita", activeOnly: true })).toMatchObject({ status: "denied" });
     const book = await invokeTool({ ...context, permissions: new Set(academy) }, "academy.book", { view: "chapter", id: ids.subject });
     expect(book.status, book.message ?? "").toBe("completed");
     expect(book.categories).toContain("academy");

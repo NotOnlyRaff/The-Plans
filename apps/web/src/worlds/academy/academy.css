@@ -12,8 +12,8 @@
   --ivory: #f1e7d2;
   --gold: #b39a6a;
   --ink: #40332e;
-  --ink-soft: color-mix(in srgb, var(--ink), var(--ivory) 32%);
-  --ink-faint: color-mix(in srgb, var(--ink), var(--ivory) 62%);
+  --ink-soft: #624f43;
+  --ink-faint: #705c4c;
   --paper: #f1e7d2;
   --paper-deep: #e6d8bb;
   --paper-line: color-mix(in srgb, var(--ink), transparent 82%);
@@ -68,19 +68,19 @@
 
 /* ── The stage and the book object ─────────────────────────────────────────── */
 .book-stage {
-  --book-h: clamp(520px, calc(100dvh - 17rem), 940px);
+  --book-h: clamp(540px, calc(100dvh - 14rem), 940px);
   --square: 11px;
   position: relative;
   display: flex;
   justify-content: center;
-  padding: 40px 40px 76px;
+  padding: 25px 40px 50px;
   perspective: 2800px;
   perspective-origin: 50% 30%;
 }
 
 .book {
   position: relative;
-  width: min(100%, calc(var(--book-h) * 1.44));
+  width: min(100%, calc(var(--book-h) * 1.59));
   height: var(--book-h);
   transform-style: preserve-3d;
   transition: transform 1.1s cubic-bezier(0.25, 0.1, 0.2, 1);
@@ -605,7 +605,6 @@
 .pt { margin: 0.2rem 0 0.9rem; text-align: center; }
 .pt__kicker { margin: 0 !important; color: var(--bordeaux); font-size: 0.74rem; font-variant: small-caps; letter-spacing: 0.26em; }
 .pt__title:focus,
-.chapter-title__name:focus,
 .desk__heading:focus,
 .lectern__title:focus,
 .cover__name:focus { outline: none; }
@@ -773,33 +772,11 @@
 .titlepage__uni { font-variant: small-caps; letter-spacing: 0.16em; }
 .titlepage__year { color: var(--ink-soft); font-size: 0.92rem; }
 .titlepage__mark { margin-top: 1.4rem !important; color: var(--gold-dark); font-size: 1.3rem; }
-.exlibris__plate {
-  margin: 0.4rem auto 1.2rem;
-  max-width: 21rem;
-  padding: 1.1rem 1.2rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--gold-dark), transparent 30%);
-  outline: 3px double color-mix(in srgb, var(--gold-dark), transparent 50%);
-  outline-offset: 4px;
-  text-align: center;
-}
-.exlibris__ex { margin: 0 !important; color: var(--bordeaux); font-size: 0.8rem; font-variant: small-caps; letter-spacing: 0.3em; }
-.exlibris__name { margin: 0.25rem 0 0 !important; font-size: 1.4rem; font-style: italic; }
 .exlibris__motto { font-style: italic; }
 
-.toc { margin: 0.3rem 0 0.9rem; padding: 0 !important; list-style: none; counter-reset: none; }
-.toc li { display: flex; align-items: center; gap: 0.45rem; }
-.toc a { display: flex; flex: 1; align-items: baseline; gap: 0.35rem; padding: 0.24rem 0; color: var(--ink) !important; text-decoration: none !important; }
-.toc a:hover .toc__label { color: var(--bordeaux); }
-.toc__num { min-width: 1.6rem; color: var(--bordeaux); font-variant-numeric: oldstyle-nums; }
-.toc__label { transition: color 0.12s; }
-.toc__dots { flex: 1; min-width: 1rem; border-bottom: 1.5px dotted color-mix(in srgb, var(--ink), transparent 60%); translate: 0 -0.25em; }
-.toc__folio { min-width: 2rem; color: var(--ink-soft); font-variant-numeric: oldstyle-nums; text-align: right; }
 .toc__nomark { width: 30px; color: var(--ink-faint); text-align: center; }
-.toc--chapters li { min-height: 2.6rem; }
-.contents-title { margin: 0.4rem 0; font-size: 0.82rem; font-variant: small-caps; letter-spacing: 0.24em; text-align: center; color: var(--bordeaux) !important; }
 .search { margin: 0.6rem 0; }
 .search__row { display: flex; gap: 0.4rem; }
-.search--compact .field__label { font-size: 0.7rem; }
 .hits { padding: 0 !important; list-style: none; }
 .hits li { padding: 0.45rem 0; border-bottom: 1px solid var(--paper-line); }
 .hits a { color: var(--warm-black) !important; text-decoration: none !important; }
@@ -837,16 +814,6 @@
 .grades { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
 /* ── Chapters ──────────────────────────────────────────────────────────────── */
-.chapter-title { display: grid; justify-items: center; padding-top: 0.6rem; text-align: center; }
-.chapter-number { position: relative; display: grid; width: 4.2rem; height: 4.2rem; margin-bottom: 0.4rem; place-items: center; color: var(--gold-dark); }
-.chapter-number svg { position: absolute; inset: 0; }
-.chapter-number span { color: var(--bordeaux); font: 500 1.55rem/1 var(--book-serif); letter-spacing: 0.04em; }
-.chapter-title__kind { margin: 0 !important; color: var(--ink-faint); font-size: 0.8rem; font-variant: small-caps; letter-spacing: 0.26em; }
-.chapter-title__name { margin: 0.2rem 0 0.4rem; font-size: 2.1rem; font-weight: 500; line-height: 1.1; outline: none; }
-.chapter-title__objective { max-width: 26rem; font-style: italic; }
-.chapter-title__desc { max-width: 28rem; text-align: left; }
-.chapter-title .facts { width: 100%; text-align: left; }
-.chapter-title .row { justify-content: center; margin-top: 0.6rem; }
 .states { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 
 .topics { margin: 0.3rem 0; padding: 0 !important; list-style: none; }
@@ -858,7 +825,6 @@
 .page .topic__title[aria-expanded="true"] { color: var(--bordeaux); }
 .page select.topic__state { width: auto; max-width: 8.6rem; padding: 0.1rem 0.2rem; font-size: 0.78rem; }
 .topic__counts { margin: 0 0 0 0.15rem !important; }
-.topic--focus > .topic__row { margin: 0 -0.35rem; padding: 0 0.35rem; border-radius: 3px; background: rgb(179 154 106 / 20%); }
 .topic__tools { margin: 0.3rem 0 0.5rem; padding: 0.4rem 0.6rem; border: 1px solid var(--paper-line); border-radius: 3px; background: rgb(255 252 244 / 35%); }
 .official { padding: 0 !important; list-style: none; }
 .official__item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; padding: 0.25rem 0; border-bottom: 1px dotted var(--paper-line); }
@@ -1168,8 +1134,8 @@
 @media (max-width: 900px) {
   .academy-world { width: 100%; padding-top: 0.2rem; }
   .academy-tools { justify-content: center; font-size: 0.85rem; }
-  .book-stage { --book-h: calc(100dvh - 9.5rem); --square: 7px; padding: 14px 6px 22px; }
-  .book { width: min(100%, 40rem); height: max(30rem, var(--book-h)); }
+  .book-stage { --book-h: calc(100dvh - 12rem); --square: 7px; padding: 14px 6px 22px; }
+  .book { width: min(100%, 40rem); height: max(19rem, var(--book-h)); }
   .book[data-phase="closed"] { transform: none; }
   .book[data-phase="opening"] { animation: none; }
   .book-stage[data-single] .book__cover { inset: 0; }

@@ -41,13 +41,3 @@ export function Fleuron({ className = "fleuron" }: { className?: string }) {
     </svg>
   );
 }
-
-/** Large chapter initial with a thin gold frame (drop cap of the chapter opening). */
-export function ChapterNumber({ value }: { value: string }) {
-  return (
-    <span className="chapter-number" aria-hidden="true">
-      <svg viewBox="0 0 64 64" focusable="false"><rect x="3" y="3" width="58" height="58" fill="none" stroke="currentColor" strokeWidth="1" /><rect x="7" y="7" width="50" height="50" fill="none" stroke="currentColor" strokeWidth="0.5" /></svg>
-      <span>{value}</span>
-    </span>
-  );
-}

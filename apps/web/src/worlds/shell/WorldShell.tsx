@@ -60,7 +60,7 @@ export function WorldShell({ world, path, children }: { world: WorldManifest; pa
         <ul>
           {world.sections.filter((section) => ownsBar || section.path).map((section) => (
             <li key={section.path || "portal"}>
-              <a href={worldHref(world.id, section.path)} aria-current={top === section.path ? "page" : undefined}>{section.label}</a>
+              <a href={worldHref(world.id, section.path)} aria-current={top === section.path || section.aliases?.includes(top) ? "page" : undefined}>{section.label}</a>
             </li>
           ))}
         </ul>

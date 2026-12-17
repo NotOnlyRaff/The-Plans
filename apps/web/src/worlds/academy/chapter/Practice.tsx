@@ -119,7 +119,7 @@ function ChapterExams({ subject }: { subject: AcademySubject }) {
       <PageTitle kicker="Esami" id="page-title">Esami del capitolo</PageTitle>
       {!exams.data ? <Loading error={exams.error} /> : exams.data.items.length === 0 ? <Empty>Nessun esame collegato a questo capitolo.</Empty> : exams.data.items.map((e) => <ExamCard key={e.id} exam={e} />)}
       <Disclosure summary="Nuovo esame"><NewExam subjectId={subject.id} /></Disclosure>
-      <p className="note">Tutti gli appelli, con il conto alla rovescia, sono nell’<a href={href("esami")}>Exam Planner</a>.</p>
+      <p className="note">Tutti gli appelli, con il conto alla rovescia, sono in <a href={href("esami")}>Agenda · Appelli</a>.</p>
     </div>
   );
 }

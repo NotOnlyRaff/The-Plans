@@ -104,13 +104,17 @@ function Spread(props: BookProps) {
   useLayoutEffect(() => {
     if (props.pending) return;
     const before = last.current;
+    if (before.key !== props.turnKey) {
+      leftRef.current?.scrollTo(0, 0);
+      rightRef.current?.scrollTo(0, 0);
+    }
     last.current = { key: props.turnKey, index: props.index };
     const shot = snapshot.current;
     snapshot.current = null;
     if (before.key === props.turnKey || !turnRef.current || !shot) return;
     const direction = props.index > before.index ? "forward" : props.index < before.index ? "backward" : null;
     if (!direction) return;
-    if (props.motion !== "full") { fade(turnRef.current, props.motion); return; }
+    if (props.motion !== "full") return;
     // The new pages are already in the DOM (layout effect, before paint): the back of the turning leaf carries the new page.
     const fresh = { left: copyPage(leftRef.current), right: copyPage(rightRef.current) };
     return playTurn(turnRef.current, direction, shot, fresh, props.single);
@@ -228,9 +232,4 @@ function playTurn(layer: HTMLElement, direction: "forward" | "backward", shot: P
   layer.dataset.turning = "true";
   const done = window.setTimeout(() => { layer.replaceChildren(); delete layer.dataset.turning; }, TURN_MS + 40);
   return () => { window.clearTimeout(done); layer.replaceChildren(); delete layer.dataset.turning; };
-}
-
-function fade(layer: HTMLElement, motion: MotionMode) {
-  if (motion === "light") return;
-  layer.closest(".book__spread")?.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }

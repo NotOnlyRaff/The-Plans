@@ -14,9 +14,12 @@ import { testUrl, withChrome } from "./chrome-harness.mjs";
 
 const db = new URL(process.env.THE_PLAN_TEST_DATABASE_URL);
 assert.equal(db.hostname, "127.0.0.1");
-assert.match(db.pathname, /^\/audit/u, "Serve un database temporaneo dedicato (audit*)");
+assert.match(db.pathname, /^\/audit(?:_\w+)?$/u, "Serve un database temporaneo dedicato (audit*)");
 assert.equal(new URL(testUrl).hostname, "127.0.0.1");
 const q = JSON.stringify;
+const ready = await (await globalThis.fetch(new URL("api/ready", testUrl))).json();
+assert.equal(ready.environment, "test");
+assert.equal(ready.database, db.pathname.slice(1));
 const api = new URL("api/world/academy", testUrl).href;
 const book = await seedAcademy(api);
 assert.ok(book.analysis && book.limitsPage && book.exercise, "Libro sintetico incompleto");
@@ -59,16 +62,16 @@ await withChrome("sprint-07-academy", async ({ page, waitFor, cdp, capture }) =>
   await page("document.activeElement?.blur(); true");
   await key("ArrowRight", 39);
   await waitFor("document.querySelector('.book__turn')?.dataset.turning === 'true' && !!document.querySelector('.leaf--forward .page--copy')", "Nessuna foglia in movimento");
-  await waitFor("location.hash.endsWith('/indice')", "La freccia non porta all’indice");
+  await waitFor("location.hash.endsWith('/materie')", "La freccia non porta all’indice");
   await waitFor("!document.querySelector('.book__turn')?.dataset.turning", "La foglia non si ferma");
-  await text("Pagine permanenti");
-  assert.equal(await page("document.querySelectorAll('.toc--chapters li').length >= 6"), true);
+  await text("Trova una materia");
+  assert.equal(await page("document.querySelectorAll('.manage-list li').length >= 6"), true);
   await capture("academy-index", 1440, 900);
 
   // 3 · chapter opening: bookmarks are links with the full name; the current ribbon lies in the gutter
-  await click(".toc--chapters a", "Analisi Matematica I");
+  await click(".manage-list a", "Analisi Matematica I");
   await waitFor(`location.hash.includes(${q(book.analysis)})`, "Capitolo non aperto");
-  await text("Sommario");
+  await text("Materiali e studio");
   await waitFor("!!document.querySelector('.gutter-ribbon')", "Nastro del capitolo assente");
   assert.equal(await page("[...document.querySelectorAll('.book__marks a')].some((a) => a.getAttribute('aria-label') === 'Corso: Programmazione I')"), true, "Segnalibro in pelle senza nome accessibile");
   await capture("academy-chapter", 1440, 900);
@@ -98,7 +101,7 @@ await withChrome("sprint-07-academy", async ({ page, waitFor, cdp, capture }) =>
   await waitFor(`!!localStorage.getItem('the-plan.academy.draft.page.${book.limitsPage}')`, "Copia locale non scritta");
   // Leave before the autosave (the pending save is dropped with the editor), then come back: the local copy is offered.
   await go("indice");
-  await text("Pagine permanenti");
+  await text("Trova una materia");
   await go(`pagina/${book.limitsPage}`);
   await text("C’è una bozza non salvata");
   await click(".notice button", "Ripristina la bozza");
@@ -173,7 +176,7 @@ await withChrome("sprint-07-academy", async ({ page, waitFor, cdp, capture }) =>
   await waitFor("document.querySelector('.academy-world')?.dataset.motion === 'reduced'", "Movimento ridotto ignorato");
   await page("document.activeElement?.blur(); true");
   await key("ArrowRight", 39);
-  await waitFor("location.hash.endsWith('/planner')", "Freccia non gestita");
+  await waitFor("location.hash.endsWith('/agenda')", "Freccia non gestita");
   assert.equal(await page("document.querySelectorAll('.book__turn .leaf').length"), 0, "Foglia 3D con movimento ridotto");
   await capture("academy-reduced-motion", 1440, 900);
   await cdp("Emulation.setEmulatedMedia", { features: [] });
@@ -183,5 +186,18 @@ await withChrome("sprint-07-academy", async ({ page, waitFor, cdp, capture }) =>
   await waitFor("document.querySelector('.academy-world')?.dataset.motion === 'light'", "Versione leggera non ricordata");
   await capture("academy-light", 1440, 900);
   await click(".academy-tools__light");
-  console.log("THE ACADEMY: percorso browser completato.");
+  await go("pagina/00000000-0000-4000-8000-000000000000");
+  await text("Pagina non trovata");
+  await click(".page a", "Torna alle materie");
+  await waitFor("!!document.querySelector('.manage-list')", "Ritorno dalla pagina mancante");
+  await go("capitolo/" + book.analysis);
+  await waitFor("!!document.querySelector('.subject-opening button.primary')", "Apertura materia");
+  await page("document.querySelector('.subject-opening button.primary').focus(); document.activeElement.click()");
+  await waitFor("document.activeElement?.matches('.wms-title-input')", "Focus sul titolo della missione");
+  await page("[...document.querySelectorAll('.wms-sheet button:enabled')].at(-1).focus()");
+  await key("Tab", 9);
+  assert.ok(await page("!!document.activeElement?.closest('.wms-sheet')"), "Focus uscito dalla scheda");
+  await key("Escape", 27);
+  await waitFor("document.activeElement?.matches('.subject-opening button.primary')", "Focus non ripristinato");
+  console.log("THE ACADEMY: percorso browser completato, inclusi pagina mancante e focus della scheda.");
 });

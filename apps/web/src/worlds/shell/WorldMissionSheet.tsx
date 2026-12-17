@@ -65,6 +65,7 @@ export function buildMissionPatchPayload(
   worldAreaId: string,
   versionOverride?: number,
   initialProjectId?: string | null,
+  initialTopicId?: string | null,
 ): TaskInput {
   const dueOnValue = draft.dueOn.trim() || null;
   const scheduledOnValue = draft.scheduledOn.trim() || null;
@@ -86,6 +87,7 @@ export function buildMissionPatchPayload(
     return {
       ...base,
       areaId: worldAreaId,
+      ...(initialTopicId ? { topicId: initialTopicId } : {}),
       ...(initialProjectId ? { projectId: initialProjectId } : {}),
       ...(dueOnValue ? { dueOn: dueOnValue } : {}),
       ...(scheduledOnValue ? { scheduledOn: scheduledOnValue } : {}),
@@ -111,6 +113,8 @@ export function buildMissionPatchPayload(
 interface WorldMissionSheetProps {
   world: WorldManifest;
   taskParam: string;
+  initialTitle?: string;
+  initialTopicId?: string | null;
   initialProjectId?: string | null;
   onClose: () => void;
   onOpenTask: (taskId: string) => void;
@@ -120,6 +124,8 @@ interface WorldMissionSheetProps {
 export function WorldMissionSheet({
   world,
   taskParam,
+  initialTitle = "",
+  initialTopicId,
   initialProjectId = null,
   onClose,
   onOpenTask,
@@ -127,6 +133,9 @@ export function WorldMissionSheet({
 }: WorldMissionSheetProps) {
   const isNew = taskParam === "new";
   const { data: loadedTask, loading, error: loadError } = useMissionData<TaskDetail>(isNew ? null : `/tasks/${taskParam}`);
+  const topicId = isNew ? initialTopicId : loadedTask?.topicId;
+  const topic = topicId ? world.missionTopic?.(topicId) : undefined;
+  const topicInfo = useMissionData<{ title: string }>(topic?.endpoint ?? null);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const [saveState, setSaveState] = useState("");
@@ -137,7 +146,28 @@ export function WorldMissionSheet({
   }
 
   useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (!dialog || dialog.contains(document.activeElement)) return;
+      (dialog.querySelector<HTMLElement>(".wms-title-input") ?? dialog).focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [taskParam, loadedTask?.id]);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      const dialog = dialogRef.current;
+      if (event.key === "Tab" && dialog) {
+        const controls = Array.from(dialog.querySelectorAll<HTMLElement>("button:enabled, input:enabled, textarea:enabled, select:enabled, a[href], summary"))
+          .filter((el) => el.getClientRects().length > 0 && el.tabIndex >= 0);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (!dialog.contains(document.activeElement) || document.activeElement === dialog ||
+            document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -161,6 +191,7 @@ export function WorldMissionSheet({
     >
       <section
         ref={dialogRef}
+        tabIndex={-1}
         className="wms-sheet"
         role="dialog"
         aria-modal="true"
@@ -193,6 +224,11 @@ export function WorldMissionSheet({
             world={world}
             task={isNew ? null : loadedTask!}
             initialProjectId={initialProjectId}
+            initialTopicId={initialTopicId}
+            initialTitle={initialTitle}
+            topicLink={topic && <a className="wms-subtle-link" href={topic.href}>
+              Argomento · {topicInfo.data?.title ?? (topicInfo.error ? "Non disponibile" : "Caricamento…")}
+            </a>}
             titleId={titleId}
             saveState={saveState}
             onSaveState={setSaveState}
@@ -210,6 +246,9 @@ function SheetEditor({
   world,
   task,
   initialProjectId,
+  initialTopicId,
+  initialTitle,
+  topicLink,
   titleId,
   saveState,
   onSaveState,
@@ -220,6 +259,9 @@ function SheetEditor({
   world: WorldManifest;
   task: TaskDetail | null;
   initialProjectId?: string | null;
+  initialTopicId?: string | null;
+  initialTitle: string;
+  topicLink?: React.ReactNode;
   titleId: string;
   saveState: string;
   onSaveState: (value: string) => void;
@@ -228,7 +270,7 @@ function SheetEditor({
   onNotice?: (message: string) => void;
 }) {
   const isNew = !task;
-  const [title, setTitle] = useState(task?.title ?? "");
+  const [title, setTitle] = useState(task?.title ?? initialTitle);
   const [description, setDescription] = useState(task?.description ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "TODO");
@@ -289,6 +331,7 @@ function SheetEditor({
       world.areaId,
       versionOverride,
       initialProjectId,
+      initialTopicId,
     );
 
     try {
@@ -431,6 +474,7 @@ function SheetEditor({
           </div>
         </div>
 
+        {topicLink}
         <div className="wms-title-row">
           <button
             type="button"

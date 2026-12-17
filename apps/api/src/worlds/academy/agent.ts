@@ -120,7 +120,7 @@ export function registerAcademyAgent() {
   registerWorldProposalHandler(handler);
   registerTool({
     name: "academy.book",
-    description: "THE ACADEMY: il Libro della conoscenza del proprietario. view=overview (profilo, capitoli, statistiche), chapter (capitolo con argomenti, stati di apprendimento dichiarati, programma ufficiale ed esami), career (carriera: esami superati, CFU, media con criterio esplicito), planner (lezioni, sessioni, appelli e missioni in un intervallo), analytics (tempo registrato vs pianificato, stati dichiarati, verifiche). Nessun dato è stimato: ciò che manca è indicato.",
+    description: "THE ACADEMY: il Libro della conoscenza del proprietario. view=overview (profilo, capitoli, statistiche), chapter (capitolo con argomenti, stati di apprendimento dichiarati, programma ufficiale ed esami), career (carriera: esami superati, CFU, media con criterio esplicito), planner (lezioni, sessioni e appelli in un intervallo. Per le missioni aperte usa missions.search con areaId=universita e activeOnly=true), analytics (tempo registrato vs pianificato, stati dichiarati, verifiche). Nessun dato è stimato: ciò che manca è indicato.",
     category: "read", permissions: ["read.academy"], persistentEffects: "none", requiresConfirmation: false, modelCallable: true, maxResults: 60,
     params: s.object({ view: s.enum(["overview", "chapter", "career", "planner", "analytics"] as const), id: s.optional(s.uuid()), from: s.optional(s.date()), to: s.optional(s.date()) }),
     parameters: { view: "overview|chapter|career|planner|analytics", id: "uuid del capitolo (view=chapter, facoltativo per analytics)", from: "AAAA-MM-GG", to: "AAAA-MM-GG" },
@@ -149,7 +149,15 @@ export function registerAcademyAgent() {
           };
         }
         if (args.view === "career") return { data: await career(db), sources: [] };
-        if (args.view === "planner") return { data: await analytics.planner(db, args.from ?? romeToday(), args.to ?? args.from ?? romeToday()), sources: [] };
+        if (args.view === "planner") {
+          const schedule = await analytics.studySchedule(db, args.from ?? romeToday(), args.to ?? args.from ?? romeToday());
+          // Only missions.search can share mission data with the model, under its own permissions.
+          const sessions = schedule.sessions.map(({ id, subjectId, subjectTitle, topicTitle, kind, goal, plannedStart, plannedDate, plannedMinutes, startedAt, status, activeSeconds }) =>
+            ({ id, subjectId, subjectTitle, topicTitle, kind, goal, plannedStart, plannedDate, plannedMinutes, startedAt, status, activeSeconds }));
+          const sittings = schedule.sittings.map(({ id, examTitle, subjectTitle, onDate, startsAt, certainty, bookingDeadline, booking, status }) =>
+            ({ id, examTitle, subjectTitle, onDate, startsAt, certainty, bookingDeadline, booking, status }));
+          return { data: { ...schedule, sessions, sittings }, sources: [] };
+        }
         return { data: await analytics.analytics(db, args.from, args.to, args.id ?? null), sources: [] };
       }).catch(toolError);
     },

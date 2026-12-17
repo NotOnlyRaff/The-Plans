@@ -51,7 +51,7 @@ export function ReviewSession({ subjectId, subjects }: { subjectId: string | nul
           <p className="big-number">{total}</p>
           <p className="center">{total ? "ripassi registrati in questa sessione" : "Nessuna flashcard da ripassare oggi."}</p>
           {total > 0 && <p className="center small">{gradeKeys.filter((g) => done[g]).map((g) => `${gradeLabel[g]}: ${done[g]}`).join(" · ")}</p>}
-          <p className="center"><a className="button" href={subjectId ? href(chapterPath(subjectId, "review")) : href("planner")}>Torna al libro</a></p>
+          <p className="center"><a className="button" href={subjectId ? href(chapterPath(subjectId, "review")) : href("agenda")}>Torna al libro</a></p>
         </div>
       ) : (
         <>

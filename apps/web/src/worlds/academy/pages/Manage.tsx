@@ -9,11 +9,14 @@ import { QuickChapter } from "./Front";
 import type { Ctx, Spread } from "./types";
 
 /** Sprint 07 · bookmark and chapter management, archive and imports. Removing a bookmark never removes its chapter. */
-export const manageSpread = (ctx: Ctx): Spread => ({ left: <ChapterList ctx={ctx} />, right: <ChapterEditor ctx={ctx} />, heads: ["Segnalibri e materie", "Scheda del capitolo"] });
+export const manageSpread = (ctx: Ctx): Spread => ({ left: <ChapterList ctx={ctx} />, right: <ChapterEditor ctx={ctx} />, heads: ["Materie", ctx.query.has("capitolo") ? "Gestione" : "Nuovo capitolo"] });
 export const archiveSpread = (ctx: Ctx): Spread => ({ left: <Archived />, right: <Importer ctx={ctx} />, heads: ["Archivio", "Importazioni"] });
 
 function ChapterList({ ctx }: { ctx: Ctx }) {
-  const selected = ctx.query.get("capitolo") ?? ctx.subjects[0]?.id;
+  const selected = ctx.query.get("capitolo");
+  const [filter, setFilter] = useState("");
+  const [ordering, setOrdering] = useState(false);
+  const matches = new Set(ctx.subjects.filter((s) => s.title.toLocaleLowerCase("it").includes(filter.trim().toLocaleLowerCase("it"))));
   const reorder = (index: number, delta: number) => {
     const ids = ctx.subjects.map((s) => s.id);
     const j = index + delta;
@@ -23,37 +26,45 @@ function ChapterList({ ctx }: { ctx: Ctx }) {
   };
   return (
     <div>
-      <PageTitle kicker="Segnalibri e materie" id="page-title">I capitoli del libro</PageTitle>
+      <PageTitle kicker="Indice del libro" id="page-title">Materie</PageTitle>
       {ctx.subjects.length === 0 && <Empty>Nessun capitolo attivo.</Empty>}
+      {ctx.subjects.length > 0 && <Field label="Trova una materia"><input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Cerca per titolo" /></Field>}
+      {filter && !matches.size && <Empty>Nessuna materia trovata.</Empty>}
+      <div className="row">
+        <a className="add-subject" href={href("materie", { nuova: "1" })}>+ Aggiungi materia</a>
+        {!filter && ctx.subjects.length > 1 && <button type="button" className="link" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? "Fine riordino" : "Riordina"}</button>}
+      </div>
       <ol className="manage-list">
-        {ctx.subjects.map((s, i) => (
+        {ctx.subjects.map((s, i) => matches.has(s) && (
           <li key={s.id} aria-current={s.id === selected ? "true" : undefined}>
             {s.bookmark ? <BookmarkSwatch subject={{ ...s, bookmark: s.bookmark }} /> : <span className="toc__nomark" title="Senza segnalibro">—</span>}
-            <a href={href("segnalibri", { capitolo: s.id })}>{s.title}</a>
+            <a href={href(chapterPath(s.id))}>{s.title}</a>
             <span className="muted small">{subjectKindLabel[s.kind]}{s.bookmark && !s.bookmark.visible ? " · segnalibro nascosto" : ""}</span>
-            <span className="manage-list__order">
-              <Action className="icon" label="↑" run={() => reorder(i, -1)} disabled={i === 0} />
-              <Action className="icon" label="↓" run={() => reorder(i, 1)} disabled={i === ctx.subjects.length - 1} />
-            </span>
+            <a className="manage-edit" aria-label={`Gestisci ${s.title}`} href={href("materie", { capitolo: s.id })}>Gestisci</a>
+            {ordering && !filter && <span className="manage-list__order">
+              <Action className="icon" label={<>↑<span className="sr-only">Sposta {s.title} in alto</span></>} run={() => reorder(i, -1)} disabled={i === 0} />
+              <Action className="icon" label={<>↓<span className="sr-only">Sposta {s.title} in basso</span></>} run={() => reorder(i, 1)} disabled={i === ctx.subjects.length - 1} />
+            </span>}
           </li>
         ))}
       </ol>
-      <Section title="Nuovo capitolo"><QuickChapter /></Section>
-      <p className="note">Un capitolo può essere una materia, un argomento, un corso, un percorso, una lingua o una raccolta: serve solo il nome. Le funzioni specifiche delle lingue arriveranno in seguito.</p>
+      <p className="note"><a href={href("archivio")}>Archivio e import</a></p>
     </div>
   );
 }
 
 function ChapterEditor({ ctx }: { ctx: Ctx }) {
-  const id = ctx.query.get("capitolo") ?? ctx.subjects[0]?.id;
+  const id = ctx.query.get("capitolo") ?? (ctx.route.startsWith("segnalibri") ? ctx.subjects[0]?.id : undefined);
   const subject = useAcademy<AcademySubject>(id ? `/subjects/${id}` : null);
   const periods = useAcademy<{ items: AcademyPeriod[] }>("/periods");
-  if (!id) return <Empty>Crea un capitolo per configurarne il segnalibro.</Empty>;
+  if (!id) return <div><PageTitle kicker="Nuovo capitolo">Aggiungi materia</PageTitle><QuickChapter />
+    <p className="note">Puoi anche raccogliere corsi, lingue e percorsi di studio. Scegli Gestisci accanto a una materia per personalizzarne il segnalibro.</p></div>;
   if (!subject.data) return <Loading error={subject.error} />;
   const s = subject.data;
   return (
     <div key={`${s.id}:${s.version}:${s.bookmark?.version ?? 0}`}>
-      <PageTitle kicker="Scheda del capitolo">{s.title}</PageTitle>
+      <PageTitle kicker="Gestione della materia">{s.title}</PageTitle>
+      <p className="row"><a href={href(chapterPath(s.id))}>Apri materia</a><a href={href("materie")}>Chiudi gestione</a></p>
       <Form submit="Salva il capitolo" reset={false} onSubmit={(d) => academySend(`/subjects/${s.id}`, "PUT", {
         expectedVersion: s.version, title: val(d, "title"), kind: val(d, "kind"), description: val(d, "description") ?? "", color: val(d, "color"), symbol: val(d, "symbol") ?? "",
         teacher: val(d, "teacher") ?? "", credits: num(d, "credits") ?? null, objective: val(d, "objective") ?? "", periodId: val(d, "periodId") ?? null, status: val(d, "status"),
@@ -102,8 +113,7 @@ function ChapterEditor({ ctx }: { ctx: Ctx }) {
       </Section>
       <Section title="Altre azioni">
         <p className="row">
-          <a href={href(chapterPath(s.id))}>Apri il capitolo</a>
-          <Action className="link" label="Duplica la struttura" run={async () => { const c = await academySend<{ id: string }>(`/subjects/${s.id}/duplicate`, "POST", {}); window.location.hash = href("segnalibri", { capitolo: c.id }); }} />
+          <Action className="link" label="Duplica la struttura" run={async () => { const c = await academySend<{ id: string }>(`/subjects/${s.id}/duplicate`, "POST", {}); window.location.hash = href("materie", { capitolo: c.id }); }} />
           <Action className="link danger" label="Archivia" run={() => academySend(`/subjects/${s.id}/archive`, "POST", { archived: true, version: s.version })} />
         </p>
         <p className="note">Archiviare conserva tutto e toglie il capitolo dal libro; lo ritrovi nell’Archivio.</p>
