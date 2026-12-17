@@ -4,7 +4,7 @@ import { RequestError } from "../../../missions/missionClient";
 import { worldHref } from "../../registry";
 import { bodyGet, bodySend, formatDuration, useBody } from "../api";
 import { useTicker } from "../hooks";
-import { ExercisePicker } from "./WorkoutArchitect";
+import { ExercisePicker } from "../exercises/ExercisePicker";
 
 const indexKey = (id: string) => `the-plan.body.live.${id}`;
 
@@ -54,7 +54,7 @@ export function LiveWorkout({ id, navigate }: { id: string; navigate: (path: str
     <div className="live">
       <header className="live__head">
         <div>
-          <p className="eyebrow">{({ planned: "Pronto", paused: "In pausa", in_progress: "In corso", completed: "Concluso", abandoned: "Interrotto", skipped: "Saltato" } as Record<string, string>)[s.status] ?? s.status}</p>
+          <p className="kicker">{({ planned: "Pronto", paused: "In pausa", in_progress: "In corso", completed: "Concluso", abandoned: "Interrotto", skipped: "Saltato" } as Record<string, string>)[s.status] ?? s.status}</p>
           <h1 id="page-title" tabIndex={-1}>{s.title}</h1>
         </div>
         <div className="live__clock" aria-label="Tempo attivo" role="timer">{formatDuration(elapsed)}</div>
@@ -88,12 +88,12 @@ export function LiveWorkout({ id, navigate }: { id: string; navigate: (path: str
       {(s.status === "in_progress" || s.status === "paused") && (
         <div className="live__controls">
           {s.status === "in_progress" ? <button onClick={() => void act("pause")}>Pausa</button> : <button className="primary" onClick={() => void act("resume")}>Riprendi</button>}
-          <button className="primary" onClick={() => setFinishing(true)}>Concludi</button>
+          <button onClick={() => setFinishing(true)}>Concludi</button>
           <button className="danger" onClick={() => void act("abandon")}>Interrompi</button>
         </div>
       )}
       {finishing && <FinishForm onCancel={() => setFinishing(false)} onFinish={(effort, notes) => void act("complete", { perceivedEffort: effort, notes }).then(() => { setFinishing(false); localStorage.removeItem(indexKey(id)); })} />}
-      {s.status === "completed" && <p className="body-note">Allenamento salvato nello storico. <a href={worldHref("body", "storico")}>Vai allo storico</a> · <button className="link" onClick={() => navigate("")}>Torna al portale</button></p>}
+      {s.status === "completed" && <p className="body-note">Allenamento salvato nello storico. <a href={worldHref("body", "schede", { vista: "storico" })}>Vai allo storico</a> · <button className="link" onClick={() => navigate("")}>Torna al Corpo 3D</button></p>}
     </div>
   );
 }
@@ -143,7 +143,7 @@ function ExercisePanel({ item, session, onRest, onError }: { item: BodySessionEx
 
   return (
     <section className="live__exercise" aria-labelledby={`ex-${item.id}`}>
-      <p className="eyebrow">{item.blockLabel || "Esercizio"} {item.position}{item.substitutedFrom ? ` · sostituisce ${item.substitutedFrom}` : ""}</p>
+      <p className="kicker">{item.blockLabel || "Esercizio"} {item.position}{item.substitutedFrom ? ` · sostituisce ${item.substitutedFrom}` : ""}</p>
       <h2 id={`ex-${item.id}`}><a href={worldHref("body", `esercizi/${item.exerciseId}`)}>{item.nameIt}</a></h2>
       <p className="live__target">{target || "Parametri liberi"}{p.restSeconds ? ` · recupero ${p.restSeconds}s` : ""}</p>
       {p.notes && <p className="body-note">{p.notes}</p>}

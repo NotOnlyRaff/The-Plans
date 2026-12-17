@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { BodyExerciseHistory, BodyOverview, BodySessionSummary } from "@the-plan/contracts/world-body";
 import { worldHref } from "../../registry";
 import { formatDate, formatDuration, useBody } from "../api";
-import { LineChart, num as kg } from "./charts";
+import { chartWidth, LineChart, num as kg } from "./charts";
 
 /** Monday (local) of the last n weeks, oldest first, as YYYY-MM-DD: a week without completed sessions is a real 0, shown as an empty slot. */
 function lastWeeks(n: number) {
@@ -17,7 +17,7 @@ function lastWeeks(n: number) {
 const statusText: Record<string, string> = { planned: "Pianificata", in_progress: "In corso", paused: "In pausa", completed: "Completata", abandoned: "Interrotta", skipped: "Saltata" };
 
 /**
- * Sprint 07 · Performance History: real logged values, estimates labelled as such, planned vs executed, missing ≠ zero.
+ * Sprint 07 / 07.15 · «Storico & Sessioni», the second view of Schede: real logged values, estimates labelled as such, planned vs executed, missing ≠ zero.
  * No global "health score": THE BODY shows facts, not a judgement.
  */
 export function History({ query, navigate }: { query: URLSearchParams; navigate: (path: string, params?: Record<string, string | undefined>) => void }) {
@@ -31,7 +31,6 @@ export function History({ query, navigate }: { query: URLSearchParams; navigate:
   const maxSets = Math.max(1, ...weeks.map((w) => w.sets));
   return (
     <div className="history">
-      <header className="body-head"><h1 id="page-title" tabIndex={-1}>Storico</h1></header>
       {o && (
         <section className="stats" aria-label="Ultime settimane">
           <div className="stat"><strong>{o.sessions.completed}</strong><span>allenamenti completati</span></div>
@@ -49,7 +48,7 @@ export function History({ query, navigate }: { query: URLSearchParams; navigate:
             )}
           </figure>
           {o.regionSets.length > 0 && (
-            <figure className="regions"><figcaption>Serie per regione (28 giorni, muscoli principali)</figcaption>
+            <figure className="weeks region-sets"><figcaption>Serie per regione (28 giorni, muscoli principali)</figcaption>
               <ul>{o.regionSets.map((r) => <li key={r.regionId}><span>{r.nameIt}</span><b>{r.sets}</b></li>)}</ul>
             </figure>
           )}
@@ -60,13 +59,14 @@ export function History({ query, navigate }: { query: URLSearchParams; navigate:
           <h2>Esercizi</h2>
           <input type="search" placeholder="Filtra" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtra esercizi con storico" />
           {trained.data?.items.length === 0 && <p className="empty">Ancora nessuna serie registrata.</p>}
-          <ul className="trained">
+          <ul className="lines">
             {trained.data?.items.filter((t) => t.nameIt.toLocaleLowerCase("it").includes(filter.toLocaleLowerCase("it"))).map((t) => (
-              <li key={t.id}><button aria-current={exercise === t.id ? "true" : undefined} onClick={() => navigate("storico", { esercizio: t.id })}>{t.nameIt} <small>{t.sessions} sessioni · ultima {formatDate(t.last)}</small></button></li>
+              <li key={t.id}><button aria-current={exercise === t.id ? "true" : undefined} onClick={() => navigate("schede", { vista: "storico", esercizio: exercise === t.id ? undefined : t.id })}>{t.nameIt} <small>{t.sessions === 1 ? "1 sessione" : `${t.sessions} sessioni`} · ultima {formatDate(t.last)}</small></button></li>
             ))}
           </ul>
         </section>
         <section aria-label="Dettaglio">
+          {exercise && <a className="back" href={worldHref("body", "schede", { vista: "storico" })}>← Tutte le sessioni</a>}
           {exercise ? <ExerciseHistoryView id={exercise} /> : <SessionList items={sessions.data?.items ?? []} />}
         </section>
       </div>
@@ -79,9 +79,9 @@ function SessionList({ items }: { items: BodySessionSummary[] }) {
     <>
       <h2>Sessioni</h2>
       {items.length === 0 && <p className="empty">Nessuna sessione.</p>}
-      <ul className="session-list">
+      <ul className="rows">
         {items.map((s) => (
-          <li key={s.id} className={`is-${s.status}`}><a href={worldHref("body", `allenamento/${s.id}`)}>
+          <li key={s.id}><a href={worldHref("body", `allenamento/${s.id}`)}>
             <strong>{s.title}</strong><span>{statusText[s.status]} · {s.startedAt ? formatDate(s.startedAt) : s.plannedFor ? `previsto ${formatDate(s.plannedFor)}` : "senza data"}{s.activeSeconds ? ` · ${formatDuration(s.activeSeconds)}` : ""}{s.programVersion ? ` · da scheda v${s.programVersion}` : ""}</span>
           </a></li>
         ))}
@@ -101,7 +101,7 @@ function ExerciseHistoryView({ id }: { id: string }) {
       <h2><a href={worldHref("body", `esercizi/${id}`)}>{h.data.nameIt}</a></h2>
       {pts.length === 0 ? <p className="empty">Nessuna serie registrata per questo esercizio.</p> : (
         <figure className="chart">
-          <LineChart dates={pts.map((p) => p.date)} unit="kg"
+          <LineChart dates={pts.map((p) => p.date)} unit="kg" width={chartWidth()}
             label={`Carico massimo per sessione: ${loads.map((p) => `${formatDate(p.date)} ${kg(p.bestLoadKg!)} kg`).join(", ") || "nessun carico registrato"}`}
             series={[
               { key: "estimate", className: "line-chart__estimate", hollow: true, values: pts.map((p) => p.estimated1rmKg), title: (i, v) => `${formatDate(pts[i]!.date)} · 1RM stimato ≈ ${kg(v)} kg (stima)` },
@@ -110,12 +110,12 @@ function ExerciseHistoryView({ id }: { id: string }) {
           <figcaption><span className="legend legend--real">Carico massimo reale</span> <span className="legend legend--estimate">1RM stimato (Epley, solo da serie 1–10 rip.): è una stima</span></figcaption>
         </figure>
       )}
-      <table className="history-table">
+      <div className="table-scroll"><table className="history-table">
         <thead><tr><th scope="col">Data</th><th scope="col">Serie</th><th scope="col">Carico max</th><th scope="col">Rip. max</th><th scope="col">Volume</th><th scope="col">1RM stimato</th></tr></thead>
         <tbody>{pts.slice().reverse().map((p) => (
           <tr key={p.sessionId}><td><a href={worldHref("body", `allenamento/${p.sessionId}`)}>{formatDate(p.date)}</a></td><td>{p.sets}</td><td>{p.bestLoadKg !== null ? `${kg(p.bestLoadKg)} kg` : "—"}</td><td>{p.bestReps ?? "—"}</td><td>{p.volumeKg !== null ? `${kg(p.volumeKg)} kg` : "—"}</td><td>{p.estimated1rmKg !== null ? `≈ ${kg(p.estimated1rmKg)} kg` : "—"}</td></tr>
         ))}</tbody>
-      </table>
+      </table></div>
       <p className="body-note">«—» significa non registrato, non zero.</p>
       {h.data.missing.length > 0 && (
         <section aria-label="Sessioni senza dati"><h3>Pianificato ma non registrato</h3>

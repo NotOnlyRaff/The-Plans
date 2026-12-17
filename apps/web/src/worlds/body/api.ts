@@ -55,11 +55,3 @@ export function formatDuration(seconds: number) {
   const h = Math.floor(seconds / 3600); const m = Math.floor((seconds % 3600) / 60); const s = seconds % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
-
-/** Eco mode (no 3D, fewer effects) persists locally; reduced motion is always honoured. */
-export function ecoMode() {
-  return localStorage.getItem("the-plan.body.eco") === "1";
-}
-export function setEcoMode(on: boolean) {
-  localStorage.setItem("the-plan.body.eco", on ? "1" : "0");
-}

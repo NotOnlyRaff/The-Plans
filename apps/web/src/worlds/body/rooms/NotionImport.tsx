@@ -1,8 +1,7 @@
 import { useState } from "react";
-import type { BodyImportPreview, BodyImportResult } from "@the-plan/contracts/world-body";
+import type { BodyAnatomy, BodyImportPreview, BodyImportResult } from "@the-plan/contracts/world-body";
 import { RequestError } from "../../../missions/missionClient";
 import { worldHref } from "../../registry";
-import type { BodyAnatomy } from "@the-plan/contracts/world-body";
 import { bodySend, useBody } from "../api";
 
 interface ExportFile { path: string; content: string; encoding?: "base64" }
@@ -49,8 +48,8 @@ export function NotionImport() {
     catch (e) { setError(e instanceof RequestError ? e.message : "Importazione non riuscita."); } finally { setBusy(false); }
   };
   return (
-    <div className="import">
-      <header className="body-head"><h1 id="page-title" tabIndex={-1}>Importa da Notion</h1></header>
+    <div className="narrow">
+      <header className="body-head"><div><a className="back" href={worldHref("body", "schede")}>← Schede</a><h1 id="page-title" tabIndex={-1}>Importa da Notion</h1></div></header>
       <ol className="steps">
         <li>In Notion apri il database degli esercizi e scegli <em>Esporta → Markdown e CSV</em>, includendo le sottopagine e i file.</li>
         <li>Estrai l’archivio e seleziona qui la cartella. La lettura avviene sul tuo computer.</li>
@@ -66,7 +65,7 @@ export function NotionImport() {
         <section aria-label="Anteprima">
           <h2>Anteprima: {preview.exercises.length} esercizi</h2>
           <ul className="warnings">{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-          <table className="import-table">
+          <div className="table-scroll"><table className="import-table">
             <thead><tr><th scope="col">Esercizio</th><th scope="col">Azione</th><th scope="col">Muscoli riconosciuti</th><th scope="col">Non riconosciuti</th><th scope="col">Note / file</th></tr></thead>
             <tbody>{preview.exercises.map((e) => (
               <tr key={e.externalId} className={`is-${e.action}`}>
@@ -74,7 +73,7 @@ export function NotionImport() {
                 <td>{e.mappedStructures.map((id) => names.get(id) ?? id).join(", ") || "—"}</td><td>{e.unmapped.join(", ") || "—"}</td><td>{e.hasPrivateNotes ? "note private" : ""}{e.files.length ? ` · ${e.files.length} immagini` : ""}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
           <div className="actions"><button onClick={() => void bodySend(`/import/notion/${preview.runId}/cancel`, "POST").then(() => setPreview(null))}>Annulla</button><button className="primary" disabled={busy} onClick={() => void apply()}>Importa</button></div>
         </section>
       )}
