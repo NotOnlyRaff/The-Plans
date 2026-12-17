@@ -1,44 +1,47 @@
 import { useState } from "react";
-import type { AcademyOverview, AcademyProfile, AcademySearchHit } from "@the-plan/contracts/world-academy";
-import { academySend, daysBetween, formatDate, romeToday, subjectKindLabel, useAcademy } from "../api";
-import { BookmarkSwatch } from "../book/Bookmarks";
-import { chapterPath, folios, frontPages, spreads } from "../book/locations";
+import type { AcademyOverview, AcademyPage, AcademyProfile, AcademySearchHit } from "@the-plan/contracts/world-academy";
+import { academySend, formatDate, romeToday, subjectKindLabel, useAcademy } from "../api";
+import { chapterPath } from "../book/locations";
 import { Fleuron } from "../book/Ornaments";
 import { Empty, Field, Form, href, Loading, PageTitle, Pill, Select, Section, val, num } from "../ui";
 import type { Ctx, Spread } from "./types";
 
-/** Sprint 07 · THE ACADEMY front matter: frontispiece, general index, search. */
+/** Sprint 07 · THE ACADEMY front matter: frontispiece, recent pages and search. */
 export const frontispiece = (ctx: Ctx): Spread => ({ left: <ExLibris overview={ctx.overview} />, right: <TitlePage profile={ctx.overview.profile} />, heads: ["Frontespizio", "THE ACADEMY"] });
-export const generalIndex = (ctx: Ctx): Spread => ({ left: <FrontIndex ctx={ctx} />, right: <ChapterIndex ctx={ctx} />, heads: ["Indice generale", "Capitoli"] });
 export const searchSpread = (ctx: Ctx): Spread => ({ left: <SearchForm q={ctx.query.get("q") ?? ""} />, right: <SearchResults q={ctx.query.get("q") ?? ""} ctx={ctx} />, heads: ["Ricerca", "Risultati"] });
 
+export const readingKey = "the-plan.academy.reading";
+
 function ExLibris({ overview }: { overview: AcademyOverview }) {
-  const live = overview.liveSession;
+  const subjects = new Map(overview.subjects.map((s) => [s.id, s.title]));
+  const [readId] = useState(() => sessionStorage.getItem(readingKey));
+  const recent = overview.recentPages.filter((p) => subjects.has(p.subjectId));
+  const known = recent.find((p) => p.id === readId);
+  const saved = useAcademy<AcademyPage>(readId && !known ? `/pages/${encodeURIComponent(readId)}` : null);
+  const read = known ?? (saved.data && !saved.data.archivedAt && subjects.has(saved.data.subjectId) ? saved.data : undefined);
+  const last = read ?? recent[0];
+  const others = recent.filter((p) => p.id !== last?.id).slice(0, 4);
   const next = overview.upcomingSittings[0];
   return (
-    <div className="exlibris">
-      <div className="exlibris__plate">
-        <p className="exlibris__ex">Ex libris</p>
-        <p className="exlibris__name">{overview.profile.displayName || "Il proprietario di questo libro"}</p>
-        <Fleuron />
-        {overview.profile.motto ? <p className="exlibris__motto">«{overview.profile.motto}»</p> : <p className="muted">Puoi scrivere qui una frase che ti accompagni, dal frontespizio.</p>}
-      </div>
-      <Section title="Il libro, oggi">
-        <dl className="facts">
-          <div><dt>Capitoli</dt><dd>{overview.book.chapters}</dd></div>
-          <div><dt>Pagine scritte</dt><dd>{overview.book.pages}</dd></div>
-          <div><dt>Fogli del blocco</dt><dd>{overview.book.leaves}</dd></div>
-          <div><dt>Flashcard da ripassare</dt><dd>{overview.dueFlashcards}</dd></div>
-        </dl>
-        <p className="note">Lo spessore del libro cresce con i capitoli e le pagine che scrivi davvero.</p>
-      </Section>
-      {live && <p className="live-strip"><Pill tone="wine">{live.status === "paused" ? "In pausa" : "In corso"}</Pill> Sessione di studio{live.subjectTitle ? ` · ${live.subjectTitle}` : ""} — <a href={href("sessione")}>riprendi</a></p>}
-      {next && <p className="note">Prossimo appello: <a href={href("esami")}>{next.examTitle}</a>, {next.onDate ? `${formatDate(next.onDate, "long")} (tra ${daysBetween(romeToday(), next.onDate)} giorni)` : "data non nota"}{next.certainty !== "confirmed" ? ` · data ${next.certainty === "provisional" ? "provvisoria" : "stimata"}` : ""}.</p>}
-      {overview.recentPages.length > 0 && (
-        <Section title="Riprendi da">
-          <ul className="plain">{overview.recentPages.map((p) => <li key={p.id}><a href={href(`pagina/${p.id}`)}>{p.title}</a> <span className="muted">· {formatDate(p.updatedAt)}</span></li>)}</ul>
-        </Section>
-      )}
+    <div className="reading-start">
+      <PageTitle kicker="Il libro della conoscenza" id="page-title">
+        {last ? "Riprendi da dove eri" : subjects.size ? "Da dove iniziamo?" : "La tua prima materia"}
+      </PageTitle>
+      {saved.error && <p role="status">L’ultima pagina letta non è disponibile. Scegli un altro appunto.</p>}
+      {saved.loading ? <Loading /> : !subjects.size ? <><p>Ogni materia apre un capitolo in cui raccogliere argomenti, appunti e materiali.</p><QuickChapter /></> :
+        last ? (
+          <a className="resume-page" href={href(`pagina/${last.id}`)}>
+            <span>{subjects.get(last.subjectId)}</span>
+            <strong>{last.title}</strong>
+            <span>Modificato il {formatDate(last.updatedAt, "long")}</span>
+            <b>Riprendi la lettura →</b>
+          </a>
+        ) : <a className="button primary" href={href("materie")}>Scegli una materia</a>}
+      {others.length > 0 && <Section title="Altri appunti recenti">
+        <ul className="reading-list">{others.map((p) => <li key={p.id}><a href={href(`pagina/${p.id}`)}>{p.title}</a><span>{subjects.get(p.subjectId)}</span></li>)}</ul>
+      </Section>}
+      {next && <p className="note">Prossimo appello · <a href={href("esami", { appello: next.id })}>{next.examTitle}</a> · {next.onDate === romeToday() ? "oggi" : formatDate(next.onDate, "long")}{next.certainty !== "confirmed" ? ` · data ${next.certainty === "provisional" ? "provvisoria" : "stimata"}` : ""}</p>}
+      {subjects.size > 0 && <p className="reading-stats">{overview.book.chapters} materie · {overview.book.pages} pagine · {overview.book.leaves} fogli · {overview.dueFlashcards} flashcard da ripassare</p>}
     </div>
   );
 }
@@ -48,16 +51,19 @@ function TitlePage({ profile }: { profile: AcademyProfile }) {
   if (editing) return <ProfileForm profile={profile} done={() => setEditing(false)} />;
   return (
     <div className="titlepage">
-      <p className="titlepage__over">Il libro della conoscenza di</p>
-      <h2 className="titlepage__name">{profile.displayName || "—"}</h2>
+      <p className="titlepage__over">Ex libris</p>
+      <h2 className="titlepage__name">{profile.displayName || "Il mio libro"}</h2>
       <Fleuron />
+      {profile.motto && <p className="exlibris__motto">«{profile.motto}»</p>}
       {profile.subtitle && <p className="titlepage__subtitle">{profile.subtitle}</p>}
-      <p className="titlepage__course">{profile.degreeCourse || "Corso di studi non indicato"}{profile.degreeClass ? ` · ${profile.degreeClass}` : ""}</p>
+      <p className="titlepage__course">{profile.degreeCourse}{profile.degreeClass ? ` · ${profile.degreeClass}` : ""}</p>
       {profile.university && <p className="titlepage__uni">{profile.university}</p>}
-      <p className="titlepage__year">{[profile.academicYear && `Anno accademico ${profile.academicYear}`, profile.courseYear && `${profile.courseYear}° anno`].filter(Boolean).join(" · ") || "Anno non indicato"}</p>
+      <p className="titlepage__year">{[profile.academicYear && `Anno accademico ${profile.academicYear}`, profile.courseYear && `${profile.courseYear}° anno`].filter(Boolean).join(" · ")}</p>
       <p className="titlepage__mark" aria-hidden="true">✦</p>
       <button type="button" className="link" onClick={() => setEditing(true)}>Modifica il frontespizio</button>
-      <p className="note">Nessun dato universitario è precompilato: scrivi solo ciò che vuoi tenere nel libro.</p>
+      <nav className="reading-links" aria-label="Gestione del libro">
+        <a href={href("carriera")}>Carriera</a><a href={href("archivio")}>Archivio e import</a>
+      </nav>
     </div>
   );
 }
@@ -94,64 +100,22 @@ function ProfileForm({ profile, done }: { profile: AcademyProfile; done: () => v
   );
 }
 
-function FrontIndex({ ctx }: { ctx: Ctx }) {
-  return (
-    <div>
-      <PageTitle kicker="Indice generale" id="page-title">Pagine permanenti</PageTitle>
-      <ol className="toc">
-        {frontPages.map((p, i) => (
-          <li key={p.id}><a href={href(p.path)}><span className="toc__label">{p.label}</span><span className="toc__dots" aria-hidden="true" /><span className="toc__folio">{folios(i)[0]}</span></a></li>
-        ))}
-      </ol>
-      <SearchForm q="" compact />
-      <p className="note">Frecce ← → o Pagina su/giù per sfogliare quando non stai scrivendo. Ogni segnalibro ha anche una voce qui accanto.</p>
-      <p className="note">Hai {ctx.subjects.length} capitoli attivi; quelli archiviati sono nell’<a href={href("archivio")}>Archivio</a>.</p>
-    </div>
-  );
-}
-
-function ChapterIndex({ ctx }: { ctx: Ctx }) {
-  const list = spreads(ctx.subjects);
-  return (
-    <div>
-      <PageTitle kicker="Indice generale">Capitoli</PageTitle>
-      {ctx.subjects.length === 0 && <Empty>Il libro non ha ancora capitoli. Aggiungine uno: basta il nome.</Empty>}
-      <ol className="toc toc--chapters">
-        {ctx.subjects.map((s, n) => {
-          const index = list.findIndex((x) => x.key === `chapter:${s.id}:intro`);
-          return (
-            <li key={s.id}>
-              {s.bookmark ? <BookmarkSwatch subject={{ ...s, bookmark: s.bookmark }} /> : <span className="toc__nomark" aria-hidden="true">—</span>}
-              <a href={href(chapterPath(s.id))}>
-                <span className="toc__num">{n + 1}.</span>
-                <span className="toc__label">{s.title} <span className="muted">· {subjectKindLabel[s.kind]}</span></span>
-                <span className="toc__dots" aria-hidden="true" /><span className="toc__folio">{folios(index)[0]}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-      <QuickChapter />
-    </div>
-  );
-}
-
 export function QuickChapter() {
   return (
-    <Form className="form--inline" submit="Aggiungi il capitolo" onSubmit={async (d) => {
+    <Form className="form--inline" submit="Crea materia" onSubmit={async (d) => {
       const created = await academySend<{ id: string }>("/subjects", "POST", { title: val(d, "title"), kind: val(d, "kind") });
       window.location.hash = href(chapterPath(created.id));
     }}>
-      <Field label="Nuovo capitolo"><input name="title" required maxLength={120} placeholder="Nome (es. Analisi Matematica 1)" /></Field>
+      <Field label="Nome della materia"><input name="title" required maxLength={120} placeholder="Nome (es. Analisi Matematica 1)" /></Field>
       <Select label="Tipo" name="kind" options={subjectKindLabel} defaultValue="subject" />
     </Form>
   );
 }
 
-function SearchForm({ q, compact = false }: { q: string; compact?: boolean }) {
+function SearchForm({ q }: { q: string }) {
   return (
-    <form role="search" className={`search${compact ? " search--compact" : ""}`} onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("q"); window.location.hash = href("cerca", { q: String(v ?? "") }); }}>
-      {!compact && <PageTitle kicker="Ricerca" id="page-title">Cerca nel libro</PageTitle>}
+    <form role="search" className="search" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("q"); window.location.hash = href("cerca", { q: String(v ?? "") }); }}>
+      <PageTitle kicker="Ricerca" id="page-title">Cerca nel libro</PageTitle>
       <label className="field"><span className="field__label">Cerca in capitoli, argomenti, appunti, biblioteca, esercizi, flashcard e domande</span>
         <span className="search__row"><input name="q" type="search" defaultValue={q} minLength={2} maxLength={120} required /><button type="submit" className="primary">Cerca</button></span>
       </label>
@@ -172,7 +136,7 @@ function SearchResults({ q, ctx }: { q: string; ctx: Ctx }) {
     if (h.kind === "topic") return href(`argomento/${h.id}`);
     if (h.kind === "resource") return href(`studio/risorsa/${h.id}`);
     if (h.kind === "exercise") return href(`studio/esercizio/${h.id}`);
-    return h.subjectId ? href(chapterPath(h.subjectId, h.kind === "flashcard" ? "review" : "exams")) : href("indice");
+    return h.subjectId ? href(chapterPath(h.subjectId, h.kind === "flashcard" ? "review" : "exams")) : href("materie");
   };
   return (
     <div>

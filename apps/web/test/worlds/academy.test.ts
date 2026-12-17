@@ -5,6 +5,8 @@ import { textToDocument } from "../../src/worlds/academy/chapter/Practice";
 import { sameDocument } from "../../src/worlds/academy/editor/draft";
 import { createHistory, record, redo, undo } from "../../src/worlds/academy/editor/history";
 import { inlineText, parseInline, safeHref } from "../../src/worlds/academy/editor/inline";
+import { missionRoute } from "../../src/worlds/academy/book/MissionLayer";
+import { sessionDay, weekOf } from "../../src/worlds/academy/pages/Planner";
 import { worldForArea } from "../../src/worlds/registry";
 
 const modules = (keys: string[], hidden: string[] = []) => keys.map((key) => ({ key, visible: !hidden.includes(key) })) as never;
@@ -92,8 +94,8 @@ describe("Sprint 07 · THE ACADEMY book geometry", () => {
 
   it("numbers folios like a real book and turns in the right direction", () => {
     expect(folios(0)).toEqual(["i", "ii"]);
-    expect(folios(7)).toEqual(["xv", "xvi"]);
-    expect(folios(8)).toEqual(["1", "2"]);
+    expect(folios(6)).toEqual(["xiii", "xiv"]);
+    expect(folios(7)).toEqual(["1", "2"]);
     expect(roman(1994)).toBe("mcmxciv");
     expect(turnDirection(3, 5)).toBe("forward");
     expect(turnDirection(5, 3)).toBe("backward");
@@ -104,6 +106,29 @@ describe("Sprint 07 · THE ACADEMY book geometry", () => {
     const marks = [{ id: "a", i: 8 }, { id: "b", i: 12 }, { id: "c", i: 20 }];
     expect(bookmarkSides(marks, "b", 12, (s) => s.i)).toEqual({ left: [marks[0]], right: [marks[1], marks[2]] });
     expect(bookmarkSides(marks, null, 1, (s) => s.i)).toEqual({ left: [], right: marks });
+  });
+
+  it("keeps all previous entry points in four sections", () => {
+    expect(worldForArea("universita")?.sections.map((s) => s.label)).toEqual(["Libro", "Materie", "Agenda", "Missioni"]);
+    expect(parseLocation("indice")).toEqual(parseLocation("materie"));
+    expect(parseLocation("segnalibri")).toEqual(parseLocation("materie"));
+    expect(parseLocation("planner")).toEqual(parseLocation("agenda"));
+    expect(parseLocation("orario")).toMatchObject({ page: "timetable" });
+    expect(parseLocation("esami")).toMatchObject({ page: "exams" });
+  });
+
+  it("preserves book context when a draft becomes a record, and on close", () => {
+    const route = "#/mondo/academy/esami?settimana=2026-12-14&appello=x";
+    const draft = missionRoute(route, "new", "topic");
+    expect(draft).toBe(route + "&task=new&daArgomento=topic");
+    expect(missionRoute(draft, "id")).toBe(route + "&task=id");
+    expect(missionRoute(draft)).toBe(route);
+  });
+
+  it("groups sessions around midnight by Rome civil date and honours the selected week", () => {
+    expect(sessionDay({ startedAt: null, plannedStart: "2026-06-07T22:30:00Z", plannedDate: null })).toBe("2026-06-08");
+    expect(weekOf("2026-12-17")).toBe("2026-12-14");
+    expect(weekOf("2026-02-31")).toBe(weekOf(null));
   });
 
   it("opens the world from the Università sphere", () => {

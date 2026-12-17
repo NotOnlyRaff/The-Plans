@@ -37,7 +37,7 @@ export function Bookmark({ subject, index, current, standalone = false }: { subj
   const style = { "--mark": b.color || subject.color, "--i": index } as CSSProperties;
   return (
     <li className={`mark mark--${b.material}${current ? " mark--current" : ""}`} style={style}>
-      <a href={worldHref("academy", chapterPath(subject.id))} aria-label={`${subjectKindLabel[subject.kind] ?? "Capitolo"}: ${subject.title}`} aria-current={current ? "page" : undefined} data-tip={subject.title} tabIndex={standalone ? undefined : 0}>
+      <a href={worldHref("academy", chapterPath(subject.id))} aria-label={`${subjectKindLabel[subject.kind] ?? "Capitolo"}: ${subject.title}`} aria-current={current ? "page" : undefined} data-tip={subject.title} tabIndex={standalone ? -1 : 0}>
         <span className="mark__body" aria-hidden="true">
           {subject.symbol && b.material !== "ribbon" && <span className="mark__symbol">{subject.symbol}</span>}
           <span className="mark__label">{b.label}</span>
@@ -49,7 +49,7 @@ export function Bookmark({ subject, index, current, standalone = false }: { subj
 
 /** A bookmark drawn on its own (index, bookmark manager), same materials. */
 export function BookmarkSwatch({ subject }: { subject: Marked }) {
-  return <ul className="marks marks--swatch" aria-hidden="true"><Bookmark subject={subject} index={0} standalone /></ul>;
+  return <ul className="marks marks--swatch" inert aria-hidden="true"><Bookmark subject={subject} index={0} standalone /></ul>;
 }
 
 /** The ribbon of the current chapter lies in the gutter of the open spread and hangs out of the tail, like a real book. */

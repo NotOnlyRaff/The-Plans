@@ -1,29 +1,38 @@
-import type { AcademyLessonOccurrence, AcademyLessonSeries, AcademyPlanner, AcademyStudySession } from "@the-plan/contracts/world-academy";
+import type { AcademyLessonOccurrence, AcademyLessonSeries, AcademyStudySession } from "@the-plan/contracts/world-academy";
 import { academySend, addDays, formatDate, formatMinutes, formatTime, lessonKindLabel, localToIso, mondayOf, romeToday, sessionKindLabel, sessionStatusLabel, useAcademy } from "../api";
+import { openMission } from "../book/MissionLayer";
 import { chapterPath } from "../book/locations";
 import { Action, Disclosure, Empty, Field, Form, href, Loading, PageTitle, Pill, Section, Select, num, val } from "../ui";
 import type { Ctx, Spread } from "./types";
 
 /** Sprint 07 · Study Planner and lesson timetable: both read and write the one Temporal Command calendar (origin `academy`). */
+export function weekOf(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || addDays(value, 0) !== value) return mondayOf(romeToday());
+  return mondayOf(value);
+}
+
 export const plannerSpread = (ctx: Ctx): Spread => {
-  const week = ctx.query.get("settimana") ?? mondayOf(romeToday());
-  return { left: <Week ctx={ctx} monday={week} />, right: <PlanSide ctx={ctx} monday={week} />, heads: ["Study Planner", `Settimana del ${formatDate(week, "long")}`] };
+  const week = weekOf(ctx.query.get("settimana"));
+  return { left: <Week ctx={ctx} monday={week} />, right: <PlanSide ctx={ctx} monday={week} />, heads: ["Agenda", `Settimana del ${formatDate(week, "long")}`] };
 };
-export const timetableSpread = (ctx: Ctx): Spread => ({ left: <WeeklyGrid ctx={ctx} />, right: <TimetableSide ctx={ctx} />, heads: ["Orario lezioni", "Questa settimana"] });
+export const timetableSpread = (ctx: Ctx): Spread => ({ left: <WeeklyGrid ctx={ctx} />, right: <TimetableSide ctx={ctx} />, heads: ["Orario lezioni", "Lezioni e presenze"] });
 
 const weekdays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
-const sessionDay = (s: AcademyStudySession) => (s.startedAt ?? s.plannedStart)?.slice(0, 10) ?? s.plannedDate;
+export function sessionDay(s: Pick<AcademyStudySession, "startedAt" | "plannedStart" | "plannedDate">) {
+  const instant = s.startedAt ?? s.plannedStart;
+  return instant ? romeToday(new Date(instant)) : s.plannedDate;
+}
 
 function Week({ ctx, monday }: { ctx: Ctx; monday: string }) {
-  const data = useAcademy<AcademyPlanner>(`/planner?from=${monday}&to=${addDays(monday, 6)}`);
+  const data = ctx.planner;
   const today = romeToday();
   return (
     <div>
-      <PageTitle kicker="Study Planner" id="page-title">La settimana</PageTitle>
+      <PageTitle kicker="Agenda settimanale" id="page-title">{formatDate(monday)} – {formatDate(addDays(monday, 6))}</PageTitle>
       <nav className="weeknav" aria-label="Settimane">
-        <a href={href("planner", { settimana: addDays(monday, -7) })}>‹ precedente</a>
-        <a href={href("planner")}>oggi</a>
-        <a href={href("planner", { settimana: addDays(monday, 7) })}>successiva ›</a>
+        <a href={href("agenda", { settimana: addDays(monday, -7) })}>‹ precedente</a>
+        <a href={href("agenda")}>oggi</a>
+        <a href={href("agenda", { settimana: addDays(monday, 7) })}>successiva ›</a>
       </nav>
       {!data.data ? <Loading error={data.error} /> : (
         <ol className="week">
@@ -40,15 +49,15 @@ function Week({ ctx, monday }: { ctx: Ctx; monday: string }) {
                 {empty && <p className="muted small">Libero</p>}
                 <ul className="agenda">
                   {lessons.map((l) => <li key={l.id} className={`agenda__item agenda__item--lesson${l.status === "cancelled" ? " is-off" : ""}`}><span className="agenda__time">{formatTime(l.startsAt)}</span> {lessonKindLabel[l.kind]} · <a href={href(chapterPath(l.subjectId))}>{l.subjectTitle}</a>{l.status === "cancelled" && <Pill tone="muted">annullata</Pill>}</li>)}
-                  {sittings.map((s) => <li key={s.id} className="agenda__item agenda__item--exam"><span className="agenda__time">{s.startsAt ? formatTime(s.startsAt) : "—"}</span> Appello · <a href={href("esami")}>{s.examTitle}</a> {s.certainty !== "confirmed" && <Pill tone="warn">{s.certainty === "provisional" ? "provvisoria" : "stimata"}</Pill>}</li>)}
+                  {sittings.map((s) => <li key={s.id} className="agenda__item agenda__item--exam"><span className="agenda__time">{s.startsAt ? formatTime(s.startsAt) : "—"}</span> Appello · <a href={href("esami", { appello: s.id, settimana: monday })}>{s.examTitle}</a> {s.certainty !== "confirmed" && <Pill tone="warn">{s.certainty === "provisional" ? "provvisoria" : "stimata"}</Pill>}</li>)}
                   {sessions.map((s) => (
                     <li key={s.id} className={`agenda__item agenda__item--session agenda__item--${s.status}`}>
-                      <span className="agenda__time">{s.plannedStart ? formatTime(s.plannedStart) : s.startedAt ? formatTime(s.startedAt) : "—"}</span> {sessionKindLabel[s.kind]}{s.subjectTitle ? ` · ${s.subjectTitle}` : ""}{s.topicTitle ? ` — ${s.topicTitle}` : ""}
+                      <span className="agenda__time">{s.startedAt ? formatTime(s.startedAt) : s.plannedStart ? formatTime(s.plannedStart) : "—"}</span> {sessionKindLabel[s.kind]}{s.subjectTitle ? ` · ${s.subjectTitle}` : ""}{s.topicTitle ? ` — ${s.topicTitle}` : ""}
                       {" "}<Pill tone={s.status === "completed" ? "ink" : s.status === "planned" ? "muted" : "wine"}>{sessionStatusLabel[s.status]}{s.status === "completed" && s.timer ? ` · ${formatMinutes(Math.round(s.activeSeconds / 60))}` : s.plannedMinutes ? ` · ${formatMinutes(s.plannedMinutes)} previsti` : ""}</Pill>
                       {s.status === "planned" && <Action className="link" label="Inizia" run={() => academySend(`/sessions/${s.id}/transition`, "POST", { action: "start", expectedVersion: s.version }).then(() => { window.location.hash = href("sessione"); })} />}
                     </li>
                   ))}
-                  {missions.map((m) => <li key={m.id} className="agenda__item agenda__item--mission"><span className="agenda__time">entro</span> <a href={`#/task/${m.id}`}>{m.title}</a></li>)}
+                  {missions.map((m) => <li key={m.id} className="agenda__item agenda__item--mission"><span className="agenda__time">entro</span> <button type="button" className="link" onClick={() => openMission(m.id)}>Missione · {m.title}</button></li>)}
                 </ul>
               </li>
             );
@@ -62,15 +71,15 @@ function Week({ ctx, monday }: { ctx: Ctx; monday: string }) {
 }
 
 function PlanSide({ ctx, monday }: { ctx: Ctx; monday: string }) {
-  const data = useAcademy<AcademyPlanner>(`/planner?from=${monday}&to=${addDays(monday, 6)}`);
+  const data = ctx.planner;
   return (
     <div>
-      <PageTitle kicker="Study Planner">Pianifica lo studio</PageTitle>
+      <PageTitle kicker="Sessioni">Pianifica lo studio</PageTitle>
       <Form submit="Pianifica nel calendario" onSubmit={async (d) => {
         const at = val(d, "at"); const day = val(d, "day");
         await academySend("/sessions", "POST", {
           subjectId: val(d, "subjectId"), kind: val(d, "kind"), goal: val(d, "goal") ?? "", plannedMinutes: num(d, "minutes"),
-          ...(at ? { plannedStart: localToIso(at) } : { plannedDate: day ?? romeToday() }),
+          ...(at ? { plannedStart: localToIso(at) } : { plannedDate: day ?? (romeToday() >= monday && romeToday() <= addDays(monday, 6) ? romeToday() : monday) }),
         });
       }}>
         <Select label="Capitolo" name="subjectId" options={[["", "Studio libero"], ...ctx.subjects.map((s) => [s.id, s.title] as [string, string])]} />
@@ -87,7 +96,7 @@ function PlanSide({ ctx, monday }: { ctx: Ctx; monday: string }) {
       <p className="row"><a className="button" href={href("sessione")}>Inizia ora una sessione</a></p>
       {!data.data ? <Loading error={data.error} /> : (
         <>
-          <Section title="Questa settimana">
+          <Section title="Settimana selezionata">
             <dl className="facts">
               <div><dt>Minuti pianificati</dt><dd>{formatMinutes(data.data.minutes.planned)}</dd></div>
               <div><dt>Minuti registrati</dt><dd>{formatMinutes(data.data.minutes.recorded)}</dd></div>
@@ -158,12 +167,12 @@ function WeeklyGrid({ ctx }: { ctx: Ctx }) {
 }
 
 function TimetableSide({ ctx }: { ctx: Ctx }) {
-  const monday = mondayOf(romeToday());
+  const monday = weekOf(ctx.query.get("settimana"));
   const lessons = useAcademy<{ items: AcademyLessonOccurrence[] }>(`/lessons?from=${monday}&to=${addDays(monday, 6)}`);
   const today = romeToday();
   return (
     <div>
-      <PageTitle kicker="Orario lezioni">Questa settimana</PageTitle>
+      <PageTitle kicker="Lezioni e presenze">Dal {formatDate(monday)} al {formatDate(addDays(monday, 6))}</PageTitle>
       {!lessons.data ? <Loading error={lessons.error} /> : lessons.data.items.length === 0 ? <Empty>Nessuna lezione in questa settimana.</Empty> : (
         <ul className="agenda agenda--list">
           {lessons.data.items.map((l) => (

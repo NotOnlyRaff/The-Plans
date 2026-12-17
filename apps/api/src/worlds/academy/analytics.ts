@@ -14,7 +14,7 @@ const sittingView = `x.id,x.exam_id as "examId",x.on_date::text as "onDate",x.st
   x.booking_deadline::text as "bookingDeadline",x.status,x.booking,x.calendar_event_id as "calendarEventId",x.prep_task_id as "prepTaskId",x.notes,x.version,
   e.title as "examTitle",e.subject_id as "subjectId",s.title as "subjectTitle"`;
 
-async function upcomingSittings(db: Queryable, from: string, to: string | null, limit: number) {
+async function upcomingSittings(db: Queryable, from: string, to: string | null, limit: number | null) {
   return (await db.query(`select ${sittingView} from the_plan.academy_exam_sittings x join the_plan.academy_exams e on e.id=x.exam_id join the_plan.academy_subjects s on s.id=e.subject_id
     where e.archived_at is null and x.status<>'cancelled' and x.on_date >= $1::date and ($2::date is null or x.on_date <= $2::date) order by x.on_date limit $3`, [from, to, limit])).rows;
 }
@@ -29,7 +29,8 @@ export async function overview(db: Queryable): Promise<AcademyOverview> {
   return {
     profile: await profile(db), subjects, activeSubjects: subjects.filter((s) => s.status === "active").length,
     upcomingSittings: await upcomingSittings(db, today, null, 5), weekSessions: week,
-    recentPages: (await db.query(`select id,subject_id as "subjectId",title,updated_at as "updatedAt" from the_plan.academy_pages where archived_at is null order by updated_at desc limit 5`)).rows,
+    recentPages: (await db.query(`select id,subject_id as "subjectId",title,updated_at as "updatedAt" from the_plan.academy_pages where archived_at is null
+      and subject_id=any($1::uuid[]) order by updated_at desc limit 5`, [subjects.map((s) => s.id)])).rows,
     dueFlashcards: (await db.query<{ n: number }>("select count(*)::int as n from the_plan.academy_flashcards where archived_at is null and spaced and not suspended and due_on <= $1", [today])).rows[0]!.n,
     liveSession: await liveSession(db),
     // The paper block grows with the knowledge really written: chapters and pages, never a fixed decoration.
@@ -37,7 +38,8 @@ export async function overview(db: Queryable): Promise<AcademyOverview> {
   };
 }
 
-export async function planner(db: Queryable, rawFrom: unknown, rawTo: unknown): Promise<AcademyPlanner> {
+/** Study data only. The Academy tool must not read mission deadlines via the calendar. */
+export async function studySchedule(db: Queryable, rawFrom: unknown, rawTo: unknown) {
   const from = dateValue(rawFrom ?? romeToday());
   const to = dateValue(rawTo ?? addDays(from, 6));
   if (to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 > 92) invalid("Il planner mostra al massimo tre mesi.");
@@ -46,8 +48,6 @@ export async function planner(db: Queryable, rawFrom: unknown, rawTo: unknown): 
   const today = romeToday();
   const due = (await db.query(`select f.subject_id as "subjectId",s.title as "subjectTitle",count(*)::int as count from the_plan.academy_flashcards f join the_plan.academy_subjects s on s.id=f.subject_id
     where f.archived_at is null and s.archived_at is null and f.spaced and not f.suspended and f.due_on <= $1 group by 1,2 order by 2`, [to < today ? today : to])).rows;
-  const missions = (await db.query(`select id,title,status,due_on::text as "dueOn",topic_id as "topicId" from the_plan.tasks where deleted_at is null and status not in ('COMPLETED','CANCELLED')
-    and (area_id='universita' or topic_id in (select topic_id from the_plan.academy_topics)) order by due_on nulls last,created_at limit 30`)).rows;
   const idle = (await db.query(`select s.id,s.title from the_plan.academy_subjects s where s.archived_at is null and s.status='active' and not exists(
     select 1 from the_plan.academy_study_sessions x where x.subject_id=s.id and x.status in ('planned','running','paused','completed')
     and coalesce((x.started_at at time zone 'Europe/Rome')::date,(x.planned_start at time zone 'Europe/Rome')::date,x.planned_date) between $1::date - 14 and $2::date) order by s.position`, [from, to])).rows;
@@ -55,8 +55,24 @@ export async function planner(db: Queryable, rawFrom: unknown, rawTo: unknown): 
     planned: sessions.filter((s) => s.status !== "cancelled").reduce((n, s) => n + (s.plannedMinutes ?? 0), 0),
     recorded: Math.round(sessions.reduce((n, s) => n + (s.timer ? s.activeSeconds : 0), 0) / 60),
   };
+  return { from, to, sessions, lessons, sittings: await upcomingSittings(db, from, to, null), dueFlashcards: due, subjectsWithoutSessions: idle, minutes };
+}
+
+export async function planner(db: Queryable, rawFrom: unknown, rawTo: unknown): Promise<AcademyPlanner> {
+  const schedule = await studySchedule(db, rawFrom, rawTo);
+  const { from, to } = schedule;
   const calendar = await calendarRows(db, from, addDays(to, 1), "universita");
-  return { from, to, sessions, lessons, sittings: await upcomingSittings(db, from, addDays(to, 60), 20), dueFlashcards: due, missions, subjectsWithoutSessions: idle, minutes, conflicts: calendar.conflicts };
+  // Temporal Command already resolves all area memberships and the Rome-local date range.
+  const deadlines = calendar.deadlines.filter((row) => row.status !== "COMPLETED");
+  const topics = deadlines.length ? (await db.query<{ id: string; topic_id: string }>(
+    "select id,topic_id from the_plan.tasks where id=any($1::uuid[]) and topic_id is not null",
+    [deadlines.map((row) => row.id)],
+  )).rows : [];
+  const topicIds = new Map(topics.map((row) => [row.id, row.topic_id]));
+  const missions = deadlines.map(({ id, title, status, dueOn, dueAt }) => ({
+    id, title, status, dueOn: dueOn ?? romeToday(new Date(dueAt)), topicId: topicIds.get(id) ?? null,
+  }));
+  return { ...schedule, missions, conflicts: calendar.conflicts };
 }
 
 export async function analytics(db: Queryable, rawFrom: unknown, rawTo: unknown, subjectId: string | null): Promise<AcademyAnalytics> {

@@ -1,42 +1,50 @@
+import { useState } from "react";
 import type { AcademyCareer, AcademyExam, AcademySitting } from "@the-plan/contracts/world-academy";
 import { academySend, bookingLabel, certaintyLabel, daysBetween, examModeLabel, formatDate, formatTime, localToIso, outcomeLabel, romeToday, sittingStatusLabel, useAcademy } from "../api";
+import { RequestError } from "../../../missions/missionClient";
+import { openMission } from "../book/MissionLayer";
 import { chapterPath } from "../book/locations";
 import { Action, Disclosure, Empty, Field, Form, href, Loading, PageTitle, Pill, Section, Select, num, val } from "../ui";
 import type { Ctx, Spread } from "./types";
 
-/** Sprint 07 · Exam Planner and university career: subject ≠ exam ≠ sitting ≠ attempt; dates carry their certainty. */
-export const examPlannerSpread = (ctx: Ctx): Spread => ({ left: <Sittings ctx={ctx} />, right: <ExamsBySubject ctx={ctx} />, heads: ["Exam Planner", "Esami e appelli"] });
+/** Sprint 07 · Appelli and university career: subject ≠ exam ≠ sitting ≠ attempt; dates carry their certainty. */
+export const examPlannerSpread = (ctx: Ctx): Spread => ({ left: <Sittings ctx={ctx} />, right: <ExamsBySubject ctx={ctx} />, heads: ["Appelli", "Esami e appelli"] });
 export const careerSpread = (ctx: Ctx): Spread => ({ left: <CareerTotals />, right: <CareerExams ctx={ctx} />, heads: ["Carriera universitaria", "Esami"] });
 
 type Row = AcademySitting & { exam: AcademyExam };
 
 function Sittings({ ctx }: { ctx: Ctx }) {
-  const exams = useAcademy<{ items: AcademyExam[] }>("/exams");
+  const exams = ctx.exams;
   const today = romeToday();
   const rows: Row[] = (exams.data?.items ?? []).flatMap((exam) => exam.sittings.map((s) => ({ ...s, exam })));
-  const upcoming = rows.filter((s) => s.onDate && s.onDate >= today && s.status !== "cancelled" && s.status !== "held").sort((a, b) => a.onDate!.localeCompare(b.onDate!));
-  const unknown = rows.filter((s) => !s.onDate && s.status !== "cancelled");
+  const id = ctx.query.get("appello");
+  const week = ctx.query.get("settimana") ?? undefined;
+  const visible = id ? rows.filter((s) => s.id === id) : rows;
+  const upcoming = visible.filter((s) => s.onDate && (id || s.onDate >= today && s.status !== "cancelled" && s.status !== "held")).sort((a, b) => a.onDate!.localeCompare(b.onDate!));
+  const unknown = visible.filter((s) => !s.onDate && s.status !== "cancelled");
   const title = (id: string) => ctx.subjects.find((s) => s.id === id)?.title;
   return (
     <div>
-      <PageTitle kicker="Exam Planner" id="page-title">Prossimi appelli</PageTitle>
+      <PageTitle kicker="Appelli" id="page-title">{id ? "Dettaglio appello" : "Prossimi appelli"}</PageTitle>
+      {id && <p className="row"><a href={href("agenda", { settimana: week })}>← Settimana</a><a href={href("esami", { settimana: week })}>Tutti gli appelli</a></p>}
       {!exams.data ? <Loading error={exams.error} /> : upcoming.length === 0 && unknown.length === 0 ? <Empty>Nessun appello in programma.</Empty> : (
         <ol className="timeline">
           {upcoming.map((s) => {
             const days = daysBetween(today, s.onDate!);
             return (
               <li key={s.id} className={`timeline__item timeline__item--${s.certainty}`}>
-                <span className="timeline__date"><strong>{formatDate(s.onDate, "short")}</strong><span className="muted small">{days === 0 ? "oggi" : `tra ${days} g`}</span></span>
+                <span className="timeline__date"><strong>{formatDate(s.onDate, "short")}</strong><span className="muted small">{days === 0 ? "oggi" : days < 0 ? `${-days} g fa` : `tra ${days} g`}</span></span>
                 <div>
-                  <p><strong>{s.exam.title}</strong>{title(s.exam.subjectId) && title(s.exam.subjectId) !== s.exam.title && <span className="muted"> · {title(s.exam.subjectId)}</span>}</p>
+                  <p><strong>{id ? s.exam.title : <a href={href("esami", { appello: s.id, settimana: week })}>{s.exam.title}</a>}</strong>{title(s.exam.subjectId) && title(s.exam.subjectId) !== s.exam.title && <span className="muted"> · {title(s.exam.subjectId)}</span>}</p>
                   <p className="small">
                     <Pill tone={s.certainty === "confirmed" ? "ink" : "warn"}>{certaintyLabel[s.certainty]}</Pill> <Pill tone="muted">{bookingLabel[s.booking]}</Pill>
                     {s.status === "changed" && <> <Pill tone="warn">{sittingStatusLabel.changed}</Pill></>}
                     {s.startsAt && <span className="muted"> · {formatTime(s.startsAt)}</span>}{s.location && <span className="muted"> · {s.location}</span>}
                   </p>
+                  {id && <p>{sittingStatusLabel[s.status]} · {s.mode || examModeLabel[s.exam.mode]}{s.bookingDeadline && ` · Prenotazione entro il ${formatDate(s.bookingDeadline)}`}{s.notes && ` · ${s.notes}`}</p>}
                   <div className="row small">
-                    {s.prepTaskId ? <a href={`#/task/${s.prepTaskId}`}>Missione di preparazione</a> : <PrepPlan sitting={s} />}
-                    {s.booking !== "booked" && <Action className="link" label="Segna prenotato" run={() => academySend(`/sittings/${s.id}`, "PUT", { booking: "booked", expectedVersion: s.version })} />}
+                    <Preparation sitting={s} />
+                    {s.status !== "cancelled" && s.status !== "held" && s.booking !== "booked" && <Action className="link" label="Segna prenotato" run={() => academySend(`/sittings/${s.id}`, "PUT", { booking: "booked", expectedVersion: s.version })} />}
                   </div>
                 </div>
               </li>
@@ -45,7 +53,7 @@ function Sittings({ ctx }: { ctx: Ctx }) {
           {unknown.map((s) => (
             <li key={s.id} className="timeline__item timeline__item--unknown">
               <span className="timeline__date"><strong>?</strong><span className="muted small">data non nota</span></span>
-              <div><p><strong>{s.exam.title}</strong></p><p className="small muted">La data non viene stimata: aggiornala quando è pubblicata.</p></div>
+              <div><p><strong>{s.exam.title}</strong></p><p className="small muted">La data non viene stimata: aggiornala quando è pubblicata.</p><Preparation sitting={s} /></div>
             </li>
           ))}
         </ol>
@@ -55,26 +63,47 @@ function Sittings({ ctx }: { ctx: Ctx }) {
   );
 }
 
+function Preparation({ sitting }: { sitting: Row }) {
+  const [opened, setOpened] = useState(false);
+  const task = sitting.prepTaskId;
+  if (task) return <button type="button" className="link" onClick={() => openMission(task)}>Missione di preparazione</button>;
+  if (sitting.status === "held" || sitting.status === "cancelled") return null;
+  return <details className="disclosure" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
+    <summary>Prepara un piano</summary>
+    {opened && <div className="disclosure__body"><PrepPlan sitting={sitting} /></div>}
+  </details>;
+}
+
 function PrepPlan({ sitting }: { sitting: Row }) {
   const topics = useAcademy<{ items: { id: string; title: string; parentId: string | null }[] }>(`/subjects/${sitting.exam.subjectId}/topics`);
+  if (!topics.data) return <Loading error={topics.error} />;
+  const dated = sitting.onDate && ["confirmed", "provisional"].includes(sitting.certainty);
   return (
-    <Disclosure summary="Prepara un piano">
-      <Form submit="Crea la missione di preparazione" onSubmit={(d) => academySend(`/sittings/${sitting.id}/prep-plan`, "POST", { topicIds: d.getAll("topicIds") })}>
-        <p className="note">Una missione «Preparare l’esame» con scadenza il giorno prima dell’appello e una sotto-missione per ogni argomento scelto. Il calendario resta invariato: pianifichi tu le sessioni.</p>
-        <fieldset className="checks"><legend>Argomenti</legend>
-          {(topics.data?.items ?? []).filter((t) => !t.parentId).map((t) => <label key={t.id} className="check"><input type="checkbox" name="topicIds" value={t.id} defaultChecked /> {t.title}</label>)}
-          {topics.data && topics.data.items.length === 0 && <span className="muted">Il capitolo non ha argomenti: la missione sarà senza sotto-missioni.</span>}
-        </fieldset>
-      </Form>
-    </Disclosure>
+    <Form submit="Crea la missione di preparazione" onSubmit={async (d) => {
+      const topicIds = d.getAll("topicIds");
+      if (topicIds.length > 60) throw new Error("Seleziona al massimo 60 argomenti.");
+      try {
+        const result = await academySend<{ taskId: string }>(`/sittings/${sitting.id}/prep-plan`, "POST", { topicIds });
+        openMission(result.taskId);
+      } catch (error) {
+        if (!(error instanceof RequestError && error.status === 409 && typeof error.details.taskId === "string")) throw error;
+        openMission(error.details.taskId);
+      }
+    }}>
+      <p className="note">Una missione {dated ? "con scadenza il giorno prima dell’appello" : "senza scadenza finché la data è incerta"} e una sotto-missione per ogni argomento scelto. Il calendario resta invariato.</p>
+      <fieldset className="checks"><legend>Argomenti</legend>
+        {topics.data.items.map((t) => <label key={t.id} className="check"><input type="checkbox" name="topicIds" value={t.id} defaultChecked={!t.parentId} /> {t.title}</label>)}
+        {topics.data.items.length === 0 && <span className="muted">Il capitolo non ha argomenti: la missione sarà senza sotto-missioni.</span>}
+      </fieldset>
+    </Form>
   );
 }
 
 function ExamsBySubject({ ctx }: { ctx: Ctx }) {
-  const exams = useAcademy<{ items: AcademyExam[] }>("/exams");
+  const exams = ctx.exams;
   return (
     <div>
-      <PageTitle kicker="Exam Planner">Esami per capitolo</PageTitle>
+      <PageTitle kicker="Appelli">Esami per capitolo</PageTitle>
       {!exams.data ? <Loading error={exams.error} /> : ctx.subjects.map((subject) => {
         const list = exams.data!.items.filter((e) => e.subjectId === subject.id);
         if (!list.length) return null;
@@ -113,7 +142,7 @@ export function ExamCard({ exam }: { exam: AcademyExam }) {
       <ul className="plain small">
         {exam.sittings.map((s) => (
           <li key={s.id}>
-            {s.onDate ? formatDate(s.onDate, "long") : "Data non nota"} · {certaintyLabel[s.certainty]} · {sittingStatusLabel[s.status]}
+            <a href={href("esami", { appello: s.id })}>{s.onDate ? formatDate(s.onDate, "long") : "Data non nota"}</a> · {certaintyLabel[s.certainty]} · {sittingStatusLabel[s.status]}
             {s.status !== "held" && s.status !== "cancelled" && <Disclosure summary="Aggiorna">
               <Form submit="Aggiorna l’appello" reset={false} onSubmit={(d) => academySend(`/sittings/${s.id}`, "PUT", { onDate: val(d, "onDate") ?? null, certainty: val(d, "certainty"), booking: val(d, "booking"), status: val(d, "status"), expectedVersion: s.version })}>
                 <div className="row">
@@ -217,7 +246,7 @@ function CareerExams({ ctx }: { ctx: Ctx }) {
   return (
     <div>
       <PageTitle kicker="Carriera universitaria">Esami</PageTitle>
-      {career.data.exams.length === 0 ? <Empty>Nessun esame registrato. Aggiungili dall’Exam Planner o dal capitolo.</Empty> : (
+      {career.data.exams.length === 0 ? <Empty>Nessun esame registrato. Aggiungili dall’Appelli o dal capitolo.</Empty> : (
         <table className="ledger">
           <thead><tr><th scope="col">Esame</th><th scope="col">CFU</th><th scope="col">Stato</th><th scope="col">Esito</th></tr></thead>
           <tbody>
@@ -232,7 +261,7 @@ function CareerExams({ ctx }: { ctx: Ctx }) {
           </tbody>
         </table>
       )}
-      <p className="note">Per registrare un esito apri l’esame nell’<a href={href("esami")}>Exam Planner</a>. {ctx.subjects.length} capitoli attivi.</p>
+      <p className="note">Per registrare un esito apri l’esame in <a href={href("esami")}>Agenda · Appelli</a>. {ctx.subjects.length} capitoli attivi.</p>
       <Action className="link" label="Aggiorna" run={async () => { window.dispatchEvent(new Event("the-plan:data-change")); }} />
     </div>
   );

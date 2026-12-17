@@ -106,7 +106,7 @@ function StartSession({ ctx, subject }: { ctx: Ctx; subject: AcademySubject }) {
         </Form>
       )}
       <Disclosure summary="Pianifica per un altro momento">
-        <p className="note">Dallo <a href={href("planner")}>Study Planner</a>: la sessione diventa un evento del calendario unico.</p>
+        <p className="note">Dall’<a href={href("agenda")}>Agenda</a> la sessione diventa un evento del calendario unico.</p>
       </Disclosure>
     </div>
   );

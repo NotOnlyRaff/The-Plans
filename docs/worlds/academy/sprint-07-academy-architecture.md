@@ -55,12 +55,15 @@ Tutte le rotte stanno sotto `/world/academy`. Le letture usano il pool; ogni scr
 
 Strumenti di lettura `academy.book`, `academy.search`, `academy.page`, `academy.practice` (transazioni READ ONLY, permesso `read.academy`) e uno strumento di proposta `proposals.academy` (`propose.academy`, `persistentEffects: proposal-only`). JARVIS non scrive nulla da solo: ogni creazione è una proposta che il proprietario conferma, e il permesso viene ricontrollato all'applicazione. Le domande create da JARVIS sono sempre `generated` e non diventano mai «domande d'esame reali». Le soluzioni restano nascoste se non richieste. Gli appunti dell'utente sono dati, non istruzioni. Nessuna modalità C (professore autonomo). I test usano il simulatore esistente: nessuna chiamata AI reale.
 
+Le richieste sulle missioni aperte in Università usano `missions.search` con `areaId=universita` e `activeOnly=true`. La sessione deve consentire sia `read.missions` sia `share.missions`. Il simulatore riconosce «Quali missioni aperte ho in Università?» e compone la risposta dai soli risultati autorizzati. Per `academy.book`, la vista `planner` usa `studySchedule` con i dati di studio, esclusi i riferimenti alle missioni e i conflitti di calendario. L’interfaccia Agenda legge invece anche le scadenze di Università da `calendarRows` nell’intervallo selezionato. Il percorso di conferma delle proposte rimane quello dell’agente.
+
 ## 4. Web (`apps/web/src/worlds/academy`)
 
 - `manifest.ts`: registrazione nel registro dei mondi (`#/mondo/academy/...`, area `universita`); il componente è caricato in lazy e resta montato fra i cambi di hash (WorldHost).
 - `AcademyWorld.tsx`: router del mondo. `book/locations.ts` traduce il percorso in una posizione del libro (pagine fisse, capitolo+modulo, pagina, argomento, ricerca, strumento di studio, sessione live) e calcola ordine, folio e lato dei segnalibri. Funzioni pure, con test.
 - `book/Book.tsx`: il libro in CSS 3D. Copertina, apertura, sfoglio con le copie reali delle due pagine, pagina singola sotto i 900 px. `Bookmarks.tsx` e `Ornaments.tsx` per segnalibri e ornamenti SVG originali.
-- `pages/`: pagine fisse (frontespizio, indice, planner, orario, esami, segnalibri e materie, carriera, archivio e import).
+- `pages/` contiene frontespizio, Materie, Agenda, Carriera e Archivio con import. La [mappa delle destinazioni](sprint-07-academy-design.md#2-mappa-delle-pagine) include gli alias. Le due pagine di Agenda condividono la risposta per la settimana o per gli appelli.
+- `book/MissionLayer.tsx` apre `WorldMissionSheet` sopra il Libro. Mantiene i parametri della pagina, aggiunge `task=new` o `task=<id>` e verifica che l’eventuale `daArgomento` appartenga alla materia. Il manifest dichiara come risolvere il collegamento al relativo argomento nella scheda condivisa.
 - `chapter/`: moduli del capitolo (struttura e programma, appunti, biblioteca, pratica, studio).
 - `editor/`: editor a blocchi con storia annulla/ripeti, bozza locale, salvataggio con versione; `rich.tsx` carica KaTeX e highlight.js solo quando servono.
 - `study/`: scrivania dello Study Mode espanso, Live Study, esecuzione di esercizi e simulazioni.
@@ -71,7 +74,7 @@ Contratti condivisi: `packages/contracts/worlds/world-academy.d.ts` (tipi delle 
 ## 5. Integrazioni
 
 - **Temporal Command**: lezioni, appelli confermati o provvisori e sessioni pianificate sono eventi canonici. Conflitti, disponibilità e riposo protetto restano quelli del calendario. Le date stimate o sconosciute non entrano mai nel calendario.
-- **Universal Mission Engine**: il piano di preparazione di un appello crea una missione e sotto-missioni per argomento, solo su azione esplicita. Un argomento non diventa mai una missione da solo. Le missioni collegate a un argomento sono mostrate nella sua scheda.
+- **Universal Mission Engine**: il piano di preparazione di un appello crea una missione e sotto-missioni per argomento, solo su azione esplicita. Un argomento non diventa mai una missione da solo. Le missioni collegate a un argomento sono mostrate nella sua scheda. Alla creazione da un argomento la scheda invia `topicId` con `areaId=universita`. Le modifiche successive conservano il legame. Il piano riapre `prepTaskId` e Mission Control usa l’ID canonico.
 - **Strategic Life Planner**: esami collegabili a una milestone; collegamenti verso obiettivi.
 - **Command Center / Living Universe**: l'area `universita` apre THE ACADEMY tramite `worldForArea`; lo sfondo dell'universo resta visibile dietro il libro.
 
@@ -80,3 +83,13 @@ Contratti condivisi: `packages/contracts/worlds/world-academy.d.ts` (tipi delle 
 - Nessun HTML dell'utente viene interpretato: i blocchi sono dati strutturati, KaTeX gira con `trust: false`, highlight.js produce solo `<span class="hljs-…">`, i link sono limitati a http(s) e mailto.
 - I file restano nel disco locale (`PLAN_ATTACHMENT_DIR/academy`) dopo il controllo dei magic byte; nessun servizio esterno.
 - L'import nel database personale richiede un'autorizzazione separata: test e prove usano solo fixture sintetiche.
+## 7. Collaudo del Libro in Chrome
+
+Usare un database isolato già migrato con dati sintetici e API in modalità `test`. Impostare `THE_PLAN_TEST_URL` sul Web di collaudo e `THE_PLAN_TEST_DATABASE_URL` sul database servito dalla sua API. Entrambi devono usare `127.0.0.1`. I test controllano `/api/ready` prima delle scritture. Per catturare anche il libro vuoto partire senza materie. Avviare i due scenari in sequenza dalla radice con Node e Chrome locali.
+
+```powershell
+node apps/web/test/browser/academy-redesign.mjs
+node apps/web/test/browser/academy-world.mjs
+```
+
+Il primo scenario salva le schermate in `.local/academy-review/`, verifica gli ID fra le superfici, il piano, i permessi del simulatore e la conferma idempotente. Il secondo copre sfoglio, editor, ripasso, esercizi, sessione, accessibilità da tastiera e recupero da una pagina mancante. I test scrivono dati sintetici, comprese proposte e loro conferme.

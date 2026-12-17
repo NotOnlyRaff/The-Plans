@@ -16,9 +16,9 @@ export function LiveStudy({ subjects, back, subjectId }: { subjects: AcademySubj
   return (
     <div className="desk" data-tool="sessione">
       <nav className="desk__bar" aria-label="Sessione di studio">
-        <a className="desk__back" href={back ? `#/mondo/academy/${back}` : href("planner")}>‹ Torna al libro</a>
+        <a className="desk__back" href={back ? `#/mondo/academy/${back}` : href("agenda")}>‹ Torna al libro</a>
         <span className="desk__title">Sessione di studio</span>
-        <a className="desk__live" href={href("planner")}>Study Planner</a>
+        <a className="desk__live" href={href("agenda")}>Agenda</a>
       </nav>
       <div className="desk__sheet">
         <h1 className="desk__heading" id="page-title" tabIndex={-1}>Sessione di studio</h1>

@@ -8,11 +8,10 @@ import { moduleLabel, moduleSlug, slugModule } from "../api";
  */
 export const frontPages = [
   { id: "frontispiece", path: "", label: "Frontespizio" },
-  { id: "index", path: "indice", label: "Indice generale" },
-  { id: "planner", path: "planner", label: "Study Planner" },
+  { id: "index", path: "materie", label: "Materie" },
+  { id: "planner", path: "agenda", label: "Agenda" },
   { id: "timetable", path: "orario", label: "Orario lezioni" },
-  { id: "exams", path: "esami", label: "Exam Planner" },
-  { id: "bookmarks", path: "segnalibri", label: "Segnalibri e materie" },
+  { id: "exams", path: "esami", label: "Appelli" },
   { id: "career", path: "carriera", label: "Carriera universitaria" },
   { id: "archive", path: "archivio", label: "Archivio" },
 ] as const;
@@ -28,10 +27,11 @@ export type BookLocation =
   | { kind: "live" }
   | { kind: "unknown"; path: string };
 
-/** Parses the sub-path after `#/mondo/academy/`. */
+/** Parses the sub-path after `#/mondo/academy/`, including bookmarks saved before the navigation changed. */
 export function parseLocation(path: string, query: URLSearchParams = new URLSearchParams()): BookLocation {
   const [first = "", second = "", third = ""] = path.split("/");
-  const front = frontPages.find((p) => p.path === first);
+  const canonical = first === "indice" || first === "segnalibri" ? "materie" : first === "planner" ? "agenda" : first;
+  const front = frontPages.find((p) => p.path === canonical);
   if (front && !second) return { kind: "front", page: front.id };
   if (first === "capitolo" && second) return { kind: "chapter", subjectId: second, module: third ? slugModule[third] ?? "unknown" : "intro" };
   if (first === "pagina" && second) return { kind: "page", pageId: second };

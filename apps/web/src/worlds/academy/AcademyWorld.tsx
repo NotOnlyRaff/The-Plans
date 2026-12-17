@@ -1,23 +1,26 @@
-import { useMemo, useState } from "react";
-import type { AcademyOverview, AcademyPage, AcademySubject, AcademyTopic } from "@the-plan/contracts/world-academy";
+import { useEffect, useMemo, useState } from "react";
+import type { AcademyExam, AcademyOverview, AcademyPage, AcademyPlanner, AcademySubject, AcademyTopic } from "@the-plan/contracts/world-academy";
 import type { WorldProps } from "../registry";
-import { useAcademy, useLightMode, useNarrow, useReducedMotion } from "./api";
+import { addDays, useAcademy, useLightMode, useNarrow, useReducedMotion } from "./api";
+import { MissionLayer } from "./book/MissionLayer";
 import { Book, type MotionMode } from "./book/Book";
 import { Bookmarks, GutterRibbon } from "./book/Bookmarks";
 import { bookmarkSides, chapterPath, folios, frontPages, parseLocation, position, spreads, type BookLocation } from "./book/locations";
 import { examsSpread, exercisesSpread } from "./chapter/Practice";
 import { librarySpread, notesSpread, pageSpread } from "./chapter/Notes";
-import { openingSpread, programSpread } from "./chapter/Structure";
+import { openingSpread } from "./chapter/Opening";
+import { programSpread } from "./chapter/Structure";
 import { progressSpread, reviewSpread, sessionsSpread } from "./chapter/Study";
 import { careerSpread, examPlannerSpread } from "./pages/Exams";
-import { frontispiece, generalIndex, searchSpread } from "./pages/Front";
+import { frontispiece, readingKey, searchSpread } from "./pages/Front";
 import { archiveSpread, manageSpread } from "./pages/Manage";
-import { plannerSpread, timetableSpread } from "./pages/Planner";
+import { plannerSpread, timetableSpread, weekOf } from "./pages/Planner";
 import type { Ctx, Spread } from "./pages/types";
 import { StudyDesk } from "./study/Desk";
 import { LiveStudy } from "./study/Live";
 import { href, Loading, PageTitle } from "./ui";
 import "./academy.css";
+import "./pages/reading.css";
 
 /**
  * Sprint 07 · THE ACADEMY router (`#/mondo/academy/<path>?query`). The address is the position in the book: front pages,
@@ -28,8 +31,8 @@ import "./academy.css";
 const openedKey = "the-plan.academy.opened";
 
 const frontSpreads: Record<string, (ctx: Ctx) => Spread> = {
-  frontispiece, index: generalIndex, planner: plannerSpread, timetable: timetableSpread, exams: examPlannerSpread,
-  bookmarks: manageSpread, career: careerSpread, archive: archiveSpread,
+  frontispiece, index: manageSpread, planner: plannerSpread, timetable: timetableSpread, exams: examPlannerSpread,
+  career: careerSpread, archive: archiveSpread,
 };
 const moduleSpreads: Record<string, (ctx: Ctx, s: AcademySubject) => Spread> = {
   intro: openingSpread, program: programSpread, notes: notesSpread, library: librarySpread, exercises: exercisesSpread,
@@ -39,8 +42,15 @@ const moduleSpreads: Record<string, (ctx: Ctx, s: AcademySubject) => Spread> = {
 export default function AcademyWorld({ path, query }: WorldProps) {
   const overview = useAcademy<AcademyOverview>("/overview");
   const location = useMemo(() => parseLocation(path, query), [path, query]);
+  // Both sides of the spread share the same calendar or exam snapshot.
+  const week = location.kind === "front" && location.page === "planner" ? weekOf(query.get("settimana")) : null;
+  const planner = useAcademy<AcademyPlanner>(week ? `/planner?from=${week}&to=${addDays(week, 6)}` : null);
+  const exams = useAcademy<{ items: AcademyExam[] }>(location.kind === "front" && location.page === "exams" ? "/exams" : null);
   const page = useAcademy<AcademyPage>(location.kind === "page" ? `/pages/${location.pageId}` : null);
   const topic = useAcademy<AcademyTopic>(location.kind === "topic" ? `/topics/${location.topicId}` : null);
+  useEffect(() => {
+    if (page.data && !page.data.archivedAt) sessionStorage.setItem(readingKey, page.data.id);
+  }, [page.data]);
   const [light, setLight] = useLightMode();
   const reduced = useReducedMotion();
   const narrow = useNarrow(900);
@@ -65,7 +75,7 @@ export default function AcademyWorld({ path, query }: WorldProps) {
     );
   }
 
-  const ctx: Ctx = { overview: data, subjects, query, route };
+  const ctx: Ctx = { overview: data, subjects, query, route, planner, exams };
   const ownerSubject = location.kind === "page" ? page.data?.subjectId ?? null : location.kind === "topic" ? topic.data?.subjectId ?? null : null;
   const pending = (location.kind === "page" && !page.data && !page.error) || (location.kind === "topic" && !topic.data && !topic.error);
   const spread = pending ? null : spreadFor(location, ctx, subjects, page.data, topic.data, page.error ?? topic.error);
@@ -88,6 +98,9 @@ export default function AcademyWorld({ path, query }: WorldProps) {
   const inGutter = current?.bookmark.material === "ribbon" ? current.id : null;
   const rails = { left: sides.left.filter((s) => s.id !== inGutter), right: sides.right.filter((s) => s.id !== inGutter) };
   const open = opened || path !== "";
+  const subject = subjects.find((s) => s.id === currentSubjectId);
+  const detailFirst = narrow && ((location.kind === "page" && !!page.data) || (query.has("capitolo") || query.has("nuova")) && location.kind === "front" && location.page === "index");
+  const agenda = location.kind === "front" && ["planner", "timetable", "exams"].includes(location.page);
 
   const setOpen = (value: boolean) => {
     if (value) sessionStorage.setItem(openedKey, "1"); else sessionStorage.removeItem(openedKey);
@@ -98,14 +111,24 @@ export default function AcademyWorld({ path, query }: WorldProps) {
   return (
     <main className="academy-world" data-motion={motion} data-open={open ? "true" : "false"}>
       {open && (
-        <div className="academy-tools" role="toolbar" aria-label="Strumenti del libro">
-          <button type="button" className="link" onClick={() => setOpen(false)}>Chiudi il libro</button>
-          <a className="link" href={href("indice")}>Indice</a>
-          <a className="link" href={href("cerca")}>Cerca</a>
+        <div className="academy-tools" role="group" aria-label="Strumenti del libro">
+          {!path && <button type="button" className="link" onClick={() => setOpen(false)}>Chiudi il libro</button>}
+          {subject && <a className="link" href={location.kind === "chapter" && location.module === "intro" ? href("materie") : href(chapterPath(subject.id))}>
+            ← {location.kind === "chapter" && location.module === "intro" ? "Materie" : "Torna alla materia"}
+          </a>}
+          {agenda && <nav aria-label="Viste agenda" className="agenda-tabs">
+            {frontPages.filter((p) => ["planner", "timetable", "exams"].includes(p.id)).map((p) =>
+              <a key={p.id} href={href(p.path, { settimana: query.get("settimana") ?? undefined })}
+                aria-current={location.page === p.id ? "page" : undefined}>
+                {p.id === "planner" ? "Settimana" : p.id === "timetable" ? "Orario" : "Appelli"}
+              </a>)}
+          </nav>}
+          <a className="link" href={href("cerca")}>Cerca nel libro</a>
           {data.liveSession && <a className="academy-tools__live" href={href("sessione", { da: route })}>● Sessione in corso{data.liveSession.subjectTitle ? ` · ${data.liveSession.subjectTitle}` : ""}</a>}
           <label className="academy-tools__light"><input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Versione leggera</label>
         </div>
       )}
+      <MissionLayer query={query} subject={subject} />
       <Book
         open={open}
         onOpen={() => setOpen(true)}
@@ -113,14 +136,14 @@ export default function AcademyWorld({ path, query }: WorldProps) {
         leaves={data.book.leaves}
         index={at.index}
         total={at.total}
-        turnKey={path}
+        turnKey={[path, query.get("appello"), query.get("capitolo"), query.get("nuova"), query.get("settimana")].join(":")}
         pending={pending}
         heads={spread?.heads ?? ["THE ACADEMY", ""]}
         folios={folios(at.index)}
-        left={spread?.left ?? <Loading />}
-        right={spread?.right ?? null}
-        prevHref={toHref(at.index - 1)}
-        nextHref={toHref(at.index + 1)}
+        left={detailFirst ? spread?.right : spread?.left ?? <Loading />}
+        right={detailFirst ? spread?.left : spread?.right ?? null}
+        prevHref={query.has("task") ? null : toHref(at.index - 1)}
+        nextHref={query.has("task") ? null : toHref(at.index + 1)}
         marks={!narrow && marked.length > 0 ? <Bookmarks left={rails.left} right={rails.right} current={currentSubjectId} /> : undefined}
         gutter={current && inGutter ? <GutterRibbon color={current.bookmark.color || current.color} label={current.title} /> : undefined}
         motion={motion}
@@ -157,7 +180,7 @@ function spreadFor(location: BookLocation, ctx: Ctx, subjects: AcademySubject[],
 function missing(message: string): Spread {
   return {
     left: <div><PageTitle kicker="Pagina mancante" id="page-title">Pagina non trovata</PageTitle><p>{message}</p></div>,
-    right: <div className="center"><p><a className="button" href={href("indice")}>Torna all’indice</a></p><p><a href={href("archivio")}>Apri l’archivio</a></p></div>,
+    right: <div className="center"><p><a className="button" href={href("materie")}>Torna alle materie</a></p><p><a href={href("archivio")}>Apri l’archivio</a></p></div>,
     heads: ["THE ACADEMY", "Indice"],
   };
 }

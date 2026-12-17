@@ -10,6 +10,8 @@ export interface WorldSection {
   /** Path segment after `#/mondo/<id>/`; "" is the portal. */
   path: string;
   label: string;
+  /** Other top-level segments that belong to this section. */
+  aliases?: readonly string[];
 }
 
 export interface WorldProps {
@@ -29,6 +31,8 @@ export interface WorldManifest {
   /** Accent of the world (the sphere's colour family); used only inside the world shell. */
   accent: string;
   sections: readonly WorldSection[];
+  /** A world can resolve a canonical topic to a readable in-world link. */
+  missionTopic?: (id: string) => { endpoint: string; href: string };
   load: () => Promise<{ default: ComponentType<WorldProps> }>;
 }
 
