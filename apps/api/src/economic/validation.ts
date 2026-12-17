@@ -1,5 +1,5 @@
 
-import type { EconomicEntry, EconomicEstimate, EconomicHypotheses, EconomicPosition, EconomicSelection } from "../../../../packages/contracts/economic.js";
+import type { EconomicEntry, EconomicEstimate, EconomicHypotheses, EconomicPosition, EconomicSelection } from "../../../../packages/contracts/strategy/economic.js";
 import { choice, date, id, invalid, object, text } from "../strategic/validation.js";
 import { range } from "./dates.js";
 

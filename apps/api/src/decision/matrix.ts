@@ -1,5 +1,5 @@
 
-import type { ConditionStatus, DecisionAlternative, DecisionCriterion, DecisionRow, DecisionScenarioSummary, DecisionThreshold } from "../../../../packages/contracts/decision-lab.js";
+import type { ConditionStatus, DecisionAlternative, DecisionCriterion, DecisionRow, DecisionScenarioSummary, DecisionThreshold } from "../../../../packages/contracts/strategy/decision-lab.js";
 
 export function compare(value: number | string | boolean | null, condition: {
   operator: DecisionThreshold["operator"]; value: number | string | boolean;

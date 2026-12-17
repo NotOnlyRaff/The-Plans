@@ -1,4 +1,4 @@
-import type { BriefcaseFinanceTotals, BriefcaseFlow, BriefcaseMovement, FinanceScope, ProjectAllocation } from "../../../../../packages/contracts/briefcase-finance.js";
+import type { BriefcaseFinanceTotals, BriefcaseFlow, BriefcaseMovement, FinanceScope, ProjectAllocation } from "../../../../../packages/contracts/worlds/briefcase-finance.js";
 import { materialize } from "../../economic/snapshot.js";
 
 type AssignedFlow = { targetId: string; flow: BriefcaseFlow };

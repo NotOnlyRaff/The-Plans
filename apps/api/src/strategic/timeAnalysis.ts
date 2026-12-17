@@ -1,5 +1,5 @@
 
-import type { TimeAllocation, TimeAnalysis, TimeChange, TimeConstraint, TimeEntry, TimeHypotheses, TimeMetrics, TimePeriodResult, TimeSelection, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
+import type { TimeAllocation, TimeAnalysis, TimeChange, TimeConstraint, TimeEntry, TimeHypotheses, TimeMetrics, TimePeriodResult, TimeSelection, TimeSnapshot } from "../../../../packages/contracts/strategy/strategic-time.js";
 import { freeSlots, plusDay } from "../mission/planning.js";
 import { romeDate, romeOccurrenceInstant } from "../mission/recurrence.js";
 import { midnight } from "./timeSnapshot.js";

@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import type { TimeAnalysis } from "../../../../packages/contracts/strategic-time.js";
-import type { EconomicAnalysis } from "../../../../packages/contracts/economic.js";
+import type { TimeAnalysis } from "../../../../packages/contracts/strategy/strategic-time.js";
+import type { EconomicAnalysis } from "../../../../packages/contracts/strategy/economic.js";
 import { evaluateEconomy } from "../economic/projection.js";
 import { captureEconomicSnapshot } from "../economic/snapshot.js";
 import { plusDay } from "../mission/planning.js";

@@ -1,5 +1,5 @@
 
-import type { Cadence } from "../../../../packages/contracts/economic.js";
+import type { Cadence } from "../../../../packages/contracts/strategy/economic.js";
 import { date, invalid } from "../strategic/validation.js";
 
 const dayMs = 86400000;

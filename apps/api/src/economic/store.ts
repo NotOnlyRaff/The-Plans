@@ -1,7 +1,7 @@
 
 import type { Pool, PoolClient } from "pg";
 import { dbTransaction } from "../db/database.js";
-import type { EconomicAccount, EconomicEntry, EconomicPosition } from "../../../../packages/contracts/economic.js";
+import type { EconomicAccount, EconomicEntry, EconomicPosition } from "../../../../packages/contracts/strategy/economic.js";
 import { invalid, StrategicError } from "../strategic/validation.js";
 import { occurrences } from "./dates.js";
 

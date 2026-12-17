@@ -8,8 +8,101 @@
     ".": {
       "types": "./index.d.ts"
     },
-    "./*": {
-      "types": "./*.d.ts"
+    "./core/*": {
+      "types": "./core/*.d.ts"
+    },
+    "./jarvis/*": {
+      "types": "./jarvis/*.d.ts"
+    },
+    "./strategy/*": {
+      "types": "./strategy/*.d.ts"
+    },
+    "./worlds/*": {
+      "types": "./worlds/*.d.ts"
+    },
+    "./environment": {
+      "types": "./core/environment.d.ts"
+    },
+    "./missions": {
+      "types": "./core/missions.d.ts"
+    },
+    "./planning": {
+      "types": "./core/planning.d.ts"
+    },
+    "./recurrence": {
+      "types": "./core/recurrence.d.ts"
+    },
+    "./temporal": {
+      "types": "./core/temporal.d.ts"
+    },
+    "./worlds": {
+      "types": "./core/worlds.d.ts"
+    },
+    "./agent": {
+      "types": "./jarvis/agent.d.ts"
+    },
+    "./ai": {
+      "types": "./jarvis/ai.d.ts"
+    },
+    "./bridge": {
+      "types": "./jarvis/bridge.d.ts"
+    },
+    "./context": {
+      "types": "./jarvis/context.d.ts"
+    },
+    "./jarvis-experience": {
+      "types": "./jarvis/jarvis-experience.d.ts"
+    },
+    "./memory": {
+      "types": "./jarvis/memory.d.ts"
+    },
+    "./proposals": {
+      "types": "./jarvis/proposals.d.ts"
+    },
+    "./decision-lab": {
+      "types": "./strategy/decision-lab.d.ts"
+    },
+    "./economic": {
+      "types": "./strategy/economic.d.ts"
+    },
+    "./strategic": {
+      "types": "./strategy/strategic.d.ts"
+    },
+    "./strategic-impact": {
+      "types": "./strategy/strategic-impact.d.ts"
+    },
+    "./strategic-life": {
+      "types": "./strategy/strategic-life.d.ts"
+    },
+    "./strategic-time": {
+      "types": "./strategy/strategic-time.d.ts"
+    },
+    "./briefcase-finance": {
+      "types": "./worlds/briefcase-finance.d.ts"
+    },
+    "./world-academy": {
+      "types": "./worlds/world-academy.d.ts"
+    },
+    "./world-body": {
+      "types": "./worlds/world-body.d.ts"
+    },
+    "./world-break-catalog": {
+      "types": "./worlds/world-break-catalog.d.ts"
+    },
+    "./world-break": {
+      "types": "./worlds/world-break.d.ts"
+    },
+    "./world-briefcase": {
+      "types": "./worlds/world-briefcase.d.ts"
+    },
+    "./world-cypher": {
+      "types": "./worlds/world-cypher.d.ts"
+    },
+    "./world-mind": {
+      "types": "./worlds/world-mind.d.ts"
+    },
+    "./world-registry": {
+      "types": "./worlds/world-registry.d.ts"
     }
   },
   "scripts": {

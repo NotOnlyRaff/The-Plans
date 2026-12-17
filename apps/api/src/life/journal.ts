@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import type { DecisionDossier } from "../../../../packages/contracts/decision-lab.js";
-import type { DecisionJournalData, DossierOutcome, RecordLinks } from "../../../../packages/contracts/strategic-life.js";
+import type { DecisionDossier } from "../../../../packages/contracts/strategy/decision-lab.js";
+import type { DecisionJournalData, DossierOutcome, RecordLinks } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { evaluateDossier } from "../decision/dossier.js";
 import { decisionRef } from "../decision/validation.js";
 import { choice, date, id, invalid, object, StrategicError, text, version } from "../strategic/validation.js";

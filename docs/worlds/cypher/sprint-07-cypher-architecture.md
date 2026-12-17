@@ -4,7 +4,7 @@
 
 - **Web** `apps/web/src/worlds/cypher/`: manifesto scoperto dal registro (`manifest.ts`), portale leggero e un chunk per modulo (`pen`, `lexicon`, `rhetoric`, `flow`, `freestyle`, `archives`, `mic`, `artist`, `journal`). Il motore linguistico (`lang/`) e il corpus sono chunk separati, caricati solo da Analysis, Lexicon, Freestyle, Flow e Archives.
 - **API** `apps/api/src/worlds/cypher/`, registrata in `worlds/registry.ts` con prefisso `/world/cypher` e la route binaria `/world/cypher/takes`. Letture sul pool, ogni scrittura in `worldTransaction`.
-- **Contratti** `packages/contracts/world-cypher.d.ts`; `WorldId` e le chiavi permesso aggiungono `cypher`.
+- **Contratti** `packages/contracts/worlds/world-cypher.d.ts`; `WorldId` e le chiavi permesso aggiungono `cypher`.
 
 ## Persistenza (migrazione `0026_world_cypher`)
 

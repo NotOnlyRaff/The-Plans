@@ -1,5 +1,5 @@
 
-import type { DebtAlternative, DebtResult, EconomicPosition } from "../../../../packages/contracts/economic.js";
+import type { DebtAlternative, DebtResult, EconomicPosition } from "../../../../packages/contracts/strategy/economic.js";
 import { monthAt } from "./dates.js";
 
 export function amortize(position: EconomicPosition, alternatives: DebtAlternative[] = []): DebtResult {

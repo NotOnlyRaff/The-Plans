@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { GuidedAnalysisData, GuidedStepKey } from "../../../../packages/contracts/strategic.js";
+import type { GuidedAnalysisData, GuidedStepKey } from "../../../../packages/contracts/strategy/strategic.js";
 import { decisionRef, list, uuid } from "../decision/validation.js";
 import { choice, object, StrategicError, text } from "./validation.js";
 

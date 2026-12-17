@@ -1,4 +1,4 @@
-import type { DataEnvironment, ReadinessState } from "./environment.js";
+import type { DataEnvironment, ReadinessState } from "./core/environment.js";
 
 export interface HealthResponse {
   status: "ok";
@@ -14,12 +14,12 @@ export type ReadinessResponse = {
   checkedAt?: string;
 };
 
-export type * from "./environment.js";
-export type * from "./missions.js";
-export type * from "./recurrence.js";
-export type * from "./worlds.js";
-export type * from "./temporal.js";
-export type * from "./ai.js";
-export type * from "./world-registry.js";
+export type * from "./core/environment.js";
+export type * from "./core/missions.js";
+export type * from "./core/recurrence.js";
+export type * from "./core/worlds.js";
+export type * from "./core/temporal.js";
+export type * from "./jarvis/ai.js";
+export type * from "./worlds/world-registry.js";
 
-export * from "./planning.js";
+export * from "./core/planning.js";

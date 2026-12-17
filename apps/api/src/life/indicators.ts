@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { IndicatorEvidence, IndicatorMode, IndicatorNature, IndicatorReading, IndicatorStatus, IndicatorThreshold } from "../../../../packages/contracts/strategic-life.js";
+import type { IndicatorEvidence, IndicatorMode, IndicatorNature, IndicatorReading, IndicatorStatus, IndicatorThreshold } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { compare } from "../decision/matrix.js";
 import { list, numeric, optionalText } from "../decision/validation.js";
 import { goalProgress } from "../strategic/goals.js";

@@ -3,8 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Pool, PoolClient } from "pg";
+import { repoRoot } from "../../config.js";
 import { attachmentName, attachmentType } from "../../mission/attachmentRoutes.js";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { mutateWorldItemWith } from "../../mission/worldStore.js";
@@ -18,7 +18,7 @@ import {
  * accepted only after the canonical magic-byte check (PDF, PNG, JPEG) and deduplicated by SHA-256: the same file linked to many
  * resources or pages is stored once. Library entries are canonical `resources` of the area, extended with bibliographic fields.
  */
-const defaultRoot = fileURLToPath(new URL("../../../../../.local/attachments/", import.meta.url));
+const defaultRoot = resolve(repoRoot, ".local/attachments");
 export const academyFileRoot = () => join(resolve(process.env.PLAN_ATTACHMENT_DIR || defaultRoot), "academy");
 
 export const resourceKinds = ["pdf", "handout", "slides", "document", "image", "chart", "photo", "book", "article", "video", "recording", "website", "teacher_material", "past_exam", "other"] as const;

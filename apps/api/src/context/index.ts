@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { ContextInput, ContextResult } from "../../../../packages/contracts/context.js";
+import type { ContextInput, ContextResult } from "../../../../packages/contracts/jarvis/context.js";
 import { authorizeContextForEgress } from "./authorize.js";
 import { composeContext } from "./compose.js";
 

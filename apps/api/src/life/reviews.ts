@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import type { DecisionDossier } from "../../../../packages/contracts/decision-lab.js";
-import type { ReviewCadence, ReviewData, ReviewDiff, ReviewPlanData, ReviewSnapshot, ReviewWorkspace, SeasonData } from "../../../../packages/contracts/strategic-life.js";
+import type { DecisionDossier } from "../../../../packages/contracts/strategy/decision-lab.js";
+import type { ReviewCadence, ReviewData, ReviewDiff, ReviewPlanData, ReviewSnapshot, ReviewWorkspace, SeasonData } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { evaluateDossier } from "../decision/dossier.js";
 import { list, uuid } from "../decision/validation.js";
 import { plusDay } from "../mission/planning.js";

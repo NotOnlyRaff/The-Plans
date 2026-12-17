@@ -1,14 +1,14 @@
 /**
  * Sprint 05.3 · porta verso il Context Engine del branch Mind (contratto parallelo dello Sprint 05).
  * `composeContext(input, signal)` è l'unico punto di selezione prima dell'invio al modello.
- * I tipi seguono `packages/contracts/context.d.ts` del branch Mind (ContextInput/ContextResult); all'integrazione
+ * I tipi seguono `packages/contracts/jarvis/context.d.ts` del branch Mind (ContextInput/ContextResult); all'integrazione
  * l'adapter passa `(input, signal) => composeContext(pool, input, signal)` tramite le opzioni del runtime.
  */
 
 import type { ContextInput, ContextResult } from "@the-plan/contracts/context";
 import type { MemorySourceRef } from "@the-plan/contracts/memory";
 
-/** Sprint 05.7 · tipi unici del contratto condiviso (packages/contracts/context.d.ts): nessuna copia divergente. */
+/** Sprint 05.7 · tipi unici del contratto condiviso (packages/contracts/jarvis/context.d.ts): nessuna copia divergente. */
 export type AgentContextSourceRef = MemorySourceRef;
 export type AgentContextInput = ContextInput;
 export type AgentContextResult = ContextResult;

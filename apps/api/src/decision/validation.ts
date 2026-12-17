@@ -1,5 +1,5 @@
 
-import type { DecisionDossierInput, DecisionRef, DecisionThreshold, Probability } from "../../../../packages/contracts/decision-lab.js";
+import type { DecisionDossierInput, DecisionRef, DecisionThreshold, Probability } from "../../../../packages/contracts/strategy/decision-lab.js";
 import { choice, date, id, invalid, object, text, version } from "../strategic/validation.js";
 
 export const metrics = ["time-free", "time-margin", "time-occupied", "time-overlap", "economic-minimum", "economic-closing", "strategic-affected"] as const;

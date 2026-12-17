@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
-import type { StrategicLifeContext, StrategicLifeSection } from "../../../../packages/contracts/strategic-life.js";
-import type { StrategicRecord } from "../../../../packages/contracts/strategic.js";
+import type { StrategicLifeContext, StrategicLifeSection } from "../../../../packages/contracts/strategy/strategic-life.js";
+import type { StrategicRecord } from "../../../../packages/contracts/strategy/strategic.js";
 import { readHorizon } from "../strategic/horizon.js";
 import { indicatorStatuses } from "./indicators.js";
 import { listSignals } from "./signals.js";

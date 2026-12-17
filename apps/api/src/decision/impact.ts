@@ -1,7 +1,7 @@
 
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import type { ImpactAnalysis, ImpactEdge, ImpactEntity, ImpactHypotheses, ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
+import type { ImpactAnalysis, ImpactEdge, ImpactEntity, ImpactHypotheses, ImpactSnapshot } from "../../../../packages/contracts/strategy/strategic-impact.js";
 import { readHorizon } from "../strategic/horizon.js";
 import { choice, date, invalid, object, text } from "../strategic/validation.js";
 import { integer, list, optionalText, uuid } from "./validation.js";

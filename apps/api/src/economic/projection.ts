@@ -1,5 +1,5 @@
 
-import type { EconomicAnalysis, EconomicEstimate, EconomicFlow, EconomicHypotheses, EconomicPath, EconomicPeriod, EconomicSnapshot } from "../../../../packages/contracts/economic.js";
+import type { EconomicAnalysis, EconomicEstimate, EconomicFlow, EconomicHypotheses, EconomicPath, EconomicPeriod, EconomicSnapshot } from "../../../../packages/contracts/strategy/economic.js";
 import { invalid } from "../strategic/validation.js";
 import { monthAt, nextDay, occurrences } from "./dates.js";
 import { amortize } from "./debt.js";

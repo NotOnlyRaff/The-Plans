@@ -3,7 +3,7 @@ import type { WorldPage } from "@the-plan/contracts/world-registry";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { getWorldItem } from "../../mission/worldStore.js";
 import { WorldError } from "../../mission/worldValidation.js";
-import { legacyCatalog } from "./legacy-catalog.js";
+import { legacyCatalog } from "./data/legacy-catalog.js";
 import { breakArea, parseBreakInput } from "./validation.js";
 
 const table = "the_plan.break_items";

@@ -1,9 +1,9 @@
 
 import type { Pool, PoolClient } from "pg";
-import type { DecisionDossier, DecisionDossierInput, DecisionMetric, DecisionRef, DecisionScenarioSummary } from "../../../../packages/contracts/decision-lab.js";
-import type { TimeAnalysis } from "../../../../packages/contracts/strategic-time.js";
-import type { EconomicAnalysis } from "../../../../packages/contracts/economic.js";
-import type { ImpactAnalysis } from "../../../../packages/contracts/strategic-impact.js";
+import type { DecisionDossier, DecisionDossierInput, DecisionMetric, DecisionRef, DecisionScenarioSummary } from "../../../../packages/contracts/strategy/decision-lab.js";
+import type { TimeAnalysis } from "../../../../packages/contracts/strategy/strategic-time.js";
+import type { EconomicAnalysis } from "../../../../packages/contracts/strategy/economic.js";
+import type { ImpactAnalysis } from "../../../../packages/contracts/strategy/strategic-impact.js";
 import { evaluateEconomy } from "../economic/projection.js";
 import { evaluateTime } from "../strategic/timeAnalysis.js";
 import { StrategicError } from "../strategic/validation.js";

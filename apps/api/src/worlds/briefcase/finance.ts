@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import type { BriefcaseMovement, CareerAttribution, FinanceScope, ProjectAllocation } from "../../../../../packages/contracts/briefcase-finance.js";
-import type { EconomicEntry } from "../../../../../packages/contracts/economic.js";
+import type { BriefcaseMovement, CareerAttribution, FinanceScope, ProjectAllocation } from "../../../../../packages/contracts/worlds/briefcase-finance.js";
+import type { EconomicEntry } from "../../../../../packages/contracts/strategy/economic.js";
 import { range } from "../../economic/dates.js";
 import { entryColumns, writeEconomicWith } from "../../economic/store.js";
 import { entry, integer, money } from "../../economic/validation.js";

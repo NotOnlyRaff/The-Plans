@@ -66,7 +66,7 @@ Strumenti di lettura `academy.book`, `academy.search`, `academy.page`, `academy.
 - `study/`: scrivania dello Study Mode espanso, Live Study, esecuzione di esercizi e simulazioni.
 - `api.ts`: hook sopra `useMissionData` (si aggiornano con l'evento `the-plan:data-change`) e `useAcademyTimed` per i timer corretti con l'ora del server.
 
-Contratti condivisi: `packages/contracts/world-academy.d.ts` (tipi delle risposte API).
+Contratti condivisi: `packages/contracts/worlds/world-academy.d.ts` (tipi delle risposte API).
 
 ## 5. Integrazioni
 

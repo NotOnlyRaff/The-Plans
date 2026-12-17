@@ -1,7 +1,7 @@
 import type { ProposalPreviewLine, ProposalRef, StrategyOperation, StrategyProposalPayload } from "@the-plan/contracts/proposals";
 import type { Pool, PoolClient } from "pg";
-import type { EconomicChange } from "../../../../../packages/contracts/economic.js";
-import type { ImpactChange } from "../../../../../packages/contracts/strategic-impact.js";
+import type { EconomicChange } from "../../../../../packages/contracts/strategy/economic.js";
+import type { ImpactChange } from "../../../../../packages/contracts/strategy/strategic-impact.js";
 import { createTaskRecord, taskInput } from "../../mission/taskWrite.js";
 import { mutateWorldItemWith } from "../../mission/worldStore.js";
 import { validateWorldBody, WorldError } from "../../mission/worldValidation.js";

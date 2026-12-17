@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import type { DecisionCondition, DecisionDossier } from "../../../../packages/contracts/decision-lab.js";
-import type { ReviewData, ReviewPlanData, SeasonData, SignalEvaluation, StrategicSignal } from "../../../../packages/contracts/strategic-life.js";
+import type { DecisionCondition, DecisionDossier } from "../../../../packages/contracts/strategy/decision-lab.js";
+import type { ReviewData, ReviewPlanData, SeasonData, SignalEvaluation, StrategicSignal } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { evaluateDossier } from "../decision/dossier.js";
 import { captureImpactSnapshot } from "../decision/impact.js";
 import { captureEconomicSnapshot } from "../economic/snapshot.js";

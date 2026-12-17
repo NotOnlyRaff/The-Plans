@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { SeasonData, SeasonMetric, SeasonRule, SeasonRuleResult, SeasonSituation } from "../../../../packages/contracts/strategic-life.js";
+import type { SeasonData, SeasonMetric, SeasonRule, SeasonRuleResult, SeasonSituation } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { compare } from "../decision/matrix.js";
 import { list, numeric, uuid } from "../decision/validation.js";
 import { choice, date, invalid, object, StrategicError, text } from "../strategic/validation.js";

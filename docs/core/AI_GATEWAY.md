@@ -202,7 +202,7 @@ API: `apps/api/src/ai/` (`auth.ts`, `errors.ts`, `gateway.ts`, `persona.ts`, `re
 `store.ts`, `usage.ts`, `vault.ts`, `providers/{types,http,chatgptPlan,openaiApi,mock}.ts`), `apps/api/src/db/ai-schema.ts`,
 `apps/api/drizzle/0009_ai_foundation.sql`, `apps/api/drizzle/meta/0009_snapshot.json`; modifiche additive a `apps/api/src/app.ts`,
 `apps/api/src/db/schema.ts`, `apps/api/drizzle/meta/_journal.json`. Test: `apps/api/test/ai-support.ts`, `ai-gateway.test.ts`,
-`ai-conversations.integration.test.ts`. Contratti: `packages/contracts/ai.d.ts` (+ export in `index.d.ts`).
+`ai-conversations.integration.test.ts`. Contratti: `packages/contracts/jarvis/ai.d.ts` (+ export in `index.d.ts`).
 Web: `apps/web/src/jarvis/{JarvisAiPanel.tsx,aiClient.ts,jarvis-ai.css}`, aggancio in `cosmic/command/Projections.tsx` e stato
 sintetico in `cosmic/command/JarvisConsole.tsx`; test `apps/web/test/jarvis-ai.test.ts`. Documentazione: questo file, `STATUS.md`,
 `ARCHITECTURE.md`, `ROADMAP.md`, `.env.example`.

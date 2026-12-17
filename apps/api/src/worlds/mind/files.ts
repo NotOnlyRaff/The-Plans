@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { MindFile } from "@the-plan/contracts/world-mind";
 import type { Pool } from "pg";
+import { repoRoot } from "../../config.js";
 import { attachmentName, attachmentType } from "../../mission/attachmentRoutes.js";
 import { worldTransaction } from "../http.js";
 import { invalid, MissionError, notFound, uuidValue, type Queryable } from "./common.js";
@@ -15,7 +15,7 @@ import { getEntry } from "./entries.js";
  * Reuses `PLAN_ATTACHMENT_DIR/mind`, `attachmentType` (magic bytes validation: PDF, PNG, JPEG)
  * and `attachmentName` (safe filename validation).
  */
-const defaultRoot = fileURLToPath(new URL("../../../../../.local/attachments/", import.meta.url));
+const defaultRoot = resolve(repoRoot, ".local/attachments");
 export const mindFileRoot = () => join(resolve(process.env.PLAN_ATTACHMENT_DIR || defaultRoot), "mind");
 export const maxMindFileBytes = Number(process.env.PLAN_ATTACHMENT_MAX_BYTES || 8 * 1024 * 1024);
 

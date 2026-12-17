@@ -1,6 +1,6 @@
 
 import type { Pool } from "pg";
-import type { EconomicSnapshot } from "../../../../packages/contracts/economic.js";
+import type { EconomicSnapshot } from "../../../../packages/contracts/strategy/economic.js";
 import { id, invalid, object, StrategicError, text, version } from "../strategic/validation.js";
 import { evaluateEconomy } from "./projection.js";
 import { captureEconomicSnapshot } from "./snapshot.js";

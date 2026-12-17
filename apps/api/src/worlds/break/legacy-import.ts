@@ -1,7 +1,7 @@
 import type { BreakLegacyRecord } from "@the-plan/contracts/world-break-catalog";
 import { createHash } from "node:crypto";
 import { MissionError } from "../../mission/db.js";
-import { legacyCatalog } from "./legacy-catalog.js";
+import { legacyCatalog } from "./data/legacy-catalog.js";
 
 export const maxLegacyBytes = 768 * 1024;
 const maxLegacyRecords = 3000;

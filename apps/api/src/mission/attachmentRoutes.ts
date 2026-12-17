@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
+import { repoRoot } from "../config.js";
 import { missionFailure, MissionError, missionTransaction, writeAudit } from "./db.js";
 import { assertLiveTask } from "./taskWrite.js";
 import { invalid, uuidValue } from "./validation.js";
 
-const storage = fileURLToPath(new URL("../../../../.local/attachments/", import.meta.url));
+const storage = resolve(repoRoot, ".local/attachments");
 
 export function attachmentType(data: Buffer) {
   if (data.length >= 24 && data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))

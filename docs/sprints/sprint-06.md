@@ -19,7 +19,7 @@ Prima implementazione su `feature/strategic-life-planner`, base locale `3c80401`
 
 Le route sono in `apps/api/src/strategic` sotto `/strategic`. Il browser usa la stessa API HTTP dell'applicazione. Le migrazioni additive `0020_strategic_foundation` e `0021_strategic_indicators` creano record, revisioni e relazioni con FK verso gli obiettivi. Le API usano versioni attese per i record strategici e il timestamp PostgreSQL dell'obiettivo per i goal canonici. La preferenza della vista Orizzonte è l'unico dato locale al browser di questo modulo.
 
-I contratti futuri JARVIS sono in `packages/contracts/strategic.d.ts`. Un eventuale collegamento deve passare dal runtime e dal Proposal Engine già esistenti. Lo Sprint 05.8 contiene già `0013`. I nomi strategici sono distinti, ma il journal Drizzle, la catena degli snapshot e `apps/api/src/app.ts` vanno riconciliati prima di applicare i due rami insieme. Verificare installazione pulita e upgrade dal ramo integrato. Nessuna migrazione sul personale durante questo lavoro.
+I contratti futuri JARVIS sono in `packages/contracts/strategy/strategic.d.ts`. Un eventuale collegamento deve passare dal runtime e dal Proposal Engine già esistenti. Lo Sprint 05.8 contiene già `0013`. I nomi strategici sono distinti, ma il journal Drizzle, la catena degli snapshot e `apps/api/src/app.ts` vanno riconciliati prima di applicare i due rami insieme. Verificare installazione pulita e upgrade dal ramo integrato. Nessuna migrazione sul personale durante questo lavoro.
 
 ## Demo su Windows
 

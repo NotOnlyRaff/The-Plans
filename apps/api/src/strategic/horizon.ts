@@ -1,6 +1,6 @@
 
 import type { Pool, PoolClient } from "pg";
-import type { HorizonData, HorizonEntity } from "../../../../packages/contracts/strategic.js";
+import type { HorizonData, HorizonEntity } from "../../../../packages/contracts/strategy/strategic.js";
 
 export async function readHorizon(pool: Pool | PoolClient, relationLimit: number | null = null, includeArchived = false): Promise<HorizonData> {
   const { rows } = await pool.query<HorizonEntity>(`

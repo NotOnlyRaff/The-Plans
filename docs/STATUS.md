@@ -1,5 +1,9 @@
 # Stato di THE PLAN
 
+## Sprint 07.10.2 · Riordino contratti e backend
+
+Nessuna modifica funzionale, HTTP o DB; `apps/api/drizzle/**` e `apps/web/**` intatti. `packages/contracts/` è organizzato in `core/`, `jarvis/`, `strategy/`, `worlds/` (più `index.d.ts`), con `exports` per i subpath di dominio e per tutti i subpath piatti storici; otto shim `export type *` in radice servono agli import relativi ancora presenti in `apps/web` e vanno rimossi nello Step 3. `apps/api/src/db/` ha `core/` e `worlds/` per gli schemi; `apps/api/test/` ha `infra/`, `worlds/`, `unit/`, `integration/`; il catalogo BREAK è in `worlds/break/data/`. I percorsi `.local/attachments` dei moduli allegati usano `repoRoot`. Verificati lint, typecheck, build, `check:infra`, `verify:migrations` (29 migrazioni), API `258/258` su PostgreSQL isolato e Web `175/175`.
+
 ## Sprint 07.10.1 · Riordino documentale e pulizia `.local`
 
 Riordino strutturale senza modifiche a logica, UI, schema o migrazioni. In `docs/` restano `STATUS.md` e `INFRASTRUCTURE.md`; il resto è in `docs/core/` (documenti di fondazione), `docs/worlds/` (contratto parallelo dello Sprint 07 e una cartella per mondo) e `docs/sprints/` (documenti degli Sprint 01–06 e rapporto 07.9). Aggiornati i riferimenti in README, AGENTS, AI_CONTEXT e nei commenti del codice. Rimossi da `.local/` i cluster PostgreSQL e gli artefatti di collaudo degli Sprint 01–04; i vecchi backup sono in `.local/backups/archive/`.

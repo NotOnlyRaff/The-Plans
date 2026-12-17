@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import type { GoalRelationKind } from "../../../../packages/contracts/strategic.js";
-import type { RelationIssue } from "../../../../packages/contracts/strategic-life.js";
+import type { GoalRelationKind } from "../../../../packages/contracts/strategy/strategic.js";
+import type { RelationIssue } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { missionTransaction } from "../mission/db.js";
 import { calendarRows } from "../mission/temporalStore.js";
 import { romeDate } from "../mission/recurrence.js";

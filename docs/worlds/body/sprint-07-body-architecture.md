@@ -9,7 +9,7 @@ THE BODY è il mondo dell'area `allenamento-fisico`. Rispetta il [contratto para
 | Contenuti in codice | `apps/api/src/worlds/body/content/` | 191 strutture, 51 movimenti, 102 esercizi originali e 5 fonti; versione `catalogVersion = 2026.12.07-1` |
 | Schema | `apps/api/src/db/body-schema.ts`, migrazione `0022_world_body` | 24 tabelle `body_*` |
 | Servizi API | `apps/api/src/worlds/body/*.ts` | catalog, exercises, programs, sessions, health, performance, files, notion, agent, routes |
-| Contratti | `packages/contracts/world-body.d.ts` | Tipi `Body*` (importati da `@the-plan/contracts/world-body`) |
+| Contratti | `packages/contracts/worlds/world-body.d.ts` | Tipi `Body*` (importati da `@the-plan/contracts/world-body`) |
 | Web | `apps/web/src/worlds/body/` | Mondo lazy: portale, anatomia, atlante, schede, allenamento, recupero, storico, import |
 | Asset | `apps/web/public/anatomy/` | `body.glb`, `atlas-2d.json`, `ATTRIBUTION.md` (CC BY-SA 2.1 JP) |
 | Pipeline offline | `tools/anatomy/` | Da BodyParts3D a GLB e atlante 2D; fuori dal workspace pnpm |

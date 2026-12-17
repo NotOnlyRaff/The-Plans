@@ -2,7 +2,7 @@
 import { safeRelease, safeRollback } from "../db/errors.js";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import type { TimeEntry, TimeSelection, TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
+import type { TimeEntry, TimeSelection, TimeSnapshot } from "../../../../packages/contracts/strategy/strategic-time.js";
 import { calendarRows } from "../mission/temporalStore.js";
 import { expandPreferences, plusDay, type TimePreference } from "../mission/planning.js";
 import { romeOccurrenceInstant } from "../mission/recurrence.js";

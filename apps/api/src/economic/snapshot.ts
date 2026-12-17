@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { safeRelease, safeRollback } from "../db/errors.js";
-import type { EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition, EconomicSelection, EconomicSnapshot } from "../../../../packages/contracts/economic.js";
+import type { EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition, EconomicSelection, EconomicSnapshot } from "../../../../packages/contracts/strategy/economic.js";
 import { invalid } from "../strategic/validation.js";
 import { occurrences } from "./dates.js";
 import { accountColumns, entryColumns, positionColumns } from "./store.js";

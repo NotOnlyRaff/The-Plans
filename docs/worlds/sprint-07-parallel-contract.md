@@ -61,7 +61,7 @@ Il database `audit_academy` si crea una volta sola nello stesso container Postgr
 
 ### 3.3 Contratti TypeScript
 
-- `packages/contracts/world-registry.d.ts`: `WorldId`, `WorldDescriptor`, `WorldErrorBody`, `WorldPage<T>`, `ContentProvenance`.
+- `packages/contracts/worlds/world-registry.d.ts`: `WorldId`, `WorldDescriptor`, `WorldErrorBody`, `WorldPage<T>`, `ContentProvenance`.
 - Ogni mondo aggiunge **un proprio file** `packages/contracts/world-<id>.d.ts`, importato per sottopercorso (`@the-plan/contracts/world-body`). Non si aggiunge a `index.d.ts`.
 - `proposals.d.ts`: `ProposalKind` include `"world"`, payload `WorldProposalPayload { worldId, operations, unsupported }`, risultato `ProposalApplyResult.world`.
 - `agent.d.ts`: categorie `body`, `health`, `academy`; chiavi `propose.body`, `propose.academy`.
@@ -99,9 +99,9 @@ Il database `audit_academy` si crea una volta sola nello stesso container Postgr
 
 | Categoria | File |
 |---|---|
-| Solo THE BODY | `apps/web/src/worlds/body/**`, `apps/api/src/worlds/body/**`, `apps/api/src/db/body-schema.ts`, `packages/contracts/world-body.d.ts`, `apps/api/test/body*.test.ts`, `apps/web/test/body*.test.ts`, `apps/web/test/browser/body*.mjs`, `apps/web/public/anatomy/**`, `tools/anatomy/**`, `docs/sprint-07-body-*.md` |
-| Assegnabili a THE ACADEMY | `apps/web/src/worlds/academy/**`, `apps/api/src/worlds/academy/**`, `apps/api/src/db/academy-schema.ts`, `packages/contracts/world-academy.d.ts`, test e documenti `academy*` |
-| Comuni congelati (v1.0.0) | `apps/web/src/worlds/registry.ts`, `WorldHost.tsx`, `shell/**`, `apps/api/src/worlds/registry.ts`, `http.ts`, `proposals.ts`, `packages/contracts/world-registry.d.ts`, `apps/api/drizzle/0021_*`, la parte Sprint 07 di `agent.d.ts`, `proposals.d.ts`, `permissions.ts`, `ai/agency/proposals.ts`, `agency-schema.ts` |
+| Solo THE BODY | `apps/web/src/worlds/body/**`, `apps/api/src/worlds/body/**`, `apps/api/src/db/body-schema.ts`, `packages/contracts/worlds/world-body.d.ts`, `apps/api/test/body*.test.ts`, `apps/web/test/body*.test.ts`, `apps/web/test/browser/body*.mjs`, `apps/web/public/anatomy/**`, `tools/anatomy/**`, `docs/sprint-07-body-*.md` |
+| Assegnabili a THE ACADEMY | `apps/web/src/worlds/academy/**`, `apps/api/src/worlds/academy/**`, `apps/api/src/db/academy-schema.ts`, `packages/contracts/worlds/world-academy.d.ts`, test e documenti `academy*` |
+| Comuni congelati (v1.0.0) | `apps/web/src/worlds/registry.ts`, `WorldHost.tsx`, `shell/**`, `apps/api/src/worlds/registry.ts`, `http.ts`, `proposals.ts`, `packages/contracts/worlds/world-registry.d.ts`, `apps/api/drizzle/0021_*`, la parte Sprint 07 di `agent.d.ts`, `proposals.d.ts`, `permissions.ts`, `ai/agency/proposals.ts`, `agency-schema.ts` |
 | Solo responsabile dell'integrazione | `package.json` radice, `pnpm-lock.yaml`, `apps/*/package.json`, `App.tsx`, `app.ts`, `infra/**`, `apps/api/drizzle/meta/_journal.json` (in conflitto), `AI_CONTEXT.md`, `docs/STATUS.md`, `README.md`, seed demo (`apps/api/scripts/demo/**`) |
 
 - **Dipendenze**: THE BODY aggiunge `three` ad `apps/web` (motore anatomico, caricato solo nel chunk del mondo). Ogni altra dipendenza si dichiara nel rapporto e il lockfile si risolve all'integrazione rigenerandolo (`pnpm install`), mai unendo a mano.

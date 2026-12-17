@@ -61,7 +61,7 @@ $env:THE_PLAN_BODY_NO_WEBGL = "1"; node apps/web/test/browser/body-world.mjs
 
 | File | Modifica | Motivo |
 |---|---|---|
-| `packages/contracts/world-registry.d.ts` | `WorldErrorBody.error` → `message` | Allinea il tipo a ciò che `worldRoute` invia davvero (`{ message, ...details }`). ACADEMY deve usare `message`. |
+| `packages/contracts/worlds/world-registry.d.ts` | `WorldErrorBody.error` → `message` | Allinea il tipo a ciò che `worldRoute` invia davvero (`{ message, ...details }`). ACADEMY deve usare `message`. |
 | `apps/api/src/mission/attachmentRoutes.ts` | `attachmentName` esportata | Riuso della validazione dei nomi file, nessun cambio di comportamento |
 | `eslint.config.js` | Blocco per `tools/**/*.mjs` | Lint degli script offline della pipeline anatomica |
 | `apps/web/package.json`, `pnpm-lock.yaml` | `three@0.187.0`, `@types/three@0.187.0` | Dipendenza prevista dal contratto |

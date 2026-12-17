@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import type { ContextInput, ContextResult } from "../../../../packages/contracts/context.js";
-import type { MemorySourceRef } from "../../../../packages/contracts/memory.js";
+import type { ContextInput, ContextResult } from "../../../../packages/contracts/jarvis/context.js";
+import type { MemorySourceRef } from "../../../../packages/contracts/jarvis/memory.js";
 
 type History = { id: string; role: "user" | "assistant"; content: string; created_at: Date; seq: string };
 type Memory = { id: string; content: string; version: number; updated_at: Date; provenance?: string; source?: { kind: string; id: string; revision: string } | null };

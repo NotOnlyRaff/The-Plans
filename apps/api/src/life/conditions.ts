@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { ConditionStatus, DecisionCondition } from "../../../../packages/contracts/decision-lab.js";
+import type { ConditionStatus, DecisionCondition } from "../../../../packages/contracts/strategy/decision-lab.js";
 import { choice, date, invalid, object, text } from "../strategic/validation.js";
 import { compare } from "../decision/matrix.js";
 import { observedCondition } from "../decision/dossier.js";

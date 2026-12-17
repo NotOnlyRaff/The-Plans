@@ -4,10 +4,10 @@ import type { Pool, PoolClient } from "pg";
 import { dbTransaction } from "../db/database.js";
 import { httpDatabaseFailure } from "../db/errors.js";
 import { createHash } from "node:crypto";
-import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategic.js";
-import type { TimeSnapshot } from "../../../../packages/contracts/strategic-time.js";
-import type { DecisionDossier } from "../../../../packages/contracts/decision-lab.js";
-import type { ImpactSnapshot } from "../../../../packages/contracts/strategic-impact.js";
+import type { StrategicKind, StrategicRecord } from "../../../../packages/contracts/strategy/strategic.js";
+import type { TimeSnapshot } from "../../../../packages/contracts/strategy/strategic-time.js";
+import type { DecisionDossier } from "../../../../packages/contracts/strategy/decision-lab.js";
+import type { ImpactSnapshot } from "../../../../packages/contracts/strategy/strategic-impact.js";
 import { readHorizon } from "./horizon.js";
 import { expandPreferences, freeSlots, plusDay, type TimePreference } from "../mission/planning.js";
 import { calendarRows } from "../mission/temporalStore.js";
@@ -20,7 +20,7 @@ import { analyzeEconomicStudy, economicFreshness } from "../economic/scenario.js
 import { dossierReferences, evaluateDossier } from "../decision/dossier.js";
 import { captureImpactSnapshot, evaluateImpact, readImpact } from "../decision/impact.js";
 import { choice, date, id, invalid, kinds, object, statuses, StrategicError, text, version, vision } from "./validation.js";
-import type { ReviewData, ReviewSnapshot } from "../../../../packages/contracts/strategic-life.js";
+import type { ReviewData, ReviewSnapshot } from "../../../../packages/contracts/strategy/strategic-life.js";
 import { readIndicator, indicatorStatuses } from "../life/indicators.js";
 import { checkSeasonReferences, readSeason, seasonSituation } from "../life/seasons.js";
 import { captureWorkspace, readReview, readReviewPlan, reviewLinks } from "../life/reviews.js";
@@ -28,7 +28,7 @@ import { decisionFromDossier, dossierOutcome, readDecision, recordLinks } from "
 import { evaluateSignals, listSignals, markReviewed, updateSignal } from "../life/signals.js";
 import { lifeSections, readStrategicLife } from "../life/context.js";
 import { readGuidedAnalysis } from "./guided.js";
-import type { StrategicLifeSection } from "../../../../packages/contracts/strategic-life.js";
+import type { StrategicLifeSection } from "../../../../packages/contracts/strategy/strategic-life.js";
 
 const columns = 'id,kind,goal_id as "goalId",title,status,data,version,updated_at as "updatedAt"';
 const columns2 = columns;

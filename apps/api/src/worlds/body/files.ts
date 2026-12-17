@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
+import { repoRoot } from "../../config.js";
 import { attachmentName, attachmentType } from "../../mission/attachmentRoutes.js";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { choice, uuidValue } from "../../mission/validation.js";
@@ -12,7 +12,7 @@ import { history } from "./programs.js";
 import { text } from "./validate.js";
 
 /** Local storage of THE BODY files (same root as mission attachments, `body/` subfolder). Never sent to external services. */
-const defaultRoot = fileURLToPath(new URL("../../../../../.local/attachments/", import.meta.url));
+const defaultRoot = resolve(repoRoot, ".local/attachments");
 export const bodyFileRoot = () => join(resolve(process.env.PLAN_ATTACHMENT_DIR || defaultRoot), "body");
 
 export const ownerKinds = ["exercise", "injury", "injury_event", "journey", "measurement", "journal"] as const;

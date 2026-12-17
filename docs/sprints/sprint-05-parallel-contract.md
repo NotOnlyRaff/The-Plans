@@ -8,7 +8,7 @@ Checkpoint di codice comune: `629b7937d2ba63fe43e8c964884a8a658a8b5f18` su `dev`
 | --- | --- | --- |
 | Backend | `apps/api/src/memory/**`, `apps/api/src/context/**`, schemi memoria e indice testuale | `apps/api/src/ai/**` gateway/runtime e rotte operative, servizi proposte/import/briefing |
 | Frontend | `apps/web/src/jarvis/**`, integrazione nella console e nel Window Manager | Nessun file frontend senza accordo |
-| Contratti | `packages/contracts/memory.d.ts`, `context.d.ts`, `jarvis-experience.d.ts` | `packages/contracts/agent.d.ts`, `proposals.d.ts`, `bridge.d.ts` |
+| Contratti | `packages/contracts/jarvis/memory.d.ts`, `context.d.ts`, `jarvis-experience.d.ts` | `packages/contracts/jarvis/agent.d.ts`, `proposals.d.ts`, `bridge.d.ts` |
 | File condivisi | `apps/api/src/app.ts`, `apps/api/src/db/schema.ts`, `packages/contracts/index.d.ts`, journal Drizzle, `docs/STATUS.md` | Si modificano solo durante integrazione, da un responsabile unico |
 
 Le route e il composition root esistenti sono di Agency. Mind consegna funzioni `registerMemoryRoutes`, `registerContextRoutes` e `composeContext` importabili, con test autonomi. Agency le monta una volta. Il browser comunica solo via HTTP/SSE con l'API.

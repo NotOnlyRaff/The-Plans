@@ -22,7 +22,7 @@ Base storica `c76d651` (06.3). Il lavoro è stato avviato da Claude Code in loca
 ## Modello e contratti
 
 - Migrazione `0019_strategic_life` (dal checkpoint locale, invariata): `strategic_events` (storico append-only di obiettivi e relazioni), `strategic_links` (riferimenti a revisioni esatte), `strategic_signals` (segnali di revisione con chiave univoca e stato), relazioni con nota e date, nuovi kind `review-plan`.
-- `packages/contracts/strategic-life.d.ts`: indicatori, stagioni, revisioni, segnali, workspace, diario, `StrategicLifeContext`.
+- `packages/contracts/strategy/strategic-life.d.ts`: indicatori, stagioni, revisioni, segnali, workspace, diario, `StrategicLifeContext`.
 - Le condizioni di stagioni e diario riusano `DecisionCondition` e gli operatori/osservazioni di `evaluateDossier` (`life/conditions.ts`): nessun secondo motore. Esito `met` / `unmet` / `unknown`; `unknown` resta esplicito.
 - Situazione temporale ed economica: `evaluateTime` ed `evaluateEconomy` senza ipotesi (`life/situation.ts`).
 - Segnali (`life/signals.ts`): valutati all'accesso (`POST /strategic/signals/evaluate`, cache 15 s invalidata da ogni scrittura), una chiave per condizione persistente, rinvio con data, «non ora», riapertura se l'evidenza cambia, chiusura automatica quando la condizione cessa, marcatura `reviewed` alla revisione che li considera. Nessuna AI, nessuna modifica del piano.

@@ -1,5 +1,5 @@
 
-import type { DecisionPath, DecisionStep, DecisionTreeNode, DecisionTreeResult } from "../../../../packages/contracts/decision-lab.js";
+import type { DecisionPath, DecisionStep, DecisionTreeNode, DecisionTreeResult } from "../../../../packages/contracts/strategy/decision-lab.js";
 
 export function criticalPath(steps: DecisionStep[], finish: string | null): DecisionPath {
   if (!steps.length) return { status: "empty", duration: null, steps: [], unresolved: [] };

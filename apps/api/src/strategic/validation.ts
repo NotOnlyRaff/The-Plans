@@ -1,5 +1,5 @@
 
-import type { StrategicKind, StrategicStatus } from "../../../../packages/contracts/strategic.js";
+import type { StrategicKind, StrategicStatus } from "../../../../packages/contracts/strategy/strategic.js";
 
 export class StrategicError extends Error {
   constructor(readonly status: number, message: string) { super(message); }

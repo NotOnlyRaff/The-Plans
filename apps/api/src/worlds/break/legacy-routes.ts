@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { MissionError } from "../../mission/db.js";
 import { worldRoute, worldTransaction } from "../http.js";
-import { legacyCatalog } from "./legacy-catalog.js";
+import { legacyCatalog } from "./data/legacy-catalog.js";
 import { parseLegacyImport } from "./legacy-import.js";
 
 // This lock serializes two legacy imports against each other. Normal world writes do not

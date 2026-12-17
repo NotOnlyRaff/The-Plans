@@ -4,7 +4,7 @@ import { s } from "../../ai/agency/schema.js";
 import { readOnly, registerTool } from "../../ai/agency/tools.js";
 import { createTaskRecord, taskInput } from "../../mission/taskWrite.js";
 import { registerWorldProposalHandler, type WorldProposalHandler } from "../proposals.js";
-import { legacyCatalog } from "./legacy-catalog.js";
+import { legacyCatalog } from "./data/legacy-catalog.js";
 import { breakOverview, listBreak } from "./store.js";
 
 const sourceKinds = ["practice", "activity", "journal", "production", "analysis"] as const;

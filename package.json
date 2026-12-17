@@ -21,7 +21,7 @@
     "live:start": "node infra/live/live.mjs start",
     "live:check": "node infra/live/live.mjs check",
     "live:stop": "node infra/live/live.mjs stop",
-    "check:infra": "pnpm --filter @the-plan/api exec vitest run test/config.test.ts test/db-resilience.test.ts test/migrations-guard.test.ts test/health.test.ts test/environment.test.ts && pnpm --filter @the-plan/web exec vitest run test/status.test.ts test/mission-client.test.ts",
+    "check:infra": "pnpm --filter @the-plan/api exec vitest run test/infra/config.test.ts test/infra/db-resilience.test.ts test/infra/migrations-guard.test.ts test/infra/health.test.ts test/infra/environment.test.ts && pnpm --filter @the-plan/web exec vitest run test/status.test.ts test/mission-client.test.ts",
     "verify:migrations": "pnpm --filter @the-plan/api exec tsx scripts/verify-migration-paths.ts",
     "lint": "eslint .",
     "typecheck": "pnpm -r run typecheck",

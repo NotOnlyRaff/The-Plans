@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import type { ContextInput, ContextResult } from "../../../../packages/contracts/context.js";
+import type { ContextInput, ContextResult } from "../../../../packages/contracts/jarvis/context.js";
 
 /** Fail closed when a selected source changes between retrieval and provider submission. */
 export async function authorizeContextForEgress(pool: Pool, input: ContextInput, context: ContextResult, signal: AbortSignal) {

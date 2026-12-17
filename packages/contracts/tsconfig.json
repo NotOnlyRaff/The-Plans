@@ -5,6 +5,7 @@
     "skipLibCheck": false
   },
   "include": [
-    "*.d.ts"
+    "*.d.ts",
+    "*/*.d.ts"
   ]
 }
