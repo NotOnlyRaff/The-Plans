@@ -37,7 +37,7 @@ export function worldMissionHref(worldId: string, taskParam?: string) {
 
 /**
  * Sprint 07.11 / 07.11.1 · In-world Missioni view shared across all 6 Personal Worlds.
- * `initialTitle` and `initialProjectId` prepare the quick field when a world sends the user here with a mission in mind
+ * `initialTitle` and `initialProjectId` prepare the quick field and the new-mission sheet when a world sends the user here with a mission in mind
  * (THE CYPHER: from a figure, a text or a project). Clicking a mission opens the editorial overlay `WorldMissionSheet`
  * via `?task=<id>` (or `?task=new`) while keeping the world's list live in the background.
  */
@@ -328,6 +328,7 @@ export function WorldMissionsView({
         <WorldMissionSheet
           world={world}
           taskParam={activeTask}
+          initialTitle={initialTitle}
           initialProjectId={projectId}
           onClose={closeSheet}
           onOpenTask={(nextId) => openSheet(nextId)}

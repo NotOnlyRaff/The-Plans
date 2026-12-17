@@ -7,6 +7,8 @@ import { exercises, structures } from "../../../api/src/worlds/body/content/inde
 import { groupForExercise, groupForMesh, groupForStructure, groupsForMesh, groupsForStructures, muscleGroup, muscleGroups, regions, resolveFocus, secondaryLookups, setsByGroup } from "../../src/worlds/body/muscleGroups";
 import { exposeRectus, frontalSheathTriangles, rectusProfile } from "../../src/worlds/body/anatomy/surgery";
 import { manifest } from "../../src/worlds/body/manifest";
+import { newMissionHref } from "../../src/worlds/body/missions";
+import { parseWorldRoute } from "../../src/worlds/registry";
 
 const glb = readFileSync(new URL("../../public/anatomy/body.glb", import.meta.url));
 const nodes = (JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8")) as { nodes: { name: string; extras: { kind: string } }[] }).nodes;
@@ -23,6 +25,12 @@ async function loadModel() {
 }
 
 describe("THE BODY · navigation", () => {
+  it("puts the proposed mission title in the address the shared sheet reads", () => {
+    const { path, query } = parseWorldRoute(newMissionHref("Completare Scheda Gambe & Core"))!;
+    expect([path, query.get("task"), query.get("titolo")]).toEqual(["missioni", "new", "Completare Scheda Gambe & Core"]);
+    expect(parseWorldRoute(newMissionHref("x".repeat(250)))!.query.get("titolo")).toHaveLength(200);
+  });
+
   it("declares the five sections, Missioni included", () => {
     expect(manifest.accent).toBe("#61dcbc");
     expect(manifest.sections).toEqual([
