@@ -2,7 +2,6 @@ import { QuickMission } from "./QuickMission";
 
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import {
-  ArrowUpRight,
   Boxes,
   CalendarClock,
   Compass,
@@ -18,7 +17,7 @@ import {
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
 import { sectors } from "../sectors";
-import { worldForArea, worldHref } from "../../worlds/registry";
+const Modules = lazy(() => import("./Modules"));
 import {
   buildMissionHierarchy, progressOf,
   foldMissionText,
@@ -61,7 +60,7 @@ export const projectionTitles = {
 const projectionLabels = {
   priorities: { index: "MISSIONI", section: "Mission Control", status: "Sincronizzato con i 6 Mondi" },
   timeline: { index: "TIMELINE", section: "Orizzonte temporale", status: "Europe/Rome" },
-  modules: { index: "MODULI 3D", section: "Radar dei 6 Mondi", status: "Fase 4 · Radar 3D interattivo" },
+  modules: { index: "MODULI 3D", section: "Mondi", status: "Navigazione" },
   jarvis: { index: "JARVIS", section: "Assistente AI", status: "Controllo locale" },
   horizon: { index: "HORIZON", section: "Visione e obiettivi" },
   indicators: { index: "INDICATORS", section: "Indicatori" },
@@ -255,7 +254,7 @@ export function ProjectionContent({ id, areaStats, onOpen, onCommand, onOpenMiss
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
-    case "modules": return <SpatialModulesPreview areaStats={areaStats} />;
+    case "modules": return <Suspense fallback={<p role="status">Apertura mondi…</p>}><Modules areaStats={areaStats} /></Suspense>;
     case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
@@ -723,98 +722,6 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
       )}
 
       <a className="cc-mission__note" href="#/tasks">Apri Task Matrix ↗</a>
-    </div>
-  );
-}
-
-/**
- * Sprint 08.2 · Spatial Radar HUD Preview of the 6 Personal Worlds (ready for Three.js 3D interactive radar in Phase 4).
- */
-function SpatialModulesPreview({ areaStats }: { areaStats?: Record<string, AreaTaskStats> }) {
-  const liveStats = useMissionData<Record<string, AreaTaskStats>>(areaStats ? null : "/areas/stats");
-  const stats = areaStats ?? liveStats.data;
-
-  const radarNodes = sectors.map((sector, index) => {
-    const angle = ((index * 60) - 90) * (Math.PI / 180);
-    const rx = 50 + Math.cos(angle) * 36;
-    const ry = 50 + Math.sin(angle) * 34;
-    const world = worldForArea(sector.id);
-    const meta = worldAreaMeta[sector.id];
-    const counts = stats?.[sector.id];
-    return {
-      sector,
-      world,
-      meta,
-      counts,
-      rx,
-      ry,
-      href: world ? worldHref(world.id) : `#/settori/${sector.id}`,
-    };
-  });
-
-  return (
-    <div className="cc-radar">
-      <div className="cc-radar__head">
-        <div>
-          <p className="cc-radar__eyebrow">RADAR SPAZIALE · 6 PERSONAL WORLDS</p>
-          <p className="cc-radar__desc">Stato in tempo reale dei mondi del sistema. Nella Fase 4 questa tela ospiterà il radar 3D interattivo Three.js.</p>
-        </div>
-        <span className="cc-radar__pill">3D READY</span>
-      </div>
-
-      <div className="cc-radar__canvas" aria-hidden="true">
-        <svg viewBox="0 0 260 120" preserveAspectRatio="xMidYMid meet">
-          <ellipse cx="130" cy="60" rx="108" ry="44" className="cc-radar__ring" />
-          <ellipse cx="130" cy="60" rx="72" ry="29" className="cc-radar__ring cc-radar__ring--dashed" />
-          <ellipse cx="130" cy="60" rx="34" ry="14" className="cc-radar__ring" />
-          <line x1="16" y1="60" x2="244" y2="60" className="cc-radar__axis" />
-          <line x1="130" y1="10" x2="130" y2="110" className="cc-radar__axis" />
-          <circle cx="130" cy="60" r="5" className="cc-radar__core" />
-          {radarNodes.map(({ sector, meta, rx, ry }) => {
-            const x = 130 + ((rx - 50) / 36) * 92;
-            const y = 60 + ((ry - 50) / 34) * 38;
-            const color = meta?.accent ?? sector.accent;
-            return (
-              <g key={sector.id}>
-                <line x1="130" y1="60" x2={x} y2={y} stroke={color} strokeOpacity="0.26" strokeWidth="1" />
-                <circle cx={x} cy={y} r="4.2" fill={color} />
-                <circle cx={x} cy={y} r="8" fill={color} fillOpacity="0.16" />
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      <ul className="cc-radar__grid" aria-label="I sei Personal Worlds">
-        {radarNodes.map(({ sector, world, meta, counts, href }) => {
-          const accent = meta?.accent ?? sector.accent;
-          const pending = counts?.pendingTasks ?? 0;
-          const completed = counts?.completedTasks ?? 0;
-          return (
-            <li key={sector.id}>
-              <a className="cc-radar__card" href={href} style={{ "--node-accent": accent } as React.CSSProperties}>
-                <span className="cc-radar__card-top">
-                  <span className="cc-radar__world">
-                    <i aria-hidden="true" />
-                    <strong>{world?.codename ?? meta?.world ?? sector.title}</strong>
-                  </span>
-                  <ArrowUpRight size={14} strokeWidth={1.6} aria-hidden="true" />
-                </span>
-                <span className="cc-radar__sector">{sector.title}</span>
-                <span className="cc-radar__metrics">
-                  <span><b>{stats ? pending : "—"}</b> attive</span>
-                  <span><b>{stats ? completed : "—"}</b> completate</span>
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="cc-radar__links">
-        <a href="#/tasks">Task Matrix <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" /></a>
-        <a href="#/strategy">Strategic Room <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" /></a>
-      </div>
     </div>
   );
 }
