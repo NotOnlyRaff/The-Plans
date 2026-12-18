@@ -81,8 +81,17 @@ export async function listTasks(db: Queryable, filter: Record<string, unknown> =
   }[order];
   const limit = intValue(Number(filter.limit ?? 250), "limite", 1, 500);
   const offset = intValue(Number(filter.offset ?? 0), "offset", 0, Number.MAX_SAFE_INTEGER);
-  const result = await db.query<TaskSummary>(`with membership as (${areaMembership})
-    select ${taskColumns} from the_plan.tasks t where ${conditions.join(" and ")}
+  const context = (filter.active === true || filter.active === "true") && filter.includeCompletedSubtasks === "true" && filter.trash !== "true";
+  // Seed with the filtered active rows only. A closed root never pulls in its own closed branch.
+  const predicate = conditions.join(" and ");
+  const branch = context ? `, branch(id, depth) as (
+    select t.id,1 from the_plan.tasks t where ${predicate}
+    union all
+    select c.id,b.depth+1 from branch b join the_plan.tasks c on c.parent_id=b.id
+      where c.deleted_at is null and c.status='COMPLETED' and b.depth<12
+  )` : "";
+  const result = await db.query<TaskSummary>(`with recursive membership as (${areaMembership})${branch}
+    select ${taskColumns} from the_plan.tasks t where ${context ? "t.id in (select id from branch)" : predicate}
     order by ${ordering},t.id limit ${bind(limit)} offset ${bind(offset)}`, args);
   return result.rows;
 }

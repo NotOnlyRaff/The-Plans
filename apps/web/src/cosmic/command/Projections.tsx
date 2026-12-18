@@ -1,3 +1,4 @@
+import { QuickMission } from "./QuickMission";
 import { Calendar } from "../../temporal/Calendar";
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import {
@@ -19,7 +20,7 @@ import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSumm
 import { sectors } from "../sectors";
 import { worldForArea, worldHref } from "../../worlds/registry";
 import {
-  buildMissionHierarchy,
+  buildMissionHierarchy, progressOf,
   foldMissionText,
   isTaskActive,
   loadClosedBranches,
@@ -34,7 +35,7 @@ import {
 } from "../../missions/MissionInlineControls";
 import { mutateMission, readPages, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
-import { MissionProjection } from "./MissionProjection";
+const MissionProjection = lazy(() => import("./MissionProjection").then(m => ({ default: m.MissionProjection })));
 import "./projection-content.css";
 
 const StrategicProjection = lazy(() => import("./StrategicProjection").then((module) => ({ default: module.StrategicProjection })));
@@ -243,12 +244,13 @@ type ProjectionContentProps = {
   onCommand: () => void;
   /** Opens a mission as a projection; the projection showing the link is its origin. */
   onOpenMission: (taskId: string) => void;
+  onDismiss: () => void;
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, focused, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle }: ProjectionContentProps) {
+export function ProjectionContent({ id, focused, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
-  if (taskId !== null) return <MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} />;
+  if (taskId !== null) return <Suspense fallback={<p>Apertura dossier…</p>}><MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} onDismiss={onDismiss} /></Suspense>;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
@@ -278,10 +280,9 @@ interface McTreeBranchItem {
 
 function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => void }) {
   const [scope, setScope] = useState<string>("all");
-  const [statusMode, setStatusMode] = useState<"active" | "completed">("active");
   const [query, setQuery] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(pageStep);
-  const storageKey = `the-plan.mc-missions.closed.${scope}.${statusMode}`;
+  const storageKey = `the-plan.mc-missions.closed.${scope}.active`;
   const [closedBranches, setClosedBranches] = useState<Set<string>>(() => loadClosedBranches(storageKey));
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [addingChildForId, setAddingChildForId] = useState<string | null>(null);
@@ -298,11 +299,11 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   const tasksPath = useMemo(() => {
     const params = new URLSearchParams({ order: "importanza" });
-    if (statusMode === "active") params.set("active", "true");
-    else params.set("completed", "true");
+    params.set("active", "true");
+    params.set("includeCompletedSubtasks", "true");
     if (scope !== "all") params.set("areaId", scope);
     return `/tasks?${params}`;
-  }, [scope, statusMode]);
+  }, [scope]);
 
   const tasks = usePagedMissions<TaskSummary>(tasksPath);
 
@@ -330,15 +331,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
   function selectScope(next: string) {
     setScope(next);
     setVisibleLimit(pageStep);
-    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${next}.${statusMode}`));
-    setPendingComplete(null);
-    setAddingChildForId(null);
-  }
-
-  function selectStatus(next: "active" | "completed") {
-    setStatusMode(next);
-    setVisibleLimit(pageStep);
-    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${scope}.${next}`));
+    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${next}.active`));
     setPendingComplete(null);
     setAddingChildForId(null);
   }
@@ -427,7 +420,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
         });
         return;
       }
-      const mayHaveActiveChildren = task.childCount > task.completedChildren || node.children.some((child) => isTaskActive(child.task.status));
+      const mayHaveActiveChildren = task.childCount > 0;
       if (mayHaveActiveChildren) {
         const branch = await readPages<McTreeBranchItem>(`/tasks/${task.id}/tree`);
         const activeDescendantIds = branch
@@ -497,16 +490,17 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
   const countForArea = (areaId: string) => {
     const entry = areaStats.data?.[areaId];
     if (!entry) return 0;
-    return statusMode === "active" ? entry.pendingTasks : entry.completedTasks;
+    return entry.pendingTasks;
   };
 
-  const totalCount = statusMode === "active" ? stats.data?.totalActive : stats.data?.totalCompleted;
-  const unassignedCount = statusMode === "active" ? stats.data?.totalUnassigned : stats.data?.totalUnassignedCompleted;
+  const totalCount = stats.data?.totalActive;
+  const unassignedCount = stats.data?.totalUnassigned;
   const searchActive = Boolean(query.trim());
 
   function renderMcNode(node: MissionTreeNode) {
     const { task } = node;
     const done = task.status === "COMPLETED";
+    const progress = progressOf(task);
     const meta = task.areaId ? worldAreaMeta[task.areaId] : undefined;
     const hasVisibleChildren = node.children.length > 0;
     const expanded = searchActive || !closedBranches.has(task.id);
@@ -522,7 +516,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
         className={`cc-mission__branch ${node.depth > 0 ? "cc-mission__branch--child" : ""}`}
         data-depth={visualDepth}
       >
-        <div className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
+        <div data-progress={progress?.percent} style={progress && !done ? { "--lit": `${progress.percent}%`, "--power": 0.18 + progress.percent / 160 } as React.CSSProperties : undefined} className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
           <div className="cc-mission__task-head">
             <div className="cc-mission__task-lead">
               {hasVisibleChildren ? (
@@ -597,7 +591,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
             )}
             {task.childCount > 0 && (
               <span className="cc-mission__progress-pill" title={`${task.completedChildren} completate su ${task.childCount}`}>
-                {task.completedChildren}/{task.childCount}
+                {progress?.label}
               </span>
             )}
             <InlineStatusPill
@@ -666,32 +660,11 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   return (
     <div className="cc-mission">
-      <div className="cc-mission__top">
-        <p className="cc-mission__status"><span aria-hidden="true" /> Missioni canoniche</p>
-        <div className="cc-mission__mode" role="group" aria-label="Stato missioni">
-          <button type="button" aria-pressed={statusMode === "active"} onClick={() => selectStatus("active")}>
-            Attive <span>{stats.data?.totalActive ?? "—"}</span>
-          </button>
-          <button type="button" aria-pressed={statusMode === "completed"} onClick={() => selectStatus("completed")}>
-            Completate <span>{stats.data?.totalCompleted ?? "—"}</span>
-          </button>
-        </div>
-      </div>
-
-      {stats.error && <p role="alert">{stats.error}</p>}
-      {stats.loading && !stats.data && <p role="status">Caricamento…</p>}
-
-      <dl className="cc-mission__summary" aria-label="Riepilogo globale">
-        <div><dt>Attive</dt><dd>{stats.data?.totalActive ?? "—"}</dd></div>
-        <div><dt>In corso</dt><dd>{stats.data?.totalInProgress ?? "—"}</dd></div>
-        <div><dt>Priorità alta</dt><dd>{stats.data?.totalHighPriority ?? "—"}</dd></div>
-        <div><dt>Scadute</dt><dd>{stats.data?.totalOverdue ?? "—"}</dd></div>
-        <div><dt>Completate</dt><dd>{stats.data?.totalCompleted ?? "—"}</dd></div>
-      </dl>
-
+      <QuickMission key={scope} scope={scope} />
+      {(stats.error || areaStats.error) && <p role="alert">{stats.error || areaStats.error}</p>}
       <div className="cc-mission__filters" role="group" aria-label="Filtra per mondo">
         <button type="button" className="cc-mission__chip" aria-pressed={scope === "all"} onClick={() => selectScope("all")}>
-          Tutte <span>{totalCount ?? "—"}</span>
+          Tutti i mondi <span>{totalCount ?? "—"}</span>
         </button>
         {sectors.map((sector) => {
           const meta = worldAreaMeta[sector.id];
@@ -705,7 +678,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
               title={`${meta?.world ?? sector.title} (${sector.title})`}
             >
               <i style={{ background: meta?.accent ?? sector.accent }} aria-hidden="true" />
-              {meta?.short ?? sector.title} <span>{areaStats.data ? countForArea(sector.id) : "—"}</span>
+              {meta?.short.split(" · ")[0] ?? sector.title} <span>{areaStats.data ? countForArea(sector.id) : "—"}</span>
             </button>
           );
         })}
@@ -727,9 +700,9 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
       {tasks.error && <p role="alert">{tasks.error}</p>}
       {tasks.loading && !tasks.data && <p role="status">Caricamento elenco…</p>}
 
-      {!tasks.loading && hierarchy.length === 0 ? (
+      {!tasks.error && !tasks.loading && hierarchy.length === 0 ? (
         <p className="cc-mission__empty">
-          {query ? "Nessuna missione corrisponde alla ricerca." : statusMode === "completed" ? "Nessuna missione completata in questo filtro." : "Nessuna missione attiva in questo filtro."}
+          {query ? "Nessuna missione corrisponde alla ricerca." : "Nessuna missione attiva in questo filtro."}
         </p>
       ) : (
         <ul className="cc-mission__task-list">

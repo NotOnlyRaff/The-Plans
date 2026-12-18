@@ -333,6 +333,7 @@ export function HolographicCenter({
                     onCommand={() => openProjection("jarvis", "open", true)}
                     onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id })}
                     onMissionTitle={titleMission}
+                    onDismiss={() => dismissProjection(id, "close")}
                   />
                 </ProjectionFrame>
               </div>

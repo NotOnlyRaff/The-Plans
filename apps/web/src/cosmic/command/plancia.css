@@ -27,3 +27,34 @@
  .cc-scene * { transition:none!important; animation:none!important }
  .cc-scene .cc-projection__surface { transform:none!important }
 }
+
+.cc-quick { display:grid; grid-template-columns:minmax(0,1fr) minmax(110px,22%) auto auto; gap:7px; align-items:center }
+.cc-scene .cc-quick :is(input,select,button,a), .cc-form :is(input,select,textarea,button) { width:100%; min-height:40px; background:#0514249c; border:1px solid #8fc1e04d; border-radius:9px; color:#e4f6ff; padding:7px 11px; font-size:.92rem }
+.cc-quick :is(a,button) { display:flex; align-items:center; justify-content:center; gap:4px }
+.cc-scene .cc-quick button, .cc-scene .cc-action { color:#03202a; background:linear-gradient(120deg,#96f1e4,#7cd3f9); border:none; font-weight:650; border-radius:9px; padding:8px 14px; cursor:pointer }
+.cc-quick p { grid-column:1/-1 }
+.cc-scene .cc-mission { display:flex; flex-direction:column; gap:12px; min-width:0; padding:4px 3px 14px }
+.cc-scene .cc-mission__chip { min-height:30px; font:500 .8rem/1.2 "Segoe UI",sans-serif; padding:5px 10px; background:transparent; color:#bcd3e3; border-color:var(--line) }
+.cc-scene .cc-mission__chip[aria-pressed=true] { border-color:#72e6e3a8; background:#123e4b; color:#befff8 }
+.cc-scene .cc-mission__task-card { padding:12px; gap:8px; border-radius:12px }
+.cc-scene .cc-mission__task-card[data-progress] { border-color:rgb(88 225 220 / var(--power)); background:linear-gradient(90deg,#24ceb332,#4ed3da22 var(--lit),#0b1c2d44 var(--lit)); box-shadow:inset 3px 0 rgb(98 227 221 / var(--power)) }
+.cc-scene .cc-mission__task-card[data-progress="100"] { box-shadow:inset 3px 0 #68f2c2,inset 0 0 22px #23e6bd21 }
+.cc-scene .cc-mission__progress-pill { color:#9df6e9; font-size:.82rem; font-variant-numeric:tabular-nums; background:transparent; border:0 }
+.cc-scene .cc-mission__task-title { font:600 1rem/1.35 "Segoe UI",sans-serif; white-space:normal; overflow-wrap:anywhere; color:#f1f7ff }
+.cc-scene .cc-mission__task-card--done { opacity:1 }
+.cc-scene .cc-mission__task-card--done .cc-mission__task-title { color:#adc4d2; text-decoration-color:#7192a1 }
+.cc-scene .cc-mission__branch--child > .cc-mission__task-card { background-color:#06142255; padding-block:8px }
+.cc-scene .cc-mission__task-meta { gap:6px; flex-wrap:wrap }
+.cc-scene .cc-mission__task-meta :is(button,span), .cc-scene .cc-mission__add-child { font-size:.78rem }
+.cc-scene .cc-mission__check { width:24px; height:24px }
+.cc-scene .cc-mission__add-child { min-height:30px; border-color:transparent; background:transparent }
+@container panel (max-width:530px) {
+ .cc-quick { grid-template-columns:1fr auto auto }
+ .cc-quick input { grid-column:1/-1 }
+ .cc-scene .cc-mission__children { margin-left:3px; padding-left:5px }
+ .cc-scene .cc-mission__task-meta { padding-left:0; margin-left:0 }
+ .cc-scene .cc-mission__task-card { padding:9px 6px }
+ .cc-scene .cc-mission__chip { min-height:33px }
+ .cc-scene .cc-mission__expand-spacer { display:none }
+ .cc-scene .cc-mission__task-head { gap:4px }
+}

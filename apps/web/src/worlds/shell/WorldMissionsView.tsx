@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TaskPriority, TaskStatus, TaskSummary, WorldProject } from "@the-plan/contracts";
 import type { Sector } from "../../cosmic/sectors";
 import {
-  buildMissionHierarchy,
+  buildMissionHierarchy, activeBranches, progressOf,
   foldMissionText,
   isTaskActive,
   loadClosedBranches,
@@ -113,8 +113,8 @@ export function WorldMissionsView({
   }, [tasks]);
 
   const poolTasks = useMemo(() => {
+    if (filter === "active") return activeBranches(tasks ?? []);
     return (tasks ?? []).filter((task) => {
-      if (filter === "active") return isTaskActive(task.status);
       if (filter === "completed") return task.status === "COMPLETED";
       return true;
     });
@@ -248,7 +248,7 @@ export function WorldMissionsView({
         return;
       }
 
-      const mayHaveActiveChildren = task.childCount > task.completedChildren || node.children.some((child) => isTaskActive(child.task.status));
+      const mayHaveActiveChildren = task.childCount > 0;
       if (mayHaveActiveChildren) {
         const branch = await readPages<TreeBranchItem>(`/tasks/${task.id}/tree`);
         const activeDescendantIds = branch
@@ -390,7 +390,7 @@ export function WorldMissionsView({
               </a>
               {task.childCount > 0 && (
                 <span className="world-missions__progress-pill" title={`${task.completedChildren} completate su ${task.childCount} sotto-missioni`}>
-                  {task.completedChildren}/{task.childCount}
+                  {progressOf(task)?.label}
                 </span>
               )}
               {node.orphanedParent && (

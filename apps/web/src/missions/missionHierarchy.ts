@@ -216,3 +216,24 @@ export function saveClosedBranches(storageKey: string, closed: Set<string>): voi
     /* Storage optional when unavailable */
   }
 }
+
+export function progressOf(task: Pick<TaskSummary, "childCount" | "completedChildren">) {
+  const { childCount: total, completedChildren: done } = task;
+  if (!total) return null;
+  const percent = done === total ? 100 : Math.min(99, Math.round(100 * done / total));
+  return { percent, label: `${done} di ${total} · ${percent}%` };
+}
+
+/** World lists already contain every status. Keep completed descendants in their existing order. */
+export function activeBranches(tasks: readonly TaskSummary[]) {
+  const pool = new Map(tasks.map(t => [t.id, t]));
+  return tasks.filter(task => {
+    let cursor: TaskSummary | undefined = task;
+    for (let depth = 0; cursor && depth < 12; depth++) {
+      if (cursor.deletedAt || cursor.status === "CANCELLED") return false;
+      if (isTaskActive(cursor.status)) return true;
+      cursor = cursor.parentId ? pool.get(cursor.parentId) : undefined;
+    }
+    return false;
+  });
+}

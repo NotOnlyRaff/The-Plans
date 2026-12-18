@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import type { CalendarRange, TaskSummary } from "@the-plan/contracts";
+import { dayPreview } from "../../src/cosmic/preview";
+import { activeBranches, progressOf } from "../../src/missions/missionHierarchy";
+
+describe("Reattore · contesto operativo", () => {
+  it("mantiene la posizione dei passi completati fino alla chiusura del ramo", () => {
+    const tasks = [
+      {id:"p",status:"TODO"}, {id:"f",parentId:"p",status:"COMPLETED"}, {id:"n",parentId:"f",status:"COMPLETED"},
+      {id:"a",parentId:"p",status:"WAITING"}, {id:"c",parentId:"p",status:"CANCELLED"},
+    ] as TaskSummary[];
+    expect(activeBranches(tasks).map(t=>t.id)).toEqual(["p","f","n","a"]);
+    tasks[0]!.status="COMPLETED";
+    expect(activeBranches(tasks).map(t=>t.id)).toEqual(["a"]);
+  });
+  it("riserva 100% a tutte le figlie eleggibili", () => {
+    expect([0,1,2,3].map(completedChildren=>progressOf({childCount:3,completedChildren})?.percent)).toEqual([0,33,67,100]);
+    expect(progressOf({childCount:300,completedChildren:299})?.percent).toBe(99);
+    expect(progressOf({childCount:0,completedChildren:0})).toBeNull();
+  });
+  it("deduplica blocco e scadenza senza perdere una scadenza senza orario", () => {
+    const range = {blocks:[{taskId:"a",taskTitle:"A",startsAt:"2026-03-29T08:30:00Z"}],deadlines:[{id:"b",title:"B",dueAt:null},{id:"a",title:"A",dueAt:null}],occurrences:[],events:[]} as unknown as CalendarRange;
+    expect(dayPreview(range,"2026-03-29").map(i=>i.key)).toEqual(["a","b"]);
+  });
+});
