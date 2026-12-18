@@ -1,7 +1,8 @@
 import type { AiModel } from "@the-plan/contracts";
 import { AiError, planError } from "../errors.js";
+import { describeModel } from "../models.js";
 import type { FetchLike } from "../responses.js";
-import { guardedFetch, streamWithRetry } from "./http.js";
+import { catalogFetch, guardedFetch, streamWithRetry } from "./http.js";
 import { buildResponsesBody, type AiProvider, type ConnectionRecord, type StreamRequest } from "./types.js";
 
 export interface PlanCredentials {
@@ -10,8 +11,6 @@ export interface PlanCredentials {
 }
 
 const apiBase = "https://api.openai.com/v1";
-
-const unreachable = () => new AiError("network", "OpenAI non raggiungibile. Verifica la connessione di rete.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true });
 
 /**
  * Modalità preferenziale: abbonamento ChatGPT tramite Sign in with ChatGPT.
@@ -34,9 +33,9 @@ export class ChatGptPlanProvider implements AiProvider {
 
   async listModels(connection: ConnectionRecord): Promise<AiModel[]> {
     this.assertAuthorized(connection);
-    const request = async (force: boolean) => guardedFetch(this.fetchImpl, `${apiBase}/models`, {
+    const request = async (force: boolean) => catalogFetch(this.fetchImpl, `${apiBase}/models`, {
       headers: { Authorization: `Bearer ${await this.credentials.accessToken(connection.id, { force })}`, Accept: "application/json" },
-    }, unreachable);
+    });
     let response = await request(false);
     if (response.status === 401) response = await request(true);
     if (!response.ok) {
@@ -47,7 +46,7 @@ export class ChatGptPlanProvider implements AiProvider {
     // Ordine del server conservato; solo i modelli visibili in elenco.
     return (body.models ?? [])
       .filter((model) => model.visibility === "list" && typeof model.slug === "string")
-      .map((model) => ({ id: model.slug!, label: model.display_name || model.slug! }));
+      .map((model) => describeModel(this.id, { id: model.slug!, label: model.display_name || model.slug! }));
   }
 
   async *stream(request: StreamRequest, signal: AbortSignal) {
@@ -60,15 +59,15 @@ export class ChatGptPlanProvider implements AiProvider {
       map: planError,
       maxRetries: 2,
       onAuthRejected: async () => { force = true; return true; },
-      send: async () => {
+      send: async (_attempt, attemptSignal) => {
         const token = await this.credentials.accessToken(request.connection.id, { force });
         force = false;
         return guardedFetch(this.fetchImpl, `${apiBase}/responses`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "text/event-stream" },
           body,
-          signal,
-        }, unreachable);
+          signal: attemptSignal,
+        });
       },
     });
   }

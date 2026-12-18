@@ -57,6 +57,8 @@ export const aiMessages = thePlan.table("ai_messages", {
   provider: text(),
   model: text(),
   mode: text(),
+  /** Sprint 08 · livello di ragionamento fissato all'invio (null = parametro non inviato). */
+  reasoningEffort: text("reasoning_effort"),
   idempotencyKey: text("idempotency_key"),
   replyTo: uuid("reply_to"),
   errorCode: text("error_code"),

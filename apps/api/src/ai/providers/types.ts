@@ -84,8 +84,11 @@ export function wait(ms: number, signal: AbortSignal) {
   });
 }
 
-/** Backoff limitato con jitter: al massimo `maxRetries` tentativi aggiuntivi e mai oltre `capMs` per attesa. */
+/**
+ * Backoff limitato con jitter: al massimo `maxRetries` tentativi aggiuntivi e mai oltre `capMs` per attesa.
+ * Sprint 08 · un `Retry-After` del provider non viene mai accorciato dal jitter (solo allungato fino al 20%, entro il limite).
+ */
 export function backoffDelay(attempt: number, retryAfterMs: number | undefined, capMs = 8_000, random = Math.random) {
-  const base = retryAfterMs ?? 1_000 * 2 ** attempt;
-  return Math.min(capMs, Math.round(base * (0.8 + random() * 0.4)));
+  if (retryAfterMs !== undefined) return Math.min(capMs, Math.round(retryAfterMs * (1 + random() * 0.2)));
+  return Math.min(capMs, Math.round(1_000 * 2 ** attempt * (0.8 + random() * 0.4)));
 }

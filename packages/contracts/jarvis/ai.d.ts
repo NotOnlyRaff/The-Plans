@@ -19,7 +19,11 @@ export type AiConnectionStatus =
 
 export type AiMode = "rapida" | "bilanciata" | "approfondita";
 
-export type AiReasoningEffort = "low" | "medium" | "high";
+/**
+ * Sprint 08 · valori di `reasoning.effort` della Responses API (developers.openai.com/api/docs/guides/reasoning, 2026-12).
+ * Ogni modello ne supporta un sottoinsieme: il Gateway invia solo i livelli dichiarati per la coppia connessione·modello.
+ */
+export type AiReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface AiProviderCapabilities {
   /** Livelli di reasoning effort documentati e quindi inviabili; vuoto = parametro mai inviato. */
@@ -69,12 +73,20 @@ export interface AiConnection {
 export interface AiModel {
   id: string;
   label: string;
+  /** Sprint 08 · livelli di ragionamento inviabili per questa coppia connessione·modello; vuoto = parametro mai inviato. */
+  reasoningEfforts?: AiReasoningEffort[];
+  /** Sprint 08 · fascia documentata dal provider (solo informativa, mai una scelta automatica). */
+  tier?: "flagship" | "balanced" | "fast" | "efficient" | null;
+  /** Sprint 08 · profilo per cui il modello è un candidato documentato, se presente nel catalogo della connessione. */
+  suggestedFor?: AiMode[];
 }
 
 export interface AiModelList {
   connectionId: string;
   models: AiModel[];
   fetchedAt: string;
+  /** Elenco servito dalla cache della connessione (nessuna chiamata al provider). */
+  cached?: boolean;
 }
 
 export interface AiStatusResponse {
@@ -109,6 +121,8 @@ export interface AiMessage {
   provider: AiProviderId | null;
   model: string | null;
   mode: AiMode | null;
+  /** Sprint 08 · livello di ragionamento fissato all'invio (null = parametro non inviato). */
+  reasoningEffort?: AiReasoningEffort | null;
   errorCode: string | null;
   errorMessage: string | null;
   createdAt: string;
@@ -127,6 +141,8 @@ export interface AiConversationSummary {
 
 export interface AiConversation extends AiConversationSummary {
   messages: AiMessage[];
+  /** Sprint 08 · con `?limit=`: esistono messaggi precedenti a quelli restituiti (`?before=<id>` per caricarli). */
+  hasEarlier?: boolean;
 }
 
 export interface AiSendRequest {
@@ -137,16 +153,59 @@ export interface AiSendRequest {
   /** Reject a binding changed since the user chose it. */
   model?: string;
   mode?: AiMode;
+  /** Sprint 08 · livello mostrato all'utente: se il profilo è cambiato nel frattempo l'invio è un conflitto (`model_changed`). */
+  reasoningEffort?: AiReasoningEffort | null;
   /** Sprint 06.5 · JARVIS Strategic Advisor mode and perspectives for this message (same conversation engine). */
   strategic?: import("./agent.js").StrategicRunOptions;
 }
 
-/** Eventi SSE di `POST /ai/conversations/:id/messages`. */
+/**
+ * Eventi SSE di `POST /ai/conversations/:id/messages`.
+ * Sprint 08 · la stessa `idempotencyKey` con lo stesso contenuto riproduce l'invio già accettato (`replayed: true`) e termina
+ * con lo stato persistito: `done`/`error` se concluso, `in_progress` se la generazione prosegue (il client riconcilia dalla
+ * cronologia, nessun secondo stream). La stessa chiave con un contenuto diverso è un conflitto `idempotency_conflict`.
+ */
 export type AiStreamEvent =
-  | { type: "accepted"; userMessage: AiMessage; assistantMessage: AiMessage }
+  | { type: "accepted"; userMessage: AiMessage; assistantMessage: AiMessage; replayed?: boolean }
   | { type: "delta"; text: string }
-  | { type: "done"; message: AiMessage }
-  | { type: "error"; message: AiMessage | null; code: string; text: string };
+  | { type: "done"; message: AiMessage; timings?: AiRunTimings }
+  | { type: "in_progress"; message: AiMessage }
+  | { type: "error"; message: AiMessage | null; code: string; text: string; timings?: AiRunTimings };
+
+/**
+ * Sprint 08 · tempi dell'esecuzione misurati dall'API in millisecondi dalla ricezione dell'invio (solo numeri, nessun
+ * contenuto). `null` se la fase non è avvenuta (per esempio nessun testo prima dell'errore).
+ */
+export interface AiRunTimings {
+  acceptedMs: number;
+  providerStartMs: number | null;
+  firstDeltaMs: number | null;
+  terminalMs: number;
+}
+
+/** Sprint 08 · selezione corrente restituita con un conflitto `model_changed` (409). */
+export interface AiSelection {
+  connectionId: string;
+  label: string;
+  provider: AiProviderId;
+  mode: AiMode;
+  model: string | null;
+  reasoningEffort: AiReasoningEffort | null;
+}
+
+/** Sprint 08 · `POST /ai/conversations/:id/abort`: senza identificatori interrompe la generazione della conversazione (compatibilità). */
+export interface AiAbortRequest {
+  /** Risposta da interrompere: una richiesta tardiva non ferma un'esecuzione successiva. */
+  messageId?: string;
+  /** Invio da interrompere quando l'ID della risposta non è ancora noto. */
+  idempotencyKey?: string;
+}
+
+export interface AiAbortResult {
+  aborted: boolean;
+  /** stopping = arresto locale avviato; not_running = nessuna esecuzione con quell'identità; already_finished = già conclusa. */
+  state: "stopping" | "not_running" | "already_finished";
+}
 
 export interface AiPersona {
   name: string;

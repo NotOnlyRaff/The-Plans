@@ -123,8 +123,9 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
     const conversation: AiConversation = await req("POST", "/ai/conversations", {}, 201);
     const idempotencyKey = key();
     await req("POST", `/ai/conversations/${conversation.id}/messages`, { content: "Una volta", idempotencyKey });
-    const duplicate = await req("POST", `/ai/conversations/${conversation.id}/messages`, { content: "Una volta", idempotencyKey }, 409);
-    expect(duplicate.code).toBe("duplicate");
+    // Sprint 08 · la stessa chiave riprende l'invio già accettato invece di rifiutarlo.
+    const duplicate = await req("POST", `/ai/conversations/${conversation.id}/messages`, { content: "Una volta", idempotencyKey });
+    expect(duplicate[0]).toMatchObject({ type: "accepted", replayed: true });
     expect((await req("GET", `/ai/conversations/${conversation.id}`)).messages).toHaveLength(2);
   });
 
@@ -179,7 +180,7 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
     expect((await send(conversation.id, "Ciao", { connectionId: connection.id, mode: "approfondita" }, 409)).code).toBe("model_not_selected");
     expect(mock.bodies.length).toBe(before);
     expect((await req("PATCH", `/ai/connections/${connection.id}`, { modes: { rapida: { model: "mock-rapido", reasoningEffort: "high" } } }, 400)).code).toBe("unsupported_parameter");
-    expect((await req("GET", `/ai/connections/${connection.id}/models?refresh=1`)).models.map((m: { id: string }) => m.id)).toEqual(["mock-bilanciato", "mock-rapido"]);
+    expect((await req("GET", `/ai/connections/${connection.id}/models?refresh=1`)).models.map((m: { id: string }) => m.id)).toEqual(["mock-bilanciato", "mock-rapido", "mock-ragionamento"]);
   });
 
   it("cambio account e isolamento: ogni messaggio registra la propria connessione, nessuna rotazione automatica", async () => {
@@ -272,7 +273,7 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
     expect(secret).toMatchObject({ clientId: "oaiapp_test", tokens: { accessToken: "at-SECRET-1", refreshToken: "rt-SECRET-1" } });
 
     const models = await req("GET", `/ai/connections/${connection.id}/models`);
-    expect(models.models).toEqual([{ id: "gpt-plan", label: "GPT Plan" }]);
+    expect(models.models).toEqual([{ id: "gpt-plan", label: "GPT Plan", reasoningEfforts: [], tier: null, suggestedFor: [] }]);
     await req("PATCH", `/ai/connections/${connection.id}`, { modes: { bilanciata: { model: "gpt-plan" } } });
     await req("POST", `/ai/connections/${connection.id}/activate`);
     const conversation: AiConversation = await req("POST", "/ai/conversations", {}, 201);

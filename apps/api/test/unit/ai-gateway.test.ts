@@ -114,7 +114,7 @@ describe("AI Gateway · tentativi e mappatura errori", () => {
   it("elenca i modelli del piano filtrando visibility=list e conservando l'ordine", async () => {
     const { impl, calls } = fakeFetch(() => jsonResponse(200, { models: [{ slug: "b", display_name: "B", visibility: "list" }, { slug: "hidden", visibility: "hide" }, { slug: "a", display_name: "A", visibility: "list" }] }));
     const plan = new ChatGptPlanProvider({ accessToken: async () => "tok" }, impl);
-    expect(await plan.listModels(connection)).toEqual([{ id: "b", label: "B" }, { id: "a", label: "A" }]);
+    expect((await plan.listModels(connection)).map(({ id, label }) => ({ id, label }))).toEqual([{ id: "b", label: "B" }, { id: "a", label: "A" }]);
     expect(calls[0]).toMatchObject({ url: "https://api.openai.com/v1/models", headers: { authorization: "Bearer tok" } });
     await expect(plan.listModels({ ...connection, planUsageAuthorized: false })).rejects.toMatchObject({ code: "plan_not_authorized" });
   });
@@ -137,6 +137,11 @@ describe("Sign in with ChatGPT", () => {
     expect(again.searchParams.has("agent_name_hint")).toBe(false);
     expect(again.searchParams.get("id_token_hint")).toBe("hint");
     expect(again.searchParams.get("redirect_uri")).not.toContain("localhost");
+    expect(again.searchParams.has("prompt")).toBe(false);
+    // Sprint 08 · piano non concesso al login precedente: nuova richiesta di consenso documentata, mai al primo login.
+    const consent = new URL(buildAuthorizeUrl({ clientId: "oaiapp_1", hostId: "urn:uuid:1", redirectUri: "http://127.0.0.1:1455/auth/callback", state: "s3", nonce: "n3", challenge, consent: true }));
+    expect(consent.searchParams.get("prompt")).toBe("consent");
+    expect(new URL(buildAuthorizeUrl({ clientId: null, hostId: "urn:uuid:1", redirectUri: "http://127.0.0.1:1455/auth/callback", state: "s", nonce: "n", challenge, consent: true })).searchParams.has("prompt")).toBe(false);
   });
 
   it("verifica firma RS256, issuer, audience, scadenza e nonce dell'ID token", async () => {

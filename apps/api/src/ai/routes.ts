@@ -1,4 +1,4 @@
-import type { AiLimits, AiMode, AiModeBinding, AiPriceList, AiSendRequest, AiStatusResponse, AiStreamEvent } from "@the-plan/contracts";
+import type { AiAbortRequest, AiLimits, AiMode, AiModeBinding, AiPriceList, AiRunTimings, AiSendRequest, AiStatusResponse, AiStreamEvent } from "@the-plan/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { classifyDatabaseError } from "../db/errors.js";
@@ -10,6 +10,7 @@ import { createContextComposer } from "../context/index.js";
 import { registerMemoryRoutes } from "../memory/routes.js";
 import { AiError, redact } from "./errors.js";
 import { abortConversation, modelsFor, prepareSend } from "./gateway.js";
+import { effortsFor, reasoningValues } from "./models.js";
 import type { ApiSecret } from "./providers/openaiApi.js";
 import { createAiRuntime, providerInfo, type AiRuntime, type AiRuntimeOptions } from "./runtime.js";
 import {
@@ -70,7 +71,7 @@ function parsePriceList(raw: unknown): AiPriceList {
 }
 
 function failure(reply: FastifyReply, error: unknown) {
-  if (error instanceof AiError) return reply.code(error.httpStatus === 499 ? 409 : error.httpStatus).send({ code: error.code, message: error.message });
+  if (error instanceof AiError) return reply.code(error.httpStatus === 499 ? 409 : error.httpStatus).send({ ...error.options.details, code: error.code, message: error.message });
   if (error instanceof VaultUnavailable) return reply.code(503).send({ code: "vault_unavailable", message: error.message });
   const classified = classifyDatabaseError(error);
   if (classified.pgCode === "42P01") return reply.code(503).send({ code: "migration_missing", message: "Tabelle AI assenti: applica la migrazione 0009." });
@@ -216,11 +217,22 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
     if (request.body?.modes !== undefined) {
       const provider = runtime.providers.get(connection.provider)!;
       const merged = normalizeModes({ ...connection.modes, ...request.body.modes });
+      // Sprint 08 · il livello si salva solo se la coppia connessione·modello lo supporta (catalogo in cache, se disponibile).
+      const catalog = await modelsFor(pool, runtime, connection.id).then((list) => list.models, () => null);
       for (const mode of aiModes) {
         const binding = merged[mode];
         if (binding.model !== null && (typeof binding.model !== "string" || binding.model.length > 120)) throw new AiError("invalid_model", "Modello non valido.", { httpStatus: 400 });
+        if (binding.reasoningEffort && !reasoningValues.includes(binding.reasoningEffort)) throw new AiError("invalid_reasoning", "Livello di ragionamento non valido.", { httpStatus: 400 });
         if (binding.reasoningEffort && !provider.capabilities.reasoningEfforts.includes(binding.reasoningEffort)) {
           throw new AiError("unsupported_parameter", "Livello di ragionamento non supportato da questa modalità.", { httpStatus: 400 });
+        }
+        const changed = request.body.modes[mode] !== undefined;
+        if (changed && binding.reasoningEffort && catalog?.some((model) => model.id === binding.model) && !effortsFor(catalog, binding.model).includes(binding.reasoningEffort)) {
+          throw new AiError("unsupported_parameter", `Il modello «${binding.model}» non supporta il livello di ragionamento «${binding.reasoningEffort}».`, { httpStatus: 400 });
+        }
+        // Cambiando modello, un livello non più supportato si azzera esplicitamente (la risposta mostra la nuova combinazione).
+        if (changed && request.body.modes[mode]?.reasoningEffort === undefined && binding.reasoningEffort && catalog && !effortsFor(catalog, binding.model).includes(binding.reasoningEffort)) {
+          merged[mode] = { ...binding, reasoningEffort: null };
         }
       }
       patch.modes = merged;
@@ -298,7 +310,12 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
 
   app.get("/ai/conversations", (_request, reply) => respond(reply, async () => { await sweep(); return listConversations(pool); }));
   app.post<{ Body: { title?: string } }>("/ai/conversations", (request, reply) => respond(reply, () => createConversation(pool, parseTitle(request.body?.title)), 201));
-  app.get<IdParams>("/ai/conversations/:id", (request, reply) => respond(reply, async () => { await sweep(); return getConversation(pool, parseId(request.params.id)); }));
+  app.get<IdParams & { Querystring: { limit?: string; before?: string } }>("/ai/conversations/:id", (request, reply) => respond(reply, async () => {
+    await sweep();
+    const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 200)) throw new AiError("invalid_limit", "Limite non valido (1–200).", { httpStatus: 400 });
+    return getConversation(pool, parseId(request.params.id), { limit, before: request.query.before ? parseId(request.query.before) : undefined });
+  }));
   app.patch<IdParams & { Body: { title?: string } }>("/ai/conversations/:id", (request, reply) => respond(reply, async () => {
     const id = parseId(request.params.id);
     await renameConversation(pool, id, parseTitle(request.body?.title));
@@ -309,10 +326,26 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
     if (runtime.streams.has(id)) throw new AiError("conversation_busy", "Generazione in corso: annullala prima di eliminare.", { httpStatus: 409 });
     await deleteConversation(pool, id);
   }));
-  app.post<IdParams>("/ai/conversations/:id/abort", (request, reply) => respond(reply, async () => ({ aborted: abortConversation(runtime, parseId(request.params.id)) })));
+  app.post<IdParams & { Body: AiAbortRequest | undefined }>("/ai/conversations/:id/abort", (request, reply) => respond(reply, async () => {
+    const body = request.body ?? {};
+    const target: AiAbortRequest = {};
+    if (body.messageId !== undefined) target.messageId = parseId(body.messageId);
+    if (body.idempotencyKey !== undefined) {
+      if (typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{8,100}$/u.test(body.idempotencyKey)) throw new AiError("invalid_key", "Chiave di idempotenza non valida.", { httpStatus: 400 });
+      target.idempotencyKey = body.idempotencyKey;
+    }
+    return abortConversation(pool, runtime, parseId(request.params.id), target);
+  }));
 
-  /** Invio con risposta SSE. Se il browser si chiude la generazione continua e viene salvata; «Annulla» la interrompe. */
+  /**
+   * Invio con risposta SSE. Se il browser si chiude la generazione continua e viene salvata; «Interrompi» la ferma.
+   * Sprint 08 · un client lento non accumula output illimitato: oltre `maxBufferedBytes` non scritti il canale verso quel client
+   * si chiude e la generazione prosegue e viene salvata (il client riconcilia dalla cronologia). Un commento `: ping` ogni 15 s
+   * tiene aperto il canale durante le attese lunghe del provider; i client lo ignorano.
+   */
   app.post<IdParams & { Body: AiSendRequest }>("/ai/conversations/:id/messages", async (request, reply) => {
+    const received = performance.now();
+    const since = () => Math.round(performance.now() - received);
     let prepared;
     try {
       prepared = await prepareSend(pool, runtime, parseId(request.params.id), request.body);
@@ -322,10 +355,31 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
     raw.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     let open = true;
     raw.on("close", () => { open = false; });
-    const send = (event: AiStreamEvent | AgentStreamEvent) => { if (open) raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); };
-    send({ type: "accepted", userMessage: prepared.userMessage, assistantMessage: prepared.assistantMessage });
-    for await (const event of prepared.run()) send(event);
-    if (open) raw.end();
+    const detach = () => { if (open) { open = false; raw.destroy(); } };
+    const write = (chunk: string) => {
+      if (!open) return;
+      if (raw.writableLength > maxBufferedBytes) { detach(); return; }
+      raw.write(chunk);
+    };
+    const send = (event: AiStreamEvent | AgentStreamEvent) => write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    const ping = setInterval(() => write(": ping\n\n"), 15_000);
+    ping.unref?.();
+    try {
+      send({ type: "accepted", userMessage: prepared.userMessage, assistantMessage: prepared.assistantMessage, ...(prepared.replayed ? { replayed: true } : {}) });
+      const timings: AiRunTimings = { acceptedMs: since(), providerStartMs: null, firstDeltaMs: null, terminalMs: 0 };
+      for await (const event of prepared.run()) {
+        if (event.type === "activity" && event.kind === "generation" && event.status === "started" && timings.providerStartMs === null) timings.providerStartMs = since();
+        if (event.type === "delta" && timings.firstDeltaMs === null) timings.firstDeltaMs = since();
+        if ((event.type === "done" || event.type === "error") && !prepared.replayed) {
+          send({ ...event, timings: { ...timings, terminalMs: since() } } as AiStreamEvent);
+          continue;
+        }
+        send(event as AiStreamEvent | AgentStreamEvent);
+      }
+    } finally {
+      clearInterval(ping);
+      if (open) raw.end();
+    }
   });
 
   registerAgencyRoutes(app, pool, runtime, respond);
@@ -336,6 +390,9 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
   registerProactiveRoutes(app, pool, runtime, respond);
   return runtime;
 }
+
+/** Sprint 08 · output non ancora consegnato a un client lento oltre il quale il canale si chiude (la generazione continua). */
+const maxBufferedBytes = 1024 * 1024;
 
 function parseTitle(value: unknown) {
   if (value === undefined || value === null || value === "") return "Nuova conversazione";

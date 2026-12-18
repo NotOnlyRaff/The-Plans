@@ -218,6 +218,13 @@
       "when": 1797473614674,
       "tag": "0030_cypher_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797562790813,
+      "tag": "0031_ai_reasoning_effort",
+      "breakpoints": true
     }
   ]
 }

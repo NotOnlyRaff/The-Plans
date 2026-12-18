@@ -65,6 +65,8 @@ export function buildAuthorizeUrl(options: {
   idTokenHint?: string | null;
   loginHint?: string | null;
   endpoint?: string;
+  /** Sprint 08 · nuova richiesta di consenso (piano non concesso al login precedente): `prompt=consent` documentato. */
+  consent?: boolean;
 }) {
   const url = new URL(options.endpoint ?? siwcConfig.authorizationEndpoint);
   const firstLogin = !options.clientId;
@@ -81,6 +83,7 @@ export function buildAuthorizeUrl(options: {
   url.searchParams.set("code_challenge", options.challenge);
   if (!firstLogin && options.idTokenHint) url.searchParams.set("id_token_hint", options.idTokenHint);
   if (!firstLogin && options.loginHint) url.searchParams.set("login_hint", options.loginHint);
+  if (!firstLogin && options.consent) url.searchParams.set("prompt", "consent");
   return url.toString();
 }
 

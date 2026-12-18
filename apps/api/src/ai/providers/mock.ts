@@ -1,6 +1,7 @@
 import type { AiModel } from "@the-plan/contracts";
 import { AiError, planError } from "../errors.js";
-import { streamWithRetry } from "./http.js";
+import { describeModel, mockReasoningModel } from "../models.js";
+import { streamWithRetry, type transportTimeouts } from "./http.js";
 import { buildResponsesBody, planForbiddenFields, type AiProvider, type ConnectionRecord, type StreamRequest } from "./types.js";
 
 /**
@@ -8,6 +9,8 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * Produce eventi nel formato SSE della Responses API, così il Gateway percorre lo stesso codice dei provider reali.
  * Comandi nel testo dell'ultimo messaggio: #mock:limit, #mock:auth, #mock:expire, #mock:unavailable, #mock:truncate,
  * #mock:incomplete, #mock:slow, #mock:fail-after-text.
+ * Sprint 08 · trasporto: #mock:drop (socket caduta dopo il testo), #mock:drop-early (socket caduta prima del testo),
+ * #mock:stall (nessun evento dopo l'apertura), #mock:long (risposta lunga per le misure), #mock:code (blocco di codice e link).
  * Sprint 05.7 · demo e collaudo dell'interfaccia: #mock:propose <titolo> (proposta di missione con due sottotask, nessuna scrittura)
  * e #mock:search <testo> (lettura missions.search, poi risposta). Sono azioni simulate, chiaramente etichettate.
  * Sprint 06.5 · #mock:strategy, #mock:economy, #mock:dossier <id>, #mock:strategic-propose <titolo>.
@@ -15,12 +18,17 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
 export class MockProvider implements AiProvider {
   readonly id = "mock" as const;
   readonly label = "Simulatore di test · nessuna AI reale";
-  readonly capabilities = { reasoningEfforts: [], reportsTokenUsage: true, reportsRateLimitHeaders: false, billing: "none" } as const;
+  // Sprint 08 · solo `mock-ragionamento` dichiara livelli (src/ai/models.ts): verifica il percorso per modello.
+  readonly capabilities = { reasoningEfforts: ["low", "medium", "high"], reportsTokenUsage: true, reportsRateLimitHeaders: false, billing: "none" } as const;
   // Stesse restrizioni della modalità piano: il simulatore verifica che il Gateway non invii mai campi non ammessi.
-  readonly allowedFields = ["model", "instructions", "input", "store", "stream"] as const;
+  readonly allowedFields = ["model", "instructions", "input", "store", "stream", "reasoning"] as const;
   readonly bodies: Record<string, unknown>[] = [];
-  models: AiModel[] = [{ id: "mock-bilanciato", label: "Mock bilanciato" }, { id: "mock-rapido", label: "Mock rapido" }];
+  models: AiModel[] = [{ id: "mock-bilanciato", label: "Mock bilanciato" }, { id: "mock-rapido", label: "Mock rapido" }, { id: mockReasoningModel, label: "Mock con ragionamento" }];
   delayMs = 15;
+  /** Sprint 08 · latenza simulata prima delle intestazioni della risposta (misure con latenza nota). */
+  firstByteMs = 0;
+  /** Sprint 08 · tempi del trasporto per i test (stallo, risposta lenta). */
+  timeouts: Partial<typeof transportTimeouts> = {};
   /** Sprint 05.3 · risposte predefinite (test): ciascuna chiamata ne consuma una, spezzata in frammenti di 7 caratteri. */
   readonly script: string[] = [];
   /** Sprint 05.7 · richieste HTTP simulate effettivamente partite (tentativi inclusi): misura, non stima, delle chiamate. */
@@ -32,7 +40,7 @@ export class MockProvider implements AiProvider {
 
   async listModels(connection: ConnectionRecord): Promise<AiModel[]> {
     if (connection.status === "credentials_expired") throw new AiError("credentials_expired", "Credenziali scadute: ricollega l'account.", { httpStatus: 401, connectionStatus: "credentials_expired" });
-    return this.models;
+    return this.models.map((model) => describeModel(this.id, model));
   }
 
   async *stream(request: StreamRequest, signal: AbortSignal) {
@@ -52,17 +60,22 @@ export class MockProvider implements AiProvider {
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
       : `Risposta simulata (mock) a: ${last.replace(/#mock:[a-z-]+/gu, "").trim() || "messaggio vuoto"}`.split(" ");
     const slow = command === "slow";
-    const total = slow ? words.concat(Array.from({ length: 60 }, (_, i) => `parola${i}`)) : words;
+    const long = command === "long";
+    const total = slow ? words.concat(Array.from({ length: 60 }, (_, i) => `parola${i}`))
+      : long ? words.concat(Array.from({ length: 1200 }, (_, i) => i % 40 === 39 ? "fine.\n\n" : `termine${i}`)) : words;
     const delay = slow ? 120 : this.delayMs;
+    const firstByteMs = this.firstByteMs;
     yield* streamWithRetry({
       signal,
       preflight: request.preflight,
       map: planError,
       maxRetries: 1,
       random: () => 0,
-      send: async (attempt) => {
+      timeouts: this.timeouts,
+      send: async (attempt, attemptSignal) => {
         this.requests++;
         await this.onSend?.(attempt);
+        if (firstByteMs) await new Promise((resolve) => setTimeout(resolve, firstByteMs));
         if (this.failNextAttempts > 0) { this.failNextAttempts--; return json(503, { error: { code: "subscription_sharing_user_unavailable" } }); }
         if (command === "limit") return json(429, { error: { code: "subscription_sharing_usage_limit_exceeded" } });
         if (command === "auth") return json(401, { error: { code: "subscription_sharing_invalid_user" } });
@@ -72,12 +85,19 @@ export class MockProvider implements AiProvider {
           async start(controller) {
             const send = (payload: object) => controller.enqueue(encoder.encode(`event: ${(payload as { type: string }).type}\ndata: ${JSON.stringify(payload)}\n\n`));
             send({ type: "response.created" });
+            if (command === "drop-early") { controller.error(new TypeError("terminated")); return; }
+            if (command === "stall") {
+              await new Promise<void>((resolve) => { if (attemptSignal.aborted) resolve(); attemptSignal.addEventListener("abort", () => resolve(), { once: true }); });
+              controller.close();
+              return;
+            }
             for (let i = 0; i < total.length; i++) {
-              if (signal.aborted) { controller.close(); return; }
+              if (attemptSignal.aborted) { controller.close(); return; }
               send({ type: "response.output_text.delta", delta: (i && scripted === undefined ? " " : "") + total[i] });
               await new Promise((resolve) => setTimeout(resolve, delay));
               if (command === "fail-after-text" && i === 3) { send({ type: "response.failed", response: { error: { code: "subscription_sharing_usage_limit_exceeded" } } }); controller.close(); return; }
               if (command === "truncate" && i === 3) { controller.close(); return; }
+              if (command === "drop" && i === 3) { controller.error(new TypeError("terminated")); return; }
               if (command === "incomplete" && i === 3) { send({ type: "response.incomplete", response: {} }); controller.close(); return; }
             }
             const input = request.input.reduce((sum, turn) => sum + turn.content.split(/\s+/u).length, 0) + request.instructions.split(/\s+/u).length;
@@ -148,6 +168,7 @@ ${JSON.stringify({ tool, args })}
     if (areaId) return `[Simulatore] Cerco le missioni aperte.${block("missions.search", { areaId, activeOnly: true, limit: 25 })}`;
   }
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
+  if (command === "code") return "[Simulatore] Ecco un esempio con codice e un riferimento.\n\n```ts\nconst saluto = (nome: string) => `Ciao ${nome}`;\nconsole.log(saluto(\"JARVIS\"));\n```\n\nDocumentazione: https://developers.openai.com/api/docs/guides/streaming-responses e un link non sicuro javascript:alert(1) resta testo.";
   return undefined;
 }
 /** Uses only the result released by the agent, never the database or another turn. */

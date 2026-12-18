@@ -1,11 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
-  AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModelList, AiPersona, AiSettings,
-  AiStatusResponse, AiUsageResponse,
+  AiAbortRequest, AiAbortResult, AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
+  AiModelList, AiPersona, AiReasoningEffort, AiSelection, AiSettings, AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
-import { aiRequest, announceAiChange, formatTokens, formatUsd, newIdempotencyKey, panelStatus, providerNames, statusLabels, streamMessage } from "./aiClient";
+import {
+  aiRequest, announceAiChange, connectionName, createDeltaBuffer, effortLabels, findAcceptedSend, formatTokens, formatUsd, mergeConversation,
+  newIdempotencyKey, openConversationMemory, panelStatus, pendingSends, providerNames, readiness, statusLabels, streamMessage, tierLabels,
+  UncertainSend, upsertMessages, type PendingSend,
+} from "./aiClient";
+import { RequestError } from "../missions/missionClient";
 import type { JarvisAgentEvent } from "@the-plan/contracts/jarvis-experience";
 import { AgentExperience } from "./AgentExperience";
+import { RichText } from "./RichText";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
 import { perspectiveLabels, strategicModeLabels } from "./strategicLabels";
@@ -30,14 +36,38 @@ const modes: { id: AiMode; label: string }[] = [
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Operazione non riuscita.";
 
+/** Sprint 08 · la cronologia si carica a pagine: gli ultimi messaggi subito, i precedenti su richiesta. */
+const pageSize = 40;
+const conversationPath = (id: string, before?: string) => `/ai/conversations/${id}?limit=${pageSize}${before ? `&before=${before}` : ""}`;
+const mark = (name: string, detail?: unknown) => { try { performance.mark(name, detail === undefined ? undefined : { detail }); } catch { /* misure facoltative */ } };
+
+/**
+ * Sprint 08 · un invio dalla bozza all'esito. `sending` finché l'API non conferma (`accepted`), poi `waiting` fino al primo
+ * testo e `streaming`. Identità stabile: la chiave resta la stessa per ogni nuovo tentativo dello stesso invio.
+ */
+interface Run {
+  conversationId: string;
+  key: string;
+  content: string;
+  messageId: string | null;
+  text: string;
+  phase: "sending" | "waiting" | "streaming";
+  stopRequested: boolean;
+}
+
+interface RunUsage { messageId: string; inputTokens: number | null; outputTokens: number | null; measured: boolean; estimatedCostUsd: number | null }
+
 /**
  * Sprint 05.1 · JARVIS nella proiezione «Console Jarvis»: collegamento account, scelta connessione e modello,
  * chat in streaming, cronologia, consumi e impostazioni essenziali. La console circolare resta per i comandi locali.
+ * Sprint 08 · ciclo di invio esplicito (ricevuto → in attesa → risposta → esito), ripresa dopo ricarica, Interrompi mirato,
+ * cambio di vista durante la generazione senza perdere né spostare la risposta.
  */
 export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,string>; onOpenMission: (taskId: string) => void }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [announcement, setAnnouncement] = useState("");
   const [mode, setMode] = useState<AiMode>("bilanciata");
   const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
   const [conversationQuery, setConversationQuery] = useState("");
@@ -45,8 +75,11 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
   const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AiConversation | null>(null);
   const [draft, setDraft] = useState("");
-  const [streaming, setStreaming] = useState<{ conversationId: string; text: string } | null>(null);
-  const [agentEvents, setAgentEvents] = useState<JarvisAgentEvent[]>([]);
+  const [run, setRunState] = useState<Run | null>(null);
+  const [conflict, setConflict] = useState<{ selection: AiSelection; content: string; key: string; conversationId: string } | null>(null);
+  const [uncertain, setUncertain] = useState<PendingSend | null>(null);
+  const [usage, setUsage] = useState<RunUsage | null>(null);
+  const [agentEvents, setAgentEvents] = useState<{ conversationId: string; events: JarvisAgentEvent[] }>({ conversationId: "", events: [] });
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
   const [section, setSection] = useState<"chat" | "briefing" | "strategy" | "imports" | "memory" | "permissions" | "accounts" | "usage" | "settings">("chat");
@@ -55,11 +88,19 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
   const [sidebar,setSidebar] = useState(false);
   const [switching,setSwitching] = useState(false);
   const [away,setAway] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const follow = useRef(true);
-  const sending = useRef(false);
+  const runRef = useRef<Run | null>(null);
+  const disposed = useRef(false);
   const navigation = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
+
+  const setRun = useCallback((next: Run | null | ((current: Run) => Run)) => {
+    const value = typeof next === "function" ? (runRef.current ? next(runRef.current) : null) : next;
+    runRef.current = value;
+    setRunState(value);
+  }, []);
 
   const refreshStatus = useCallback(async () => {
     try { setStatus(await aiRequest<AiStatusResponse>("/ai/status")); setStatusError(undefined); announceAiChange(); }
@@ -71,6 +112,7 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
 
   useEffect(() => {
     let live = true;
+    disposed.current = false;
     aiRequest<AiStatusResponse>("/ai/status").then((next) => {
       if (!live) return;
       // The draft map outlives the panel: restore the active connection's draft together with the first status.
@@ -79,11 +121,33 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
       setStatus(next);
     }, (error) => { if (live) setStatusError(errorText(error)); });
     aiRequest<AiConversationSummary[]>("/ai/conversations").then((next) => { if (live) setConversations(next); }, () => undefined);
-    return () => { live = false; abortRef.current?.abort(); };
+    // Chiudere la vista chiude solo il canale verso il browser: la generazione prosegue nell'API e viene salvata.
+    return () => { live = false; disposed.current = true; abortRef.current?.abort(); };
   }, [drafts]);
 
+  // Sprint 08 · dopo una ricarica: riapre l'ultima conversazione e riconcilia un invio di cui non si conosce l'esito.
+  useEffect(() => {
+    const pending = pendingSends.read();
+    const id = pending?.conversationId ?? openConversationMemory.read();
+    if (!id) return;
+    let live = true;
+    aiRequest<AiConversation>(conversationPath(id)).then((loaded) => {
+      if (!live) return;
+      setConversation((current) => current ?? loaded);
+      if (!pending || pending.conversationId !== loaded.id) return;
+      if (findAcceptedSend(loaded, pending)) { pendingSends.clear(pending.idempotencyKey); return; }
+      setUncertain(pending);
+      setDraft((value) => value || pending.content);
+    }, () => { if (live) openConversationMemory.write(null); });
+    return () => { live = false; };
+  }, []);
+
+  useEffect(() => { openConversationMemory.write(conversation?.id ?? null); }, [conversation?.id]);
+
   const active = useMemo(() => status?.connections.find((connection) => connection.active) ?? null, [status]);
-  const generating = Boolean(streaming) || Boolean(conversation?.generating);
+  const viewRun = run && run.conversationId === conversation?.id ? run : null;
+  const viewGenerating = Boolean(viewRun) || Boolean(conversation?.generating);
+  const generating = Boolean(run) || Boolean(conversation?.generating);
   const state = panelStatus(active, generating);
 
   // Elenco modelli della connessione attiva; si ricarica al cambio account.
@@ -104,8 +168,8 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
     }
     if (previous === undefined) return;
     navigation.current++;
-    setConversation(null); setTargetMessageId(null); setStrategic(null);
-    setConversationQuery(""); setNotice(undefined); setAgentEvents([]);
+    setConversation(null); setTargetMessageId(null); setStrategic(null); setConflict(null); setUncertain(null);
+    setConversationQuery(""); setNotice(undefined); setAgentEvents({ conversationId: "", events: [] });
     setDraft(activeId ? drafts.get(activeId) ?? "" : "");
     follow.current=true; setAway(false);
   }, [status, generating, activeId, draft, drafts]);
@@ -118,6 +182,7 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
     );
     return () => { live = false; };
   }, [activeId, activeStatus, refreshStatus]);
+  // Mai i modelli di un altro account: l'elenco vale solo per la connessione da cui è stato letto.
   const current = modelState && modelState.connectionId === activeId && activeStatus === "connected" ? modelState : null;
   const models = current?.list ?? null;
   const modelsError = current?.error;
@@ -125,13 +190,28 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
   async function openConversation(id: string, messageId?: string) {
     const ticket = ++navigation.current;
     try {
-      const loaded = await aiRequest<AiConversation>(`/ai/conversations/${id}`);
+      const loaded = await aiRequest<AiConversation>(conversationPath(id));
       if (ticket !== navigation.current) return;
-      if (conversation?.id !== id) { setAgentEvents([]); follow.current=true; setAway(false); }
+      if (conversation?.id !== id) { follow.current=true; setAway(false); }
       setTargetMessageId(messageId ?? null);
       setConversation(loaded); setSection("chat"); setSidebar(false);
     }
     catch (error) { setNotice(errorText(error)); }
+  }
+
+  async function loadEarlier() {
+    const shown = conversation;
+    const first = shown?.messages[0];
+    if (!shown?.hasEarlier || !first || loadingEarlier) return;
+    setLoadingEarlier(true);
+    const list = threadRef.current;
+    const fromBottom = list ? list.scrollHeight - list.scrollTop : 0;
+    try {
+      const page = await aiRequest<AiConversation>(conversationPath(shown.id, first.id));
+      setConversation((value) => value && value.id === page.id ? { ...value, messages: [...page.messages.filter((message) => !value.messages.some((item) => item.id === message.id)), ...value.messages], hasEarlier: page.hasEarlier } : value);
+      requestAnimationFrame(() => { if (list) list.scrollTop = list.scrollHeight - fromBottom; });
+    } catch (error) { setNotice(errorText(error)); }
+    finally { setLoadingEarlier(false); }
   }
 
   // Sprint 06.5 · a Guided Analysis (or another surface) opens the console on its conversation with a strategic mode and a draft.
@@ -142,7 +222,7 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
       setStrategic(request.strategic);
       setDraft(request.draft);
       setSection("chat");
-      if (request.conversationId) void aiRequest<AiConversation>(`/ai/conversations/${request.conversationId}`).then(setConversation, (error) => setNotice(errorText(error)));
+      if (request.conversationId) void aiRequest<AiConversation>(conversationPath(request.conversationId)).then(setConversation, (error) => setNotice(errorText(error)));
     };
     take();
     const listener = () => requestAnimationFrame(take);
@@ -162,27 +242,45 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
     return () => { live = false; clearTimeout(timer); };
   }, [conversationQuery]);
 
-  // Dopo un ricaricamento: se una risposta è ancora in generazione, la cronologia si aggiorna finché non termina.
-  const pendingId = conversation?.generating && !streaming ? conversation.id : null;
+  // Una risposta in generazione senza stream in questa scheda (ricarica, altra scheda, canale chiuso): cronologia con polling
+  // limitato e intervallo crescente, finché la risposta non raggiunge un esito.
+  const pendingId = conversation?.generating && !viewRun ? conversation.id : null;
   useEffect(() => {
     if (!pendingId) return;
-    const timer = setInterval(() => { void aiRequest<AiConversation>(`/ai/conversations/${pendingId}`).then(next => setConversation(old => old?.id === pendingId ? next : old), () => undefined); }, 1500);
-    return () => clearInterval(timer);
-  }, [pendingId]);
+    let live = true;
+    let delay = 800;
+    let timer: ReturnType<typeof setTimeout>;
+    const started = Date.now();
+    const poll = () => {
+      timer = setTimeout(() => {
+        void aiRequest<AiConversation>(conversationPath(pendingId)).then((next) => {
+          if (!live) return;
+          setConversation((old) => old?.id === pendingId ? mergeConversation(old, next) : old);
+          if (!next.generating) { void refreshConversations(); setProposalRefreshKey((value) => value + 1); return; }
+          delay = Math.min(5_000, Math.round(delay * 1.4));
+          if (Date.now() - started < 15 * 60_000) poll();
+          else setNotice("La risposta è ancora in corso da molto tempo: aggiorna la conversazione più tardi.");
+        }, () => { if (live) { delay = Math.min(5_000, delay * 2); poll(); } });
+      }, delay);
+    };
+    poll();
+    return () => { live = false; clearTimeout(timer); };
+  }, [pendingId, refreshConversations]);
 
+  // Lo streaming non sposta la vista: segue l'ultima risposta solo se l'utente è già in fondo.
   useEffect(() => {
     if (targetMessageId) {
       document.getElementById(`jarvis-message-${targetMessageId}`)?.scrollIntoView({ block: "center" });
       return;
     }
     if (threadRef.current && follow.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
-  }, [conversation?.messages.length, streaming?.text, targetMessageId]);
+  }, [conversation?.messages.length, viewRun?.text, viewRun?.phase, targetMessageId]);
 
   async function newConversation() {
     const created = await aiRequest<AiConversation>("/ai/conversations", json({}));
     setTargetMessageId(null);
     navigation.current++;
-    setConversation(created); setAgentEvents([]); setSidebar(false); setAway(false); follow.current=true;
+    setConversation(created); setSidebar(false); setAway(false); follow.current=true;
     void refreshConversations();
     return created;
   }
@@ -201,79 +299,162 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
     } catch (error) { setNotice(errorText(error)); }
   }
 
-  async function sendText(content: string, existing: AiConversation | null) {
-    if (!content || existing?.messages.some(m=>m.role==="assistant" && m.connectionId!==activeId) || sending.current || generating || switching || !active || !active.modes[mode].model) return;
-    sending.current = true;
+  const showConversation = useCallback((conversationId: string, update: (value: AiConversation) => AiConversation) => {
+    setConversation((value) => value && value.id === conversationId ? update(value) : value);
+  }, []);
+
+  /**
+   * Un invio: la chiave identifica l'intenzione (un nuovo tentativo dopo un esito incerto o un conflitto riusa la stessa).
+   * La selezione mostrata (connessione, modello, livello) viaggia con l'invio: se nel frattempo è cambiata l'API rifiuta
+   * con la selezione corrente e la vista chiede conferma, senza inviare.
+   */
+  async function sendText(content: string, existing: AiConversation | null, retry?: { key: string; selection?: AiSelection }) {
+    if (!content || runRef.current || switching || !active) return;
+    const connectionId = retry?.selection?.connectionId ?? active.id;
+    const model = retry?.selection ? retry.selection.model : active.modes[mode].model;
+    const effort = retry?.selection ? retry.selection.reasoningEffort : active.modes[mode].reasoningEffort ?? null;
+    if (!model || (existing && conversationConnection(existing) && conversationConnection(existing) !== connectionId)) return;
     setTargetMessageId(null);
     follow.current=true; setAway(false);
-    setNotice(undefined);
+    setNotice(undefined); setConflict(null); setUncertain(null);
     let target = existing;
-    try { if (!target) target = await newConversation(); } catch (error) { sending.current=false; setNotice(errorText(error)); return; }
+    try { if (!target) target = await newConversation(); } catch (error) { setNotice(errorText(error)); return; }
     const conversationId = target.id;
-    let partial = "";
-    const ticket = ++navigation.current;
+    const key = retry?.key ?? newIdempotencyKey();
+    pendingSends.write({ conversationId, idempotencyKey: key, content, connectionId, startedAt: new Date().toISOString() });
     const controller = new AbortController();
     abortRef.current = controller;
+    setRun({ conversationId, key, content, messageId: null, text: "", phase: "sending", stopRequested: false });
+    setAgentEvents({ conversationId, events: [] });
+    setUsage(null);
     drafts.delete(active.id);
-    setStreaming({ conversationId, text: "" });
-    setAgentEvents([]);
     setDraft("");
+    setAnnouncement("Invio del messaggio…");
+    mark("jarvis:send");
+    const simulated = active.provider === "mock";
+    const buffer = createDeltaBuffer((text) => setRun((value) => ({ ...value, text: value.text + text, phase: "streaming" })));
+    let firstDelta = false;
     try {
-      await streamMessage(conversationId, { content, idempotencyKey: newIdempotencyKey(), mode, connectionId:active.id, model:active.modes[mode].model ?? undefined, ...(strategic ? { strategic } : {}) }, (streamEvent) => {
-        if (ticket !== navigation.current) return;
+      await streamMessage(conversationId, { content, idempotencyKey: key, mode, connectionId, model, reasoningEffort: effort, ...(strategic ? { strategic } : {}) }, (streamEvent) => {
         if (streamEvent.type === "accepted") {
-          setConversation((current) => current && current.id === conversationId
-            ? { ...current, messages: [...current.messages, streamEvent.userMessage, streamEvent.assistantMessage], generating: true } : current);
+          mark("jarvis:accepted");
+          pendingSends.clear(key);
+          setRun((value) => ({ ...value, messageId: streamEvent.assistantMessage.id, phase: value.phase === "sending" ? "waiting" : value.phase }));
+          showConversation(conversationId, (value) => upsertMessages(value, [streamEvent.userMessage, streamEvent.assistantMessage]));
+          setAnnouncement(streamEvent.replayed ? "Invio già ricevuto: riprendo lo stato della risposta." : "Messaggio ricevuto. JARVIS sta preparando la risposta.");
+          if (runRef.current?.stopRequested) void requestAbort(conversationId, { messageId: streamEvent.assistantMessage.id });
         } else if (streamEvent.type === "delta") {
-          partial += streamEvent.text;
-          setStreaming((current) => current && { ...current, text: current.text + streamEvent.text });
-        } else if (streamEvent.type === "error") {
-          if (streamEvent.code !== "cancelled") { setNotice(active.provider === "mock" ? "Simulazione · " + streamEvent.text : streamEvent.text); setDraft(previous => previous || content); }
-        } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
-          if (streamEvent.type === "activity" && streamEvent.status === "denied") {
-            setNotice("Permesso mancante. Controlla lettura e condivisione in Strumenti → Autorizzazioni.");
-            setDraft(previous => previous || content);
+          if (!firstDelta) { firstDelta = true; mark("jarvis:first-delta"); }
+          buffer.push(streamEvent.text);
+        } else if (streamEvent.type === "done" || streamEvent.type === "error" || streamEvent.type === "in_progress") {
+          buffer.close();
+          mark("jarvis:terminal", "timings" in streamEvent ? streamEvent.timings : undefined);
+          if (streamEvent.message) showConversation(conversationId, (value) => upsertMessages(value, [streamEvent.message!]));
+          if (streamEvent.type === "done") setAnnouncement("Risposta completata.");
+          else if (streamEvent.type === "error" && streamEvent.code === "cancelled") setAnnouncement("Risposta interrotta.");
+          else if (streamEvent.type === "error") {
+            setAnnouncement("Risposta non completata.");
+            setNotice((simulated ? "Simulazione · " : "") + streamEvent.text);
+            if (!streamEvent.message?.content) setDraft((previous) => previous || content);
           }
-          setAgentEvents((current) => [...current.slice(-39), streamEvent as JarvisAgentEvent]);
+        } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
+          const agentEvent = streamEvent as JarvisAgentEvent;
+          if (agentEvent.type === "activity" && agentEvent.status === "denied") setNotice("Permesso mancante. Controlla lettura e condivisione in Strumenti → Autorizzazioni.");
+          if (agentEvent.type === "usage" && runRef.current?.messageId) {
+            const messageId = runRef.current.messageId;
+            setUsage((value) => {
+              const base = value?.messageId === messageId ? value : { messageId, inputTokens: null, outputTokens: null, measured: true, estimatedCostUsd: null };
+              const add = (a: number | null, b: number | null) => b === null ? a : (a ?? 0) + b;
+              return { messageId, inputTokens: add(base.inputTokens, agentEvent.inputTokens), outputTokens: add(base.outputTokens, agentEvent.outputTokens), measured: base.measured && agentEvent.measured, estimatedCostUsd: add(base.estimatedCostUsd, agentEvent.estimatedCostUsd) };
+            });
+          }
+          setAgentEvents((value) => ({ conversationId, events: [...(value.conversationId === conversationId ? value.events : []).slice(-39), agentEvent] }));
         }
       }, controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) { setNotice((active.provider === "mock" ? "Simulazione · " : "") + errorText(error)); setDraft(previous=>previous || content); }
-    } finally {
-      abortRef.current = null;
-      if (ticket === navigation.current) {
-        try {
-          const loaded = await aiRequest<AiConversation>(`/ai/conversations/${conversationId}`);
-          if (ticket === navigation.current) setConversation(loaded);
-        } catch {
-          setNotice("Risposta non verificata. Controlla la cronologia prima di inviare di nuovo.");
-          setConversation(old => old && old.id === conversationId ? { ...old, generating:false, messages: old.messages.map(m=>m.role==="assistant" && ["pending","streaming"].includes(m.status) ? {...m,status:"partial",content:partial} : m) } : old);
+      if (controller.signal.aborted) {
+        // Vista chiusa: l'esito resta nell'API; la riapertura lo riconcilia dalla cronologia.
+      } else if (error instanceof RequestError && error.details.code === "model_changed" && error.details.current) {
+        pendingSends.clear(key);
+        setConflict({ selection: error.details.current as AiSelection, content, key, conversationId });
+        setDraft((previous) => previous || content);
+        setAnnouncement("Selezione cambiata: conferma prima di inviare.");
+        void refreshStatus();
+      } else if (error instanceof UncertainSend && !error.accepted) {
+        // La richiesta potrebbe essere arrivata: si controlla la cronologia prima di proporre un nuovo tentativo.
+        const pending = pendingSends.read();
+        const loaded = await aiRequest<AiConversation>(conversationPath(conversationId)).catch(() => null);
+        const found = loaded && pending ? findAcceptedSend(loaded, pending) : null;
+        if (loaded) showConversation(conversationId, (value) => mergeConversation(value, loaded));
+        if (found) pendingSends.clear(key);
+        else {
+          setUncertain({ conversationId, idempotencyKey: key, content, connectionId, startedAt: pending?.startedAt ?? new Date().toISOString() });
+          setDraft((previous) => previous || content);
+          setAnnouncement("Esito dell'invio non verificato.");
         }
+      } else if (error instanceof UncertainSend) {
+        setAnnouncement("Canale interrotto: controllo lo stato della risposta.");
+      } else {
+        pendingSends.clear(key);
+        setNotice((simulated ? "Simulazione · " : "") + errorText(error));
+        setDraft((previous) => previous || content);
+        setAnnouncement("Invio non riuscito.");
       }
-      sending.current=false;
-      setStreaming(null);
-      setProposalRefreshKey((current) => current + 1);
-      void refreshConversations();
-      void refreshStatus();
+    } finally {
+      buffer.close();
+      if (!disposed.current) {
+        abortRef.current = null;
+        setRun(null);
+        // L'esito aggiorna la conversazione solo se è ancora quella aperta: mai uno spostamento della vista.
+        try {
+          const loaded = await aiRequest<AiConversation>(conversationPath(conversationId));
+          showConversation(conversationId, (value) => mergeConversation(value, loaded));
+        } catch { setNotice((value) => value ?? "Risposta non verificata. Controlla la cronologia prima di inviare di nuovo."); }
+        setProposalRefreshKey((value) => value + 1);
+        void refreshConversations();
+        void refreshStatus();
+      }
     }
   }
 
-  async function cancel() {
-    const id = streaming?.conversationId ?? conversation?.id;
-    if (!id) return;
-    await aiRequest(`/ai/conversations/${id}/abort`, json({})).catch(() => { abortRef.current?.abort(); setNotice("Interruzione non confermata dal servizio."); });
+  async function requestAbort(conversationId: string, target: AiAbortRequest) {
+    try {
+      const result = await aiRequest<AiAbortResult>(`/ai/conversations/${conversationId}/abort`, json(target));
+      if (result.state === "already_finished") setAnnouncement("La risposta era già conclusa.");
+    } catch { setNotice("Interruzione non confermata dal servizio. Riprova."); }
   }
 
-  async function updateBinding(model: string) {
+  /** Interrompi ferma solo l'esecuzione mostrata: con l'ID della risposta, o con la chiave se l'API non l'ha ancora confermata. */
+  async function cancel() {
+    mark("jarvis:stop");
+    const current = runRef.current;
+    if (current && current.conversationId === conversation?.id) {
+      setRun((value) => ({ ...value, stopRequested: true }));
+      setAnnouncement("Interruzione richiesta.");
+      await requestAbort(current.conversationId, current.messageId ? { messageId: current.messageId } : { idempotencyKey: current.key });
+      return;
+    }
+    const pending = [...(conversation?.messages ?? [])].reverse().find((message) => message.role === "assistant" && (message.status === "pending" || message.status === "streaming"));
+    if (conversation && pending) {
+      const id = conversation.id;
+      setAnnouncement("Interruzione richiesta.");
+      await requestAbort(id, { messageId: pending.id });
+      // Senza stream in questa scheda l'esito arriva dalla cronologia: aggiornamento immediato invece di attendere il polling.
+      const loaded = await aiRequest<AiConversation>(conversationPath(id)).catch(() => null);
+      if (loaded) showConversation(id, (value) => mergeConversation(value, loaded));
+    }
+  }
+
+  async function updateBinding(patch: Partial<AiModeBinding>) {
     if (!active) return;
     try {
-      await aiRequest(`/ai/connections/${active.id}`, { method: "PATCH", body: JSON.stringify({ modes: { [mode]: { model: model || null } } }) });
+      await aiRequest(`/ai/connections/${active.id}`, { method: "PATCH", body: JSON.stringify({ modes: { [mode]: patch } }) });
       await refreshStatus();
     } catch (error) { setNotice(errorText(error)); }
   }
 
   async function activate(id: string) {
-    if (sending.current || switching) return;
+    if (runRef.current || switching) return;
     setSwitching(true);
     try {
       await aiRequest(`/ai/connections/${id}/activate`, json({}));
@@ -282,32 +463,55 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
     finally { setSwitching(false); }
   }
 
+  function confirmConflict() {
+    const pending = conflict;
+    if (!pending || !pending.selection.model) return;
+    setConflict(null);
+    setDraft("");
+    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.key, selection: pending.selection });
+  }
+
+  function retryUncertain() {
+    const pending = uncertain;
+    if (!pending) return;
+    setUncertain(null);
+    setDraft("");
+    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.idempotencyKey });
+  }
+
   const binding = active?.modes[mode];
   const thread = conversation?.messages ?? [];
+  const modelInfo = models?.models.find((model) => model.id === binding?.model);
+  const efforts = modelInfo?.reasoningEfforts ?? [];
+  const suggested = models?.models.find((model) => model.suggestedFor?.includes(mode) && model.id !== binding?.model);
+  const ready = readiness(active, binding?.model);
 
   const last = thread.at(-1);
-  const mismatch = thread.some(message => message.role === "assistant" && message.connectionId !== activeId);
-  const phase = streaming ? streaming.text ? "Risposta in corso" : "In attesa" : last?.status === "cancelled" ? "Interrotta" :
-    notice || last?.status === "failed" || last?.status === "partial" ? "Errore" : state.key === "connected" ? "Pronta" : state.label;
+  const owning = conversation ? conversationConnection(conversation) : null;
+  const mismatch = Boolean(owning && owning !== activeId);
+  const busyElsewhere = run && run.conversationId !== conversation?.id ? run : null;
+  const phase = viewRun ? viewRun.stopRequested ? "Interruzione…" : { sending: "Invio…", waiting: "Ricevuto · in attesa di JARVIS", streaming: "Risposta in corso" }[viewRun.phase]
+    : conversation?.generating ? "Risposta in corso" : last?.status === "cancelled" ? "Interrotta"
+    : notice || last?.status === "failed" || last?.status === "partial" ? "Errore" : ready.label;
+  const answering = active ? `${connectionName(active)} · ${binding?.model ?? "nessun modello"}${binding?.reasoningEffort ? ` · ragionamento ${effortLabels[binding.reasoningEffort].toLowerCase()}` : ""}` : "JARVIS";
   return (
     <div className="jv-ai" data-chat={section==="chat"}>
       <div className="jv-ai__header">
         {section==="chat" ? <button className="jv-toggle" type="button" aria-expanded={sidebar} onClick={()=>setSidebar(!sidebar)}>Chat e account</button> :
           <button type="button" onClick={()=>setSection("chat")}>← Chat</button>}
-        <p className="jv-ai__state" data-state={state.key} role="status"><i aria-hidden="true"/>{active?.label ?? "JARVIS"} · {phase}</p>
+        <p className="jv-ai__state" data-state={viewGenerating ? "generating" : state.key} title={answering}><i aria-hidden="true"/><span className="jv-ai__who-answers">{answering}</span><span className="jv-ai__phase">{phase}</span></p>
         <details className="jv-menu" onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
           <summary>Strumenti</summary>
       <nav className="jv-ai__tabs" aria-label="Sezioni JARVIS">
         {(["chat", "briefing", "strategy", "imports", "memory", "permissions", "accounts", "usage", "settings"] as const).map((id) => (
-          <button key={id} type="button" disabled={generating && id !== "chat"} aria-pressed={section === id} onClick={e => {e.currentTarget.closest("details")!.open=false;setSection(id);setSidebar(false);}}>
+          <button key={id} type="button" aria-pressed={section === id} onClick={e => {e.currentTarget.closest("details")!.open=false;setSection(id);setSidebar(false);}}>
             {{ chat: "Chat", briefing: "Briefing", strategy: "Strategia", imports: "Import", memory: "Memoria", permissions: "Autorizzazioni", accounts: "Account", usage: "Consumi", settings: "Impostazioni" }[id]}
           </button>
         ))}
       </nav>
-
-
         </details>
       </div>
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {statusError && <p role="alert" className="jv-ai__alert">{statusError}</p>}
       {notice && <p role="alert" className="jv-ai__alert">{notice}</p>}
       {section === "chat" && (
@@ -318,22 +522,31 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
             <label>Connessione
               <select aria-label="Connessione" value={active?.id ?? ""} onChange={(event) => void activate(event.target.value)} disabled={switching || generating || !status?.connections.length}>
                 {!active && <option value="">Nessuna</option>}
-                {status?.connections.map((connection) => <option key={connection.id} value={connection.id}>{connection.label} · {providerNames[connection.provider]} · {statusLabels[connection.status]}</option>)}
+                {status?.connections.map((connection) => <option key={connection.id} value={connection.id}>{connectionName(connection)} · {providerNames[connection.provider]} · {statusLabels[connection.status]}</option>)}
               </select>
             </label>
-            {active && <small>{providerNames[active.provider]} · {state.label}</small>}
-            <button type="button" disabled={generating} onClick={()=>setSection("accounts")}>Gestisci connessioni</button>
-            <details><summary>{binding?.model ?? "Scegli un modello"}</summary>
-            <div className="jv-ai__modes" role="group" aria-label="Modalità">
+            {active && ready.key !== "ready" && <small className="jv-ai__readiness" data-ready={ready.key}>{ready.label}{ready.detail ? ` · ${ready.detail}` : ""}</small>}
+            <button type="button" onClick={()=>setSection("accounts")}>Gestisci connessioni</button>
+            <details><summary>{binding?.model ? `${modes.find((item) => item.id === mode)!.label} · ${binding.model}` : "Scegli un modello"}</summary>
+            <div className="jv-ai__modes" role="group" aria-label="Profilo di risposta">
               {modes.map((item) => <button key={item.id} type="button" aria-pressed={mode === item.id} disabled={generating} onClick={() => setMode(item.id)}>{item.label}</button>)}
             </div>
             <label>Modello
-              <select value={binding?.model ?? ""} onChange={(event) => void updateBinding(event.target.value)} disabled={!models || generating}>
+              <select value={binding?.model ?? ""} onChange={(event) => void updateBinding({ model: event.target.value || null })} disabled={!models || generating}>
                 <option value="">Scegli un modello</option>
-                {binding?.model && models && !models.models.some((model) => model.id === binding.model) && <option value={binding.model}>{binding.model} (non disponibile)</option>}
-                {models?.models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                {binding?.model && models && !modelInfo && <option value={binding.model}>{binding.model} (non più disponibile: scegline un altro)</option>}
+                {binding?.model && !models && <option value={binding.model}>{binding.model} (catalogo non disponibile)</option>}
+                {models?.models.map((model) => <option key={model.id} value={model.id}>{model.label}{model.tier ? ` · ${tierLabels[model.tier]}` : ""}</option>)}
               </select>
             </label>
+            {!models && !modelsError && activeStatus === "connected" && <p className="jv-ai__detail" role="status">Caricamento dei modelli di questa connessione…</p>}
+            {suggested && <p className="jv-ai__detail">Suggerito per {modes.find((item) => item.id === mode)!.label.toLowerCase()}: {suggested.label} <button type="button" className="jv-ai__link" disabled={generating} onClick={() => void updateBinding({ model: suggested.id })}>Usa</button></p>}
+            {efforts.length > 0 && <label>Ragionamento
+              <select value={binding?.reasoningEffort ?? ""} onChange={(event) => void updateBinding({ reasoningEffort: (event.target.value || null) as AiReasoningEffort | null })} disabled={generating}>
+                <option value="">Predefinito del modello</option>
+                {efforts.map((effort) => <option key={effort} value={effort}>{effortLabels[effort]}</option>)}
+              </select>
+            </label>}
             {modelsError && <p className="jv-ai__detail">{modelsError}</p>}
             <label>Strategia
               <select value={strategic?.mode ?? ""} disabled={generating} aria-describedby="jarvis-strategic-hint"
@@ -353,15 +566,15 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
             {strategic && <p id="jarvis-strategic-hint" className="jv-ai__detail">{strategicModeLabels[strategic.mode].hint}. Un solo JARVIS, una sola risposta: le prospettive sono sezioni della stessa risposta.{strategic.analysisId ? " Collegata a un'analisi guidata." : ""}</p>}
           </details></div>
             <div className="jv-ai__history" aria-label="Cronologia conversazioni">
-              <button type="button" className="jv-ai__new" onClick={() => void newConversation().catch((error) => setNotice(errorText(error)))} disabled={generating}>+ Nuova</button>
+              <button type="button" className="jv-ai__new" onClick={() => void newConversation().catch((error) => setNotice(errorText(error)))}>+ Nuova</button>
               <label className="jv-ai__history-search"><span className="sr-only">Cerca nelle conversazioni</span><input type="search" value={conversationQuery} onChange={(event) => { setConversationQuery(event.target.value); setConversationMatches([]); }} placeholder="Cerca nella cronologia" /></label>
-              {conversationQuery.trim() && <ul aria-label="Passaggi trovati">{conversationMatches.filter(m => conversations.some(c=>c.id===m.conversationId && c.connectionId===activeId)).map((match) => <li key={match.messageId}><button type="button" disabled={generating} onClick={() => void openConversation(match.conversationId, match.messageId)}><span>{match.title}</span><small>{match.excerpt}</small></button></li>)}</ul>}
+              {conversationQuery.trim() && <ul aria-label="Passaggi trovati">{conversationMatches.filter(m => conversations.some(c=>c.id===m.conversationId && c.connectionId===activeId)).map((match) => <li key={match.messageId}><button type="button" onClick={() => void openConversation(match.conversationId, match.messageId)}><span>{match.title}</span><small>{match.excerpt}</small></button></li>)}</ul>}
               <ul>
                 {conversations.filter(c => !c.messageCount || c.connectionId === activeId).map((item) => (
                   <li key={item.id}>
-                    <button type="button" aria-current={conversation?.id === item.id} disabled={generating} onClick={() => void openConversation(item.id)}>
+                    <button type="button" aria-current={conversation?.id === item.id} onClick={() => void openConversation(item.id)}>
                       <span>{item.title}</span>
-                      <small>{new Date(item.updatedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}{item.generating ? " · in corso" : ""}</small>
+                      <small>{new Date(item.updatedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}{item.generating || run?.conversationId === item.id ? " · risposta in corso" : ""}</small>
                     </button>
                   </li>
                 ))}
@@ -370,31 +583,54 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
 
             </aside>
             <section className="jv-ai__thread" aria-label="Conversazione">
-              {conversation && <ConversationTitle conversation={conversation} onChange={(next) => { setConversation(next); void refreshConversations(); }} onDeleted={() => { setConversation(null); void refreshConversations(); }} busy={generating} onError={setNotice} />}
-              <ol ref={threadRef} aria-live="polite" onScroll={e=>{
+              {conversation && <ConversationTitle conversation={conversation} onChange={(next) => { setConversation((value) => value && value.id === next.id ? { ...value, title: next.title } : value); void refreshConversations(); }} onDeleted={() => { setConversation(null); void refreshConversations(); }} busy={viewGenerating} onError={setNotice} />}
+              <ol ref={threadRef} onScroll={e=>{
                 const el=e.currentTarget;
                 follow.current = el.scrollHeight-el.scrollTop-el.clientHeight < 48;
                 setAway(!follow.current);
               }}>
-                {!thread.length && <li className="jv-welcome"><div className="jv-pulse" aria-hidden="true"/>
+                {conversation?.hasEarlier && <li className="jv-ai__earlier"><button type="button" onClick={() => void loadEarlier()} disabled={loadingEarlier}>{loadingEarlier ? "Caricamento…" : "Messaggi precedenti"}</button></li>}
+                {!thread.length && !viewRun && <li className="jv-welcome"><div className="jv-pulse" aria-hidden="true"/>
                   <strong>{active ? "Da dove iniziamo?" : "Scegli una connessione"}</strong>
                   {active ? <><small>{providerNames[active.provider]} · {binding?.model ?? "Seleziona un modello"}</small>
                   <button type="button" onClick={()=>setDraft("Quali missioni aperte ho in Università?")}>Missioni aperte in Università</button></> :
-                  <button type="button" disabled={generating} onClick={()=>setSection("accounts")}>Gestisci connessioni</button>}
+                  <button type="button" onClick={()=>setSection("accounts")}>Gestisci connessioni</button>}
                 </li>}
-                {thread.map((message) => <MessageItem key={message.id} message={message} onRemembered={() => setNotice(undefined)} streamingText={streaming && message.role === "assistant" && (message.status === "pending" || message.status === "streaming") ? streaming.text : null} />)}
+                {thread.map((message) => <MessageItem key={message.id} message={message} onRemembered={() => setNotice(undefined)}
+                  streamingText={viewRun && message.id === viewRun.messageId ? viewRun.text : null}
+                  usage={usage?.messageId === message.id && !viewRun ? usage : null} />)}
+                {viewRun?.phase === "sending" && <li className="jv-ai__message" data-role="user" data-status="sending">
+                  <p className="jv-ai__who">Tu</p><p className="jv-ai__text">{viewRun.content}</p><p className="jv-ai__flag">Invio…</p>
+                </li>}
               </ol>
               {away && <button type="button" className="jv-latest" onClick={()=>{follow.current=true;setAway(false);if(threadRef.current)threadRef.current.scrollTop=threadRef.current.scrollHeight;}}>↓ Ultima risposta</button>}
               {mismatch && <p role="alert">Chat di un’altra connessione. Apri una nuova chat per continuare.</p>}
-              {conversation && !mismatch && <AgentExperience key={conversation.id} conversationId={conversation.id} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />}
+              {conflict && conflict.conversationId === conversation?.id && <div className="jv-ai__decision" role="alert">
+                <strong>La selezione è cambiata</strong>
+                <p>Il messaggio non è stato inviato. Ora risponderebbe «{conflict.selection.label}» con {conflict.selection.model ?? "nessun modello"}{conflict.selection.reasoningEffort ? ` (ragionamento ${effortLabels[conflict.selection.reasoningEffort].toLowerCase()})` : ""}.</p>
+                <div className="jv-ai__actions">
+                  <button type="button" disabled={!conflict.selection.model || Boolean(run)} onClick={confirmConflict}>Invia con questa selezione</button>
+                  <button type="button" onClick={() => setConflict(null)}>Lascia nella bozza</button>
+                </div>
+              </div>}
+              {uncertain && uncertain.conversationId === conversation?.id && <div className="jv-ai__decision" role="alert">
+                <strong>Invio non confermato</strong>
+                <p>Non risulta che il messaggio sia arrivato. «Riprova» ripresenta lo stesso invio: se era già arrivato non verrà duplicato.</p>
+                <div className="jv-ai__actions">
+                  <button type="button" disabled={Boolean(run)} onClick={retryUncertain}>Riprova</button>
+                  <button type="button" onClick={() => { pendingSends.clear(uncertain.idempotencyKey); setUncertain(null); }}>Lascia nella bozza</button>
+                </div>
+              </div>}
+              {conversation && !mismatch && <AgentExperience key={conversation.id} conversationId={conversation.id} events={agentEvents.conversationId === conversation.id ? agentEvents.events : []} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />}
+              {busyElsewhere && <p className="jv-ai__detail jv-ai__elsewhere">Una risposta è in corso in un'altra chat. <button type="button" className="jv-ai__link" onClick={() => void openConversation(busyElsewhere.conversationId)}>Apri</button></p>}
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
                 <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
                 <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}
-                  placeholder={active ? "Scrivi a JARVIS…" : "Collega un account per scrivere a JARVIS"} disabled={!active || switching || mismatch}
-                  onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-                {generating
-                  ? <button type="button" onClick={() => void cancel()}>Interrompi</button>
-                  : <button type="submit" disabled={!draft.trim() || !active || !binding?.model || switching || mismatch}>Invia</button>}
+                  placeholder={active ? "Scrivi a JARVIS… (Invio per inviare, Maiusc+Invio per andare a capo)" : "Collega un account per scrivere a JARVIS"} disabled={!active || switching || mismatch}
+                  onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+                {viewGenerating
+                  ? <button type="button" onClick={() => void cancel()} disabled={viewRun?.stopRequested}>{viewRun?.stopRequested ? "Interruzione…" : "Interrompi"}</button>
+                  : <button type="submit" disabled={!draft.trim() || !ready.canSend || !binding?.model || switching || mismatch || Boolean(run) || Boolean(conflict)}>Invia</button>}
               </form>
             </section>
           </div>
@@ -412,6 +648,11 @@ export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,st
       {section === "settings" && <Settings status={status} onChanged={refreshStatus} onError={setNotice} />}
     </div>
   );
+}
+
+/** Connessione a cui appartiene una conversazione (la prima risposta), anche se la pagina caricata non la contiene. */
+function conversationConnection(conversation: AiConversation): string | null {
+  return conversation.connectionId ?? conversation.messages.find((message) => message.role === "assistant")?.connectionId ?? null;
 }
 
 function ConversationTitle({ conversation, onChange, onDeleted, busy, onError }: {
@@ -450,13 +691,14 @@ function ConversationTitle({ conversation, onChange, onDeleted, busy, onError }:
 const messageStatus: Partial<Record<AiMessage["status"], string>> = {
   partial: "Risposta parziale",
   failed: "Non completata",
-  cancelled: "Annullata",
-  pending: "In attesa",
-  streaming: "Generazione in corso",
+  cancelled: "Interrotta",
+  pending: "Ricevuto · in attesa di JARVIS",
+  streaming: "Risposta in corso",
 };
 
-function MessageItem({ message, streamingText, onRemembered }: { message: AiMessage; streamingText: string | null; onRemembered: () => void }) {
+function MessageItem({ message, streamingText, usage, onRemembered }: { message: AiMessage; streamingText: string | null; usage: RunUsage | null; onRemembered: () => void }) {
   const content = streamingText ?? message.content;
+  const live = streamingText !== null || message.status === "pending" || message.status === "streaming";
   const [remember, setRemember] = useState<{ text: string; kind: MemoryKind } | null>(null);
   const [remembered, setRemembered] = useState<string>();
   async function propose(event: FormEvent) {
@@ -468,12 +710,16 @@ function MessageItem({ message, streamingText, onRemembered }: { message: AiMess
     } catch (error) { setRemembered(errorText(error)); }
   }
   return (
-    <li id={`jarvis-message-${message.id}`} className="jv-ai__message" data-role={message.role} data-status={message.status}>
+    <li id={`jarvis-message-${message.id}`} className="jv-ai__message" data-role={message.role} data-status={message.status} aria-busy={live || undefined}>
       <p className="jv-ai__who">{message.role === "user" ? "Tu" : "JARVIS"}
-        {message.role === "assistant" && message.model && <small> · {message.model} · {message.connectionLabel}</small>}
+        {message.role === "assistant" && message.model && <small> · {message.model}{message.reasoningEffort ? ` · ragionamento ${effortLabels[message.reasoningEffort].toLowerCase()}` : ""} · {message.connectionLabel}</small>}
       </p>
-      <p className="jv-ai__text">{content || (message.status === "pending" || message.status === "streaming" ? "…" : "")}</p>
-      {messageStatus[message.status] && streamingText === null && <p className="jv-ai__flag">{messageStatus[message.status]}{message.errorMessage ? ` · ${message.errorMessage}` : ""}</p>}
+      {message.role === "assistant"
+        ? content ? <RichText text={content} /> : live ? <p className="jv-ai__text jv-ai__waiting">{message.status === "pending" && !streamingText ? "In attesa della risposta…" : "…"}</p> : null
+        : <p className="jv-ai__text">{content}</p>}
+      {messageStatus[message.status] && !(live && content) && <p className="jv-ai__flag">{messageStatus[message.status]}{message.errorMessage ? ` · ${message.errorMessage}` : ""}</p>}
+      {usage && <p className="jv-ai__usage">{usage.inputTokens === null && usage.outputTokens === null ? "Token: non forniti da questa connessione"
+        : `Token ${usage.measured ? "misurati" : "parzialmente misurati"}: ${formatTokens(usage.inputTokens ?? 0)} in / ${formatTokens(usage.outputTokens ?? 0)} out`}{usage.estimatedCostUsd !== null ? ` · costo stimato ${formatUsd(usage.estimatedCostUsd)}` : ""}</p>}
       {message.role === "user" && message.status === "completed" && !remember && <button type="button" className="jv-ai__link jv-ai__remember" onClick={() => { setRemembered(undefined); setRemember({ text: message.content.slice(0, 4000), kind: "fact" }); }}>Suggerisci come ricordo</button>}
       {remember && <form className="jv-ai__remember-form" onSubmit={(event) => void propose(event)}>
         <label>Ricordo suggerito<textarea value={remember.text} maxLength={4000} rows={2} onChange={(event) => setRemember({ ...remember, text: event.target.value })} /></label>
@@ -574,12 +820,13 @@ function AccountRow({ connection, onLogin, onAct }: {
   const [adminKey, setAdminKey] = useState("");
   const [newKey, setNewKey] = useState("");
   const state = panelStatus(connection, false);
+  const ready = readiness(connection, Object.values(connection.modes).find((binding) => binding.model)?.model);
   return (
     <li className="jv-ai__account-row">
       <div>
-        <strong>{connection.label}</strong> <span className="jv-ai__state" data-state={state.key}><i aria-hidden="true" /> {state.label}</span>
+        <strong>{connection.label}</strong> <span className="jv-ai__state" data-state={state.key}><i aria-hidden="true" /> {ready.label}</span>
         <p>{providerNames[connection.provider]}{connection.accountEmail ? ` · ${connection.accountEmail}` : ""}{connection.keyHint ? ` · chiave …${connection.keyHint}` : ""}{connection.active ? " · attiva" : ""}</p>
-        {connection.statusDetail && <p className="jv-ai__detail">{connection.statusDetail}</p>}
+        {ready.detail && <p className="jv-ai__detail">{ready.detail}</p>}
       </div>
       <div className="jv-ai__actions">
         {!connection.active && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/activate`, json({}))}>Attiva</button>}

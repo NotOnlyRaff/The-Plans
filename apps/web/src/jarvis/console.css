@@ -41,3 +41,24 @@
 .jv-ai .jv-side .jv-ai__history{max-height:none}
 .jv-ai .jv-ai__thread .jv-ai__title{flex-wrap:wrap}
 .jv-side .jv-ai__controls>button {font-size:13px}
+/* Sprint 08 · chi risponde, fase dell'invio, resa sicura, decisioni e cronologia progressiva */
+.jv-ai .jv-ai__header .jv-ai__state { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:6px; row-gap:1px; font-weight:500 }
+.jv-ai .jv-ai__header .jv-ai__state i { grid-row:span 2 }
+.jv-ai__who-answers { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#d8f6fa; font-weight:600 }
+.jv-ai__phase { color:#9fd6e2; font-size:.78rem }
+.jv-ai__readiness { color:#9fc5ce; overflow-wrap:anywhere }
+.jv-ai__readiness:not([data-ready=ready]) { color:#f6dca4 }
+.jv-rich { display:grid; gap:8px; color:#e5f8fa; overflow-wrap:anywhere }
+.jv-rich p { white-space:pre-wrap; margin:0 }
+.jv-rich a { color:#8fe3f5; text-decoration:underline; text-underline-offset:2px }
+.jv-rich__code { margin:0; padding:10px 12px; border-radius:8px; background:#020b16; border:1px solid #2c5470; overflow-x:auto; font-size:.86rem; line-height:1.45; white-space:pre; max-width:100% }
+.jv-rich__code:focus-visible { outline:2px solid #8be8e0; outline-offset:2px }
+.jv-ai__waiting { color:#9fd6e2 }
+.jv-ai .jv-ai__message[data-status=sending] { opacity:.75 }
+.jv-ai__usage { margin-top:4px; color:#8fb3c2; font-size:11px }
+.jv-ai__earlier { justify-self:center; list-style:none }
+.jv-ai__earlier button { font-size:.8rem }
+.jv-ai__decision { flex:none; display:grid; gap:6px; padding:10px 12px; border:1px solid #f2c66d88; border-radius:12px; background:#2a220f66; color:#f8ecd0 }
+.jv-ai__decision p { margin:0; font-size:.86rem }
+.jv-ai__elsewhere { flex:none; margin:0 }
+@media (prefers-reduced-motion: reduce) { .jv-ai .jv-ai__thread > ol { scroll-behavior:auto } .jv-pulse { animation:none !important } }

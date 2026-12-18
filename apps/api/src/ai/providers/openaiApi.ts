@@ -1,7 +1,8 @@
 import type { AiModel } from "@the-plan/contracts";
 import { AiError, apiError } from "../errors.js";
+import { describeModel } from "../models.js";
 import type { FetchLike } from "../responses.js";
-import { guardedFetch, streamWithRetry } from "./http.js";
+import { catalogFetch, guardedFetch, streamWithRetry } from "./http.js";
 import { buildResponsesBody, type AiProvider, type ConnectionRecord, type StreamRequest } from "./types.js";
 
 export interface ApiSecret {
@@ -14,7 +15,6 @@ export interface ApiSecret {
 export interface ApiKeySource { apiSecret(connectionId: string): Promise<ApiSecret> }
 
 const apiBase = "https://api.openai.com/v1";
-const unreachable = () => new AiError("network", "OpenAI non raggiungibile. Verifica la connessione di rete.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true });
 
 /**
  * Platform API a consumo (chiave di progetto). Disattivata di default: va abilitata esplicitamente nelle impostazioni.
@@ -24,14 +24,15 @@ export class OpenAiApiProvider implements AiProvider {
   readonly id = "openai-api" as const;
   readonly label = "OpenAI API (a consumo)";
   // reasoning.effort è documentato per i modelli di ragionamento della Platform API: inviato solo se scelto esplicitamente.
-  readonly capabilities = { reasoningEfforts: ["low", "medium", "high"], reportsTokenUsage: true, reportsRateLimitHeaders: true, billing: "openai-api-credit" } as const satisfies AiProvider["capabilities"];
+  // Sprint 08 · unione dei livelli documentati; il Gateway invia solo quelli del modello scelto (src/ai/models.ts).
+  readonly capabilities = { reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], reportsTokenUsage: true, reportsRateLimitHeaders: true, billing: "openai-api-credit" } as const satisfies AiProvider["capabilities"];
   readonly allowedFields = ["model", "instructions", "input", "store", "stream", "reasoning"] as const;
 
   constructor(private readonly keys: ApiKeySource, private readonly fetchImpl: FetchLike = fetch) {}
 
   async listModels(connection: ConnectionRecord): Promise<AiModel[]> {
     const { apiKey } = await this.keys.apiSecret(connection.id);
-    const response = await guardedFetch(this.fetchImpl, `${apiBase}/models`, { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } }, unreachable);
+    const response = await catalogFetch(this.fetchImpl, `${apiBase}/models`, { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } });
     if (!response.ok) {
       const body = await response.json().catch(() => ({})) as { error?: { code?: string } };
       throw apiError(body.error?.code ?? "", response.status);
@@ -39,7 +40,7 @@ export class OpenAiApiProvider implements AiProvider {
     const body = await response.json() as { data?: { id?: string }[] };
     return (body.data ?? [])
       .filter((model): model is { id: string } => typeof model.id === "string")
-      .map((model) => ({ id: model.id, label: model.id }))
+      .map((model) => describeModel(this.id, { id: model.id, label: model.id }))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
 
@@ -51,12 +52,12 @@ export class OpenAiApiProvider implements AiProvider {
       preflight: request.preflight,
       map: apiError,
       maxRetries: 2,
-      send: () => guardedFetch(this.fetchImpl, `${apiBase}/responses`, {
+      send: (_attempt, attemptSignal) => guardedFetch(this.fetchImpl, `${apiBase}/responses`, {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "text/event-stream" },
         body,
-        signal,
-      }, unreachable),
+        signal: attemptSignal,
+      }),
     });
   }
 
@@ -75,7 +76,7 @@ export class OpenAiApiProvider implements AiProvider {
       url.searchParams.set("start_time", String(Math.floor(since.getTime() / 1000)));
       url.searchParams.set("limit", "31");
       if (page) url.searchParams.set("page", page);
-      const response = await guardedFetch(this.fetchImpl, url.toString(), { headers: { Authorization: `Bearer ${adminKey}`, Accept: "application/json" } }, unreachable);
+      const response = await catalogFetch(this.fetchImpl, url.toString(), { headers: { Authorization: `Bearer ${adminKey}`, Accept: "application/json" } });
       if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { error?: { code?: string } };
         if (response.status === 401 || response.status === 403) throw new AiError("admin_key_rejected", "Admin key non accettata per la lettura dei costi.", { httpStatus: 400 });

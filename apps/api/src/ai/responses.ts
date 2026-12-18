@@ -1,4 +1,4 @@
-import { AiError } from "./errors.js";
+import { AiError, streamInterrupted } from "./errors.js";
 
 /** Evento normalizzato prodotto da un provider durante lo stream. */
 export type ProviderEvent =
@@ -14,8 +14,13 @@ export interface TokenUsage {
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Analizza un flusso text/event-stream: restituisce coppie evento/dati già decodificate. */
-export async function* readSse(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncGenerator<{ event: string | null; data: string }> {
+/**
+ * Analizza un flusso text/event-stream: restituisce coppie evento/dati già decodificate.
+ * Tollera blocchi spezzati fra chunk, più eventi nello stesso chunk e UTF-8 frammentato (TextDecoder in modalità stream).
+ * Sprint 08 · un errore di lettura del socket diventa `stream_interrupted` (esito remoto incerto), mai un errore interno.
+ * `onActivity` segnala ogni chunk ricevuto (timeout di inattività del chiamante).
+ */
+export async function* readSse(body: ReadableStream<Uint8Array>, signal?: AbortSignal, onActivity?: () => void): AsyncGenerator<{ event: string | null; data: string }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -24,9 +29,16 @@ export async function* readSse(body: ReadableStream<Uint8Array>, signal?: AbortS
   try {
     for (;;) {
       if (signal?.aborted) throw abortError();
-      const { value, done } = await reader.read();
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try { chunk = await reader.read(); } catch (error) {
+        if (signal?.aborted) throw abortError();
+        if (error instanceof AiError) throw error;
+        throw streamInterrupted();
+      }
+      const { value, done } = chunk;
       if (signal?.aborted) throw abortError();
       if (done) break;
+      onActivity?.();
       buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/gu, "\n");
       let index: number;
       while ((index = buffer.indexOf("\n\n")) >= 0) {
@@ -89,6 +101,18 @@ export function parseUsage(raw: unknown): TokenUsage | null {
 
 export type ErrorMapper = (code: string, status: number, retryAfterMs?: number) => AiError;
 
+/** `Retry-After` in secondi o come data HTTP; `retry-after-ms` (OpenAI) se presente. Valori assenti o non validi → undefined. */
+export function retryAfterMs(headers: Headers, now = Date.now()): number | undefined {
+  const ms = Number(headers.get("retry-after-ms"));
+  if (Number.isFinite(ms) && ms > 0) return ms;
+  const raw = headers.get("retry-after");
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return seconds > 0 ? seconds * 1000 : undefined;
+  const at = Date.parse(raw);
+  return Number.isFinite(at) && at > now ? at - now : undefined;
+}
+
 /** Legge il corpo di errore senza mai propagarlo: solo `error.code`/`error.type` servono alla mappatura. */
 export async function errorFromResponse(response: Response, map: ErrorMapper): Promise<AiError> {
   let code = "";
@@ -97,18 +121,17 @@ export async function errorFromResponse(response: Response, map: ErrorMapper): P
     const candidate = body?.error?.code ?? body?.error?.type;
     if (typeof candidate === "string") code = candidate;
   } catch { /* corpo non JSON, per esempio {"detail": ...} testuale */ }
-  const retryAfter = Number(response.headers.get("retry-after"));
-  return map(code, response.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined);
+  return map(code, response.status, retryAfterMs(response.headers));
 }
 
 /**
  * Consuma lo stream della Responses API. Successo solo con `response.completed`; `response.failed`,
  * `response.incomplete`, `error` o uno stream chiuso prima del completamento sono fallimenti.
  */
-export async function* responsesEvents(response: Response, map: ErrorMapper, signal?: AbortSignal): AsyncGenerator<ProviderEvent> {
-  if (!response.body) throw new AiError("stream_truncated", "Risposta di OpenAI senza contenuto.", { httpStatus: 502 });
+export async function* responsesEvents(response: Response, map: ErrorMapper, signal?: AbortSignal, onActivity?: () => void): AsyncGenerator<ProviderEvent> {
+  if (!response.body) throw new AiError("stream_truncated", "Risposta di OpenAI senza contenuto.", { httpStatus: 502, ambiguous: true });
   const rateLimit = rateLimitHeaders(response.headers);
-  for await (const { event, data } of readSse(response.body, signal)) {
+  for await (const { event, data } of readSse(response.body, signal, onActivity)) {
     if (data === "[DONE]") continue;
     let payload: Record<string, unknown>;
     try { payload = JSON.parse(data) as Record<string, unknown>; } catch { continue; }
@@ -126,6 +149,9 @@ export async function* responsesEvents(response: Response, map: ErrorMapper, sig
       throw new AiError(mapped.code === "unavailable" ? code : mapped.code, mapped.message, { ...mapped.options, retryable: false });
     } else if (type === "response.incomplete") {
       throw new AiError("incomplete", "La risposta di OpenAI è stata interrotta prima del completamento.", { httpStatus: 502 });
+    } else if (type === "response.output_text.done" || type === "response.created" || type === "response.in_progress") {
+      // Eventi noti senza testo nuovo: il testo resta provvisorio fino a response.completed.
+      continue;
     } else if (type === "error") {
       const code = typeof payload.code === "string" ? payload.code
         : typeof (payload.error as { code?: unknown } | undefined)?.code === "string" ? (payload.error as { code: string }).code : "stream_error";
@@ -133,5 +159,6 @@ export async function* responsesEvents(response: Response, map: ErrorMapper, sig
       throw new AiError(mapped.code === "unavailable" ? code : mapped.code, mapped.message, { ...mapped.options, retryable: false });
     }
   }
-  throw new AiError("stream_truncated", "Lo stream di OpenAI si è chiuso senza completamento.", { httpStatus: 502 });
+  // Socket chiusa senza evento terminale: esito remoto non dimostrabile.
+  throw new AiError("stream_truncated", "Lo stream di OpenAI si è chiuso senza completamento.", { httpStatus: 502, ambiguous: true });
 }

@@ -1,6 +1,6 @@
 import type {
   AiConnection, AiConnectionStatus, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
-  AiPersona, AiPriceList, AiProviderId, AiSettings,
+  AiPersona, AiPriceList, AiProviderId, AiReasoningEffort, AiSettings,
 } from "@the-plan/contracts";
 import type { Pool, PoolClient } from "pg";
 import { dbTransaction } from "../db/database.js";
@@ -150,15 +150,15 @@ export async function writePersona(db: Db, instructions: string | null) {
 interface MessageRow {
   id: string; conversation_id: string; role: "user" | "assistant"; content: string; status: AiMessage["status"]; connection_id: string | null;
   connection_label: string | null; provider: AiProviderId | null; model: string | null; mode: AiMode | null; error_code: string | null;
-  error_message: string | null; created_at: Date; completed_at: Date | null;
+  error_message: string | null; created_at: Date; completed_at: Date | null; reasoning_effort?: AiReasoningEffort | null;
 }
 
-const messageColumns = "id,conversation_id,role,content,status,connection_id,connection_label,provider,model,mode,error_code,error_message,created_at,completed_at";
+export const messageColumns = "id,conversation_id,role,content,status,connection_id,connection_label,provider,model,mode,reasoning_effort,error_code,error_message,created_at,completed_at";
 
 export function toMessage(row: MessageRow): AiMessage {
   return {
     id: row.id, conversationId: row.conversation_id, role: row.role, content: row.content, status: row.status, connectionId: row.connection_id,
-    connectionLabel: row.connection_label, provider: row.provider, model: row.model, mode: row.mode, errorCode: row.error_code,
+    connectionLabel: row.connection_label, provider: row.provider, model: row.model, mode: row.mode, reasoningEffort: row.reasoning_effort ?? null, errorCode: row.error_code,
     errorMessage: row.error_message, createdAt: row.created_at.toISOString(), completedAt: row.completed_at?.toISOString() ?? null,
   };
 }
@@ -181,17 +181,34 @@ export async function createConversation(db: Db, title = defaultTitle) {
   return getConversation(db, rows[0]!.id);
 }
 
-export async function getConversation(db: Db, id: string): Promise<AiConversation> {
-  const { rows } = await db.query<{ id: string; title: string; created_at: Date; updated_at: Date }>(
-    "select id,title,created_at,updated_at from the_plan.ai_conversations where id = $1 and deleted_at is null", [id],
+/**
+ * Conversazione con i suoi messaggi. Sprint 08 · con `limit` restituisce solo gli ultimi messaggi (prima di `before`, se dato)
+ * e `hasEarlier`: la vista carica la cronologia progressivamente. Il contesto inviato al modello non dipende da questa pagina.
+ */
+export async function getConversation(db: Db, id: string, page: { limit?: number; before?: string } = {}): Promise<AiConversation> {
+  const { rows } = await db.query<{ id: string; title: string; created_at: Date; updated_at: Date; message_count: number; generating: boolean; connection_id: string | null }>(
+    `select c.id,c.title,c.created_at,c.updated_at,
+            (select count(*)::int from the_plan.ai_messages m where m.conversation_id = c.id) as message_count,
+            exists(select 1 from the_plan.ai_messages m where m.conversation_id = c.id and m.status in ('pending','streaming')) as generating,
+            (select m.connection_id from the_plan.ai_messages m where m.conversation_id = c.id and m.role = 'assistant' order by seq limit 1) as connection_id
+     from the_plan.ai_conversations c where c.id = $1 and c.deleted_at is null`, [id],
   );
   if (!rows[0]) throw new AiError("conversation_not_found", "Conversazione non trovata.", { httpStatus: 404 });
-  const messages = await db.query<MessageRow>(`select ${messageColumns} from the_plan.ai_messages where conversation_id = $1 order by seq`, [id]);
-  const list = messages.rows.map(toMessage);
-  return {
-    id: rows[0].id, title: rows[0].title, createdAt: rows[0].created_at.toISOString(), updatedAt: rows[0].updated_at.toISOString(),
-    messageCount: list.length, generating: list.some((message) => message.status === "pending" || message.status === "streaming"), messages: list,
-  };
+  const head = { id: rows[0].id, title: rows[0].title, createdAt: rows[0].created_at.toISOString(), updatedAt: rows[0].updated_at.toISOString(), connectionId: rows[0].connection_id };
+  if (page.limit === undefined) {
+    const messages = await db.query<MessageRow>(`select ${messageColumns} from the_plan.ai_messages where conversation_id = $1 order by seq`, [id]);
+    const list = messages.rows.map(toMessage);
+    return { ...head, messageCount: list.length, generating: list.some((message) => message.status === "pending" || message.status === "streaming"), messages: list };
+  }
+  const limit = Math.max(1, Math.min(200, Math.trunc(page.limit)));
+  const messages = await db.query<MessageRow & { seq: number }>(
+    `select ${messageColumns},seq from the_plan.ai_messages where conversation_id = $1
+       and ($2::uuid is null or seq < (select seq from the_plan.ai_messages where id = $2 and conversation_id = $1))
+     order by seq desc limit $3`, [id, page.before ?? null, limit + 1],
+  );
+  const hasEarlier = messages.rows.length > limit;
+  const list = messages.rows.slice(0, limit).reverse().map(toMessage);
+  return { ...head, messageCount: rows[0].message_count, generating: rows[0].generating, hasEarlier, messages: list };
 }
 
 export async function renameConversation(db: Db, id: string, title: string) {

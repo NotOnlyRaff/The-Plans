@@ -1,0 +1,1 @@
+ALTER TABLE "the_plan"."ai_messages" ADD COLUMN "reasoning_effort" text;

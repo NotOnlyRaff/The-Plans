@@ -56,11 +56,14 @@ export class ChatGptAuth {
     let created = false;
     let previousStatus: AiConnectionStatus = "not_connected";
     let loginHint: string | null = null;
+    let consent = false;
     if (connectionId) {
       const connection = await getConnection(this.pool, connectionId);
       if (connection.provider !== "openai-chatgpt-plan") throw new AiError("wrong_provider", "Questa connessione non usa Sign in with ChatGPT.", { httpStatus: 400 });
       previousStatus = connection.status === "authenticating" ? "not_connected" : connection.status;
       loginHint = connection.accountEmail;
+      // Il login precedente non ha concesso l'uso del piano: si chiede di nuovo il consenso invece di riusare la concessione.
+      consent = connection.status === "plan_not_authorized" || (connection.accountSubject !== null && !connection.planUsageAuthorized);
     } else {
       const connection = await insertConnection(this.pool, { provider: "openai-chatgpt-plan", label: options.label?.trim() || "Account ChatGPT", status: "authenticating" });
       connectionId = connection.id;
@@ -75,7 +78,7 @@ export class ChatGptAuth {
     const { server, redirectUri } = await startCallbackServer((params) => this.handleCallback(id, params), this.callbackPort);
     const authorizeUrl = buildAuthorizeUrl({
       clientId: stored?.clientId ?? null, hostId, redirectUri, state: oauthState, nonce, challenge: pkce.challenge,
-      idTokenHint: stored?.idToken ?? null, loginHint,
+      idTokenHint: stored?.idToken ?? null, loginHint, consent,
     });
     const attempt: Attempt = {
       id, connectionId, createdConnection: created, previousStatus, state: "waiting", message: null, authorizeUrl, redirectUri,

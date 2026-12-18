@@ -17,6 +17,13 @@ export class AiError extends Error {
       retryAfterMs?: number;
       /** Il token di accesso non è stato accettato: può valere un refresh forzato. */
       authRejected?: boolean;
+      /**
+       * Sprint 08 · la richiesta potrebbe essere arrivata al provider (connessione caduta dopo l'invio, timeout di risposta):
+       * nessun nuovo tentativo automatico, il client riconcilia prima di proporre un nuovo invio.
+       */
+      ambiguous?: boolean;
+      /** Sprint 08 · dati non sensibili restituiti con l'errore (per esempio la selezione corrente in un conflitto). */
+      details?: Record<string, unknown>;
     } = {},
   ) { super(message); }
   get httpStatus() { return this.options.httpStatus ?? 502; }
@@ -26,13 +33,13 @@ export const usageLink = "https://chatgpt.com/settings/usage";
 export const billingLink = "https://platform.openai.com/settings/organization/billing/overview";
 
 /** Codici ufficiali della modalità Sign in with ChatGPT (developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery). */
-export function planError(code: string, status: number): AiError {
+export function planError(code: string, status: number, retryAfterMs?: number): AiError {
   switch (code) {
     case "subscription_sharing_usage_limit_exceeded":
       return new AiError(code, `Limite raggiunto per l'abbonamento ChatGPT. Consulta ${usageLink}: THE PLAN non stima quando si azzera.`, { httpStatus: 429, connectionStatus: "limit_reached" });
     case "subscription_sharing_usage_unavailable":
     case "subscription_sharing_user_unavailable":
-      return new AiError(code, "Servizio ChatGPT temporaneamente non disponibile. Le credenziali restano salvate; riprova più tardi.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true });
+      return new AiError(code, "Servizio ChatGPT temporaneamente non disponibile. Le credenziali restano salvate; riprova più tardi.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true, retryAfterMs });
     case "subscription_sharing_invalid_user":
       return new AiError(code, "OpenAI non ha accettato l'identità dell'account. Verifica l'account o ricollega ChatGPT.", { httpStatus: 401, connectionStatus: "error", authRejected: true });
     case "subscription_sharing_user_not_eligible":
@@ -50,8 +57,8 @@ export function planError(code: string, status: number): AiError {
       if (status === 401) return new AiError("unauthorized", "Accesso non accettato da OpenAI. Verifica l'account o ricollega ChatGPT.", { httpStatus: 401, authRejected: true });
       if (status === 403) return new AiError("forbidden", "OpenAI ha rifiutato la richiesta per un controllo di policy o di permessi (ad esempio la regione).", { httpStatus: 403 });
       if (status === 404) return new AiError("model_unavailable", "Il modello selezionato non è disponibile per questo account.", { httpStatus: 404 });
-      if (status === 429) return new AiError("rate_limited", "Troppe richieste ravvicinate. Riprova tra poco.", { httpStatus: 429, retryable: true });
-      if (status >= 500) return new AiError("unavailable", "Servizio OpenAI non disponibile al momento.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true });
+      if (status === 429) return new AiError("rate_limited", "Troppe richieste ravvicinate. Riprova tra poco.", { httpStatus: 429, retryable: true, retryAfterMs });
+      if (status >= 500) return new AiError("unavailable", "Servizio OpenAI non disponibile al momento.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true, retryAfterMs });
       return new AiError(code || "request_failed", "Richiesta non accettata da OpenAI.", { httpStatus: status >= 400 && status < 500 ? status : 502 });
   }
 }
@@ -88,3 +95,36 @@ export function redact(text: string): string {
     .replace(/(id_token_hint|refresh_token|access_token|code_verifier|code|token)=([^&\s]+)/giu, "$1=[redatto]")
     .replace(/(Bearer\s+)[^\s"]+/giu, "$1[redatto]");
 }
+
+/**
+ * Sprint 08 · errori di trasporto verso il provider, classificati per sicurezza del nuovo tentativo.
+ * - `network`: la connessione non si è mai aperta (DNS, rifiuto, timeout di connessione): la richiesta non è partita,
+ *   un nuovo tentativo limitato è sicuro.
+ * - `network_ambiguous`: la connessione è caduta dopo l'apertura, prima della risposta: OpenAI potrebbe averla ricevuta.
+ * - `stream_interrupted`: lo stream si è interrotto dopo la risposta iniziale: esito remoto non dimostrabile.
+ * - `provider_timeout` / `stream_stalled`: nessuna risposta o nessun evento entro i tempi previsti.
+ */
+const connectPhaseCodes = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED"]);
+
+function causeCode(error: unknown): string {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+    const record = current as { code?: unknown; cause?: unknown; errors?: unknown[] };
+    if (typeof record.code === "string" && record.code !== "UND_ERR") return record.code;
+    if (Array.isArray(record.errors) && record.errors[0]) { current = record.errors[0]; continue; }
+    current = record.cause;
+  }
+  return "";
+}
+
+export function networkFailure(error: unknown): AiError {
+  const code = causeCode(error);
+  if (connectPhaseCodes.has(code)) {
+    return new AiError("network", "OpenAI non raggiungibile. Verifica la connessione di rete.", { httpStatus: 503, connectionStatus: "unavailable", retryable: true });
+  }
+  return new AiError("network_ambiguous", "La connessione con OpenAI si è interrotta dopo l'invio: la richiesta potrebbe essere stata ricevuta. Controlla la cronologia prima di riprovare.", { httpStatus: 502, ambiguous: true });
+}
+
+export const streamInterrupted = () => new AiError("stream_interrupted", "La connessione con OpenAI si è interrotta durante la risposta: il testo ricevuto è conservato, l'esito remoto non è verificabile.", { httpStatus: 502, ambiguous: true });
+export const providerTimeout = () => new AiError("provider_timeout", "OpenAI non ha risposto entro il tempo previsto: la richiesta potrebbe essere stata ricevuta. Nessun nuovo tentativo automatico.", { httpStatus: 504, ambiguous: true });
+export const streamStalled = () => new AiError("stream_stalled", "Lo stream di OpenAI è fermo da troppo tempo: risposta interrotta, il testo ricevuto è conservato.", { httpStatus: 504, ambiguous: true });

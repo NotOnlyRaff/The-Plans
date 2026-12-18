@@ -15,7 +15,8 @@ import { isAuditDatabaseName } from "../environment.js";
 /** Sprint 05.8 · coincide con l'ambiente canonico dei dati (src/environment.ts). */
 export type AiEnvironment = DataEnvironment;
 
-export interface ActiveStream { controller: AbortController; messageId: string }
+/** Sprint 08 · identità dell'esecuzione: risposta e chiave dell'invio (Interrompi mirato). */
+export interface ActiveStream { controller: AbortController; messageId: string; idempotencyKey?: string }
 
 export interface AiRuntime {
   environment: AiEnvironment;
