@@ -1,9 +1,23 @@
 import { Calendar } from "../../temporal/Calendar";
-import { lazy, Suspense, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
 import { sectors } from "../sectors";
-import { useMissionData, usePagedMissions } from "../../missions/missionClient";
+import {
+  buildMissionHierarchy,
+  foldMissionText,
+  isTaskActive,
+  loadClosedBranches,
+  saveClosedBranches,
+  type MissionTreeNode,
+} from "../../missions/missionHierarchy";
+import {
+  InlineChildComposer,
+  InlinePriorityPill,
+  InlineStatusPill,
+  ParentCompletePrompt,
+} from "../../missions/MissionInlineControls";
+import { mutateMission, readPages, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
 import { MissionProjection } from "./MissionProjection";
 import "./projection-content.css";
@@ -220,29 +234,31 @@ const worldAreaMeta: Record<string, { world: string; short: string; accent: stri
   "lavoro-mentale": { world: "THE MIND", short: "Mind · Equilibrio", accent: "#93e6fa" },
 };
 
-const mcStatusLabels: Record<TaskStatus, string> = {
-  TODO: "Da fare",
-  IN_PROGRESS: "In corso",
-  WAITING: "In attesa",
-  BLOCKED: "Bloccata",
-  COMPLETED: "Completata",
-  CANCELLED: "Annullata",
-};
-
-const mcPriorityLabels: Record<TaskPriority, string> = {
-  CRITICAL: "Critica",
-  HIGH: "Alta",
-  MEDIUM: "Normale",
-  LOW: "Bassa",
-};
-
 const pageStep = 15;
+
+interface McTreeBranchItem {
+  id: string;
+  parentId: string | null;
+  status: TaskStatus;
+  title: string;
+}
 
 function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => void }) {
   const [scope, setScope] = useState<string>("all");
   const [statusMode, setStatusMode] = useState<"active" | "completed">("active");
   const [query, setQuery] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(pageStep);
+  const storageKey = `the-plan.mc-missions.closed.${scope}.${statusMode}`;
+  const [closedBranches, setClosedBranches] = useState<Set<string>>(() => loadClosedBranches(storageKey));
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const [addingChildForId, setAddingChildForId] = useState<string | null>(null);
+  const [addingChildBusy, setAddingChildBusy] = useState(false);
+  const [pendingComplete, setPendingComplete] = useState<{ task: TaskSummary; activeDescendantIds: string[] } | null>(null);
+  const [rowErrors, setRowErrors] = useState<Record<string, { message: string; needsDetail?: boolean }>>({});
+
+  useEffect(() => {
+    saveClosedBranches(storageKey, closedBranches);
+  }, [storageKey, closedBranches]);
 
   const stats = useMissionData<GlobalTaskStats>("/tasks/stats");
   const areaStats = useMissionData<Record<string, AreaTaskStats>>("/areas/stats");
@@ -259,22 +275,190 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   const filtered = useMemo(() => {
     const list = tasks.data ?? [];
-    const term = query.trim().toLocaleLowerCase("it-IT");
+    const term = foldMissionText(query.trim());
     if (!term) return list;
-    return list.filter((task) => task.title.toLocaleLowerCase("it-IT").includes(term));
+    return list.filter((task) => foldMissionText(`${task.title} ${task.description} ${task.notes}`).includes(term));
   }, [tasks.data, query]);
 
-  const shown = filtered.slice(0, visibleLimit);
-  const remaining = Math.max(0, filtered.length - shown.length);
+  const hierarchy = useMemo(
+    () => buildMissionHierarchy({
+      visibleTasks: filtered,
+      poolTasks: tasks.data ?? [],
+      allTasks: tasks.data ?? [],
+      searchQuery: query,
+    }),
+    [filtered, tasks.data, query],
+  );
+
+  // Paginate on visible roots so expanding a parent always displays all its children cleanly.
+  const shownRoots = hierarchy.slice(0, visibleLimit);
+  const remaining = Math.max(0, hierarchy.length - shownRoots.length);
 
   function selectScope(next: string) {
     setScope(next);
     setVisibleLimit(pageStep);
+    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${next}.${statusMode}`));
+    setPendingComplete(null);
+    setAddingChildForId(null);
   }
 
   function selectStatus(next: "active" | "completed") {
     setStatusMode(next);
     setVisibleLimit(pageStep);
+    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${scope}.${next}`));
+    setPendingComplete(null);
+    setAddingChildForId(null);
+  }
+
+  function markBusy(id: string, busy: boolean) {
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function setRowError(id: string, reason: unknown, fallback: string) {
+    const needsDetail = reason instanceof RequestError && reason.status === 409 && reason.details.code === "OPEN_DEPENDENCIES";
+    const message = reason instanceof Error ? reason.message : fallback;
+    setRowErrors((prev) => ({ ...prev, [id]: { message, needsDetail } }));
+  }
+
+  function clearRowError(id: string) {
+    setRowErrors((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function toggleBranch(id: string) {
+    setClosedBranches((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function ensureExpanded(id: string) {
+    setClosedBranches((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  async function handleStatusChange(task: TaskSummary, nextStatus: TaskStatus) {
+    markBusy(task.id, true);
+    clearRowError(task.id);
+    try {
+      await mutateMission(`/tasks/${task.id}`, "PATCH", {
+        status: nextStatus,
+        version: task.version,
+      });
+    } catch (reason) {
+      setRowError(task.id, reason, "Aggiornamento stato non riuscito.");
+    } finally {
+      markBusy(task.id, false);
+    }
+  }
+
+  async function handlePriorityChange(task: TaskSummary, nextPriority: TaskPriority) {
+    markBusy(task.id, true);
+    clearRowError(task.id);
+    try {
+      await mutateMission(`/tasks/${task.id}`, "PATCH", {
+        priority: nextPriority,
+        version: task.version,
+      });
+    } catch (reason) {
+      setRowError(task.id, reason, "Aggiornamento priorità non riuscito.");
+    } finally {
+      markBusy(task.id, false);
+    }
+  }
+
+  async function handleToggleCheck(node: MissionTreeNode) {
+    const { task } = node;
+    markBusy(task.id, true);
+    clearRowError(task.id);
+    try {
+      if (task.status === "COMPLETED") {
+        await mutateMission(`/tasks/${task.id}`, "PATCH", {
+          status: "TODO",
+          version: task.version,
+        });
+        return;
+      }
+      const mayHaveActiveChildren = task.childCount > task.completedChildren || node.children.some((child) => isTaskActive(child.task.status));
+      if (mayHaveActiveChildren) {
+        const branch = await readPages<McTreeBranchItem>(`/tasks/${task.id}/tree`);
+        const activeDescendantIds = branch
+          .filter((item) => item.id !== task.id && isTaskActive(item.status))
+          .map((item) => item.id);
+        if (activeDescendantIds.length > 0) {
+          ensureExpanded(task.id);
+          setPendingComplete({ task, activeDescendantIds });
+          return;
+        }
+        await mutateMission(`/tasks/${task.id}/complete`, "POST", {
+          descendantIds: [],
+          version: task.version,
+        });
+      } else {
+        await mutateMission(`/tasks/${task.id}`, "PATCH", {
+          status: "COMPLETED",
+          version: task.version,
+        });
+      }
+    } catch (reason) {
+      setRowError(task.id, reason, "Aggiornamento stato non riuscito.");
+    } finally {
+      markBusy(task.id, false);
+    }
+  }
+
+  async function handleConfirmParentComplete(includeChildren: boolean) {
+    if (!pendingComplete) return;
+    const { task, activeDescendantIds } = pendingComplete;
+    markBusy(task.id, true);
+    clearRowError(task.id);
+    try {
+      await mutateMission(`/tasks/${task.id}/complete`, "POST", {
+        descendantIds: includeChildren ? activeDescendantIds : [],
+        version: task.version,
+      });
+      setPendingComplete(null);
+    } catch (reason) {
+      setRowError(task.id, reason, "Completamento non riuscito.");
+      setPendingComplete(null);
+    } finally {
+      markBusy(task.id, false);
+    }
+  }
+
+  async function handleAddChild(parent: TaskSummary, childTitle: string) {
+    setAddingChildBusy(true);
+    clearRowError(parent.id);
+    try {
+      const targetAreaId = parent.areaId ?? (scope !== "all" && scope !== "none" ? scope : null);
+      await mutateMission<TaskSummary>("/tasks", "POST", {
+        title: childTitle,
+        parentId: parent.id,
+        areaId: targetAreaId,
+        ...(parent.projectId ? { projectId: parent.projectId } : {}),
+      });
+      ensureExpanded(parent.id);
+      setAddingChildForId(null);
+    } catch (reason) {
+      setRowError(parent.id, reason, "Creazione della missione figlia non riuscita.");
+    } finally {
+      setAddingChildBusy(false);
+    }
   }
 
   const countForArea = (areaId: string) => {
@@ -285,6 +469,167 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   const totalCount = statusMode === "active" ? stats.data?.totalActive : stats.data?.totalCompleted;
   const unassignedCount = statusMode === "active" ? stats.data?.totalUnassigned : stats.data?.totalUnassignedCompleted;
+  const searchActive = Boolean(query.trim());
+
+  function renderMcNode(node: MissionTreeNode) {
+    const { task } = node;
+    const done = task.status === "COMPLETED";
+    const meta = task.areaId ? worldAreaMeta[task.areaId] : undefined;
+    const hasVisibleChildren = node.children.length > 0;
+    const expanded = searchActive || !closedBranches.has(task.id);
+    const rowBusy = busyIds.has(task.id);
+    const rowError = rowErrors[task.id];
+    const showCompletePrompt = pendingComplete?.task.id === task.id;
+    const showChildComposer = addingChildForId === task.id;
+    const visualDepth = Math.min(node.depth, 2);
+
+    return (
+      <li
+        key={task.id}
+        className={`cc-mission__branch ${node.depth > 0 ? "cc-mission__branch--child" : ""}`}
+        data-depth={visualDepth}
+      >
+        <div className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
+          <div className="cc-mission__task-head">
+            <div className="cc-mission__task-lead">
+              {hasVisibleChildren ? (
+                <button
+                  type="button"
+                  className="cc-mission__expand"
+                  aria-expanded={expanded}
+                  aria-label={`${expanded ? "Richiudi" : "Espandi"} le figlie di ${task.title}`}
+                  onClick={() => toggleBranch(task.id)}
+                >
+                  {expanded ? "▾" : "▸"}
+                </button>
+              ) : (
+                <span className="cc-mission__expand-spacer" aria-hidden="true" />
+              )}
+              <button
+                type="button"
+                className={`cc-mission__check ${done ? "cc-mission__check--done" : ""}`}
+                disabled={rowBusy}
+                aria-label={done ? `Riapri ${task.title}` : `Completa ${task.title}`}
+                aria-pressed={done}
+                onClick={() => void handleToggleCheck(node)}
+              >
+                {done ? "✓" : ""}
+              </button>
+            </div>
+
+            <a
+              className="cc-mission__task-title"
+              href={`#/task/${task.id}`}
+              aria-label={`Apri ${task.title} come proiezione`}
+              onClick={(event) => {
+                if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                onOpenMission(task.id);
+              }}
+            >
+              {task.title}
+            </a>
+
+            <button
+              type="button"
+              className={`cc-mission__add-child ${showChildComposer ? "is-active" : ""}`}
+              aria-label={`Aggiungi missione figlia a ${task.title}`}
+              aria-expanded={showChildComposer}
+              title="Aggiungi missione figlia"
+              onClick={() => {
+                if (showChildComposer) {
+                  setAddingChildForId(null);
+                } else {
+                  ensureExpanded(task.id);
+                  setPendingComplete(null);
+                  setAddingChildForId(task.id);
+                }
+              }}
+            >
+              + Figlia
+            </button>
+          </div>
+
+          <div className="cc-mission__task-meta">
+            {node.depth === 0 && (
+              <span className="cc-mission__task-world">
+                <i style={{ background: meta?.accent ?? "#78b9c9" }} aria-hidden="true" />
+                {meta ? meta.short : "Senza area"}
+              </span>
+            )}
+            {node.orphanedParent && (
+              <span className="cc-mission__parent-hint" title={node.parentTitle ? `Figlia di «${node.parentTitle}»` : "Sotto-missione"}>
+                ↳ {node.parentTitle ?? "Sotto-missione"}
+              </span>
+            )}
+            {task.childCount > 0 && (
+              <span className="cc-mission__progress-pill" title={`${task.completedChildren} completate su ${task.childCount}`}>
+                {task.completedChildren}/{task.childCount}
+              </span>
+            )}
+            <InlineStatusPill
+              status={task.status}
+              taskTitle={task.title}
+              disabled={rowBusy}
+              compact
+              onChange={(next) => void handleStatusChange(task, next)}
+            />
+            <InlinePriorityPill
+              priority={task.priority}
+              taskTitle={task.title}
+              disabled={rowBusy}
+              compact
+              onChange={(next) => void handlePriorityChange(task, next)}
+            />
+            {task.dueOn && (
+              <span className={`cc-mission__task-tag ${task.overdue ? "cc-mission__task-tag--overdue" : ""}`}>
+                {task.dueOn}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {rowError && (
+          <div className="cc-mission__row-error" role="alert">
+            <span>{rowError.message}</span>
+            {rowError.needsDetail && (
+              <button type="button" onClick={() => onOpenMission(task.id)}>Apri</button>
+            )}
+          </div>
+        )}
+
+        {showCompletePrompt && pendingComplete && (
+          <ParentCompletePrompt
+            taskTitle={task.title}
+            activeCount={pendingComplete.activeDescendantIds.length}
+            busy={rowBusy}
+            compact
+            onCompleteParentOnly={() => void handleConfirmParentComplete(false)}
+            onCompleteWithChildren={() => void handleConfirmParentComplete(true)}
+            onCancel={() => setPendingComplete(null)}
+          />
+        )}
+
+        {showChildComposer && (
+          <div className="cc-mission__child-composer-wrap">
+            <InlineChildComposer
+              parentTitle={task.title}
+              busy={addingChildBusy}
+              compact
+              onSubmit={(childTitle) => void handleAddChild(task, childTitle)}
+              onCancel={() => setAddingChildForId(null)}
+            />
+          </div>
+        )}
+
+        {hasVisibleChildren && expanded && (
+          <ul className="cc-mission__children">
+            {node.children.map((child) => renderMcNode(child))}
+          </ul>
+        )}
+      </li>
+    );
+  }
 
   return (
     <div className="cc-mission">
@@ -349,38 +694,13 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
       {tasks.error && <p role="alert">{tasks.error}</p>}
       {tasks.loading && !tasks.data && <p role="status">Caricamento elenco…</p>}
 
-      {!tasks.loading && filtered.length === 0 ? (
+      {!tasks.loading && hierarchy.length === 0 ? (
         <p className="cc-mission__empty">
           {query ? "Nessuna missione corrisponde alla ricerca." : statusMode === "completed" ? "Nessuna missione completata in questo filtro." : "Nessuna missione attiva in questo filtro."}
         </p>
       ) : (
         <ul className="cc-mission__task-list">
-          {shown.map((task) => {
-            const meta = task.areaId ? worldAreaMeta[task.areaId] : undefined;
-            return (
-              <li key={task.id} className="cc-mission__task-item">
-                <a
-                  href={`#/task/${task.id}`}
-                  aria-label={`Apri ${task.title} come proiezione`}
-                  onClick={(event) => {
-                    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    onOpenMission(task.id);
-                  }}
-                >
-                  <span className="cc-mission__task-title">{task.title}</span>
-                  <span className="cc-mission__task-meta">
-                    <span className="cc-mission__task-world">
-                      <i style={{ background: meta?.accent ?? "#78b9c9" }} aria-hidden="true" />
-                      {meta ? meta.short : "Senza area"}
-                    </span>
-                    <span className="cc-mission__task-tag">{mcStatusLabels[task.status]}</span>
-                    <span className="cc-mission__task-tag">{mcPriorityLabels[task.priority]}</span>
-                  </span>
-                </a>
-              </li>
-            );
-          })}
+          {shownRoots.map((node) => renderMcNode(node))}
         </ul>
       )}
 
@@ -389,7 +709,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
           <button type="button" onClick={() => setVisibleLimit((prev) => prev + pageStep)}>
             Mostra altre ({remaining} rimanenti)
           </button>
-          <button type="button" onClick={() => setVisibleLimit(filtered.length)}>
+          <button type="button" onClick={() => setVisibleLimit(hierarchy.length)}>
             Mostra tutte
           </button>
         </div>

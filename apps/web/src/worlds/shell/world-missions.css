@@ -166,16 +166,46 @@
   gap: 0.55rem;
 }
 
+.world-missions__branch {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.world-missions__children {
+  list-style: none;
+  margin: 0.1rem 0 0.2rem 0.72rem;
+  padding: 0.15rem 0 0.1rem 1.1rem;
+  border-inline-start: 1px solid color-mix(in srgb, var(--world-ink), transparent 84%);
+  display: grid;
+  gap: 0.42rem;
+}
+
+.world-missions__branch[data-depth="3"] > .world-missions__children {
+  margin-inline-start: 0.2rem;
+  padding-inline-start: 0.65rem;
+}
+
 .world-missions__item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.9rem;
-  padding: 0.9rem 1.05rem;
+  gap: 0.75rem 0.85rem;
+  padding: 0.82rem 1rem;
   border: 1px solid var(--world-line);
   border-radius: 0.8rem;
   background: var(--world-panel);
   transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.world-missions__branch--child > .world-missions__item {
+  padding: 0.68rem 0.9rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--world-panel), transparent 22%);
+}
+
+.world-missions__item--context {
+  border-style: dashed;
 }
 
 .world-missions__item:hover {
@@ -186,16 +216,49 @@
   opacity: 0.76;
 }
 
+.world-missions__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.world-missions__expand,
+.world-missions__expand-spacer {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+}
+
+.world-missions__expand {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--world-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: color 130ms ease, background-color 130ms ease;
+}
+
+.world-missions__expand:hover,
+.world-missions__expand:focus-visible {
+  color: var(--world-accent);
+  background: color-mix(in srgb, var(--world-accent), transparent 88%);
+  outline: none;
+}
+
 .world-missions__check {
-  width: 1.65rem;
-  height: 1.65rem;
+  width: 1.6rem;
+  height: 1.6rem;
   display: grid;
   place-items: center;
   border: 1.5px solid color-mix(in srgb, var(--world-ink), transparent 60%);
   border-radius: 50%;
   background: transparent;
   color: transparent;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
@@ -206,15 +269,23 @@
 }
 
 .world-missions__check--done {
-  border-color: #9fb68a;
-  background: rgba(159, 182, 138, 0.22);
-  color: #9fb68a;
+  border-color: var(--mic-sage, #9fb68a);
+  background: color-mix(in srgb, var(--mic-sage, #9fb68a), transparent 78%);
+  color: var(--mic-sage, #9fb68a);
 }
 
 .world-missions__content {
   min-width: 0;
   display: grid;
-  gap: 0.32rem;
+  gap: 0.36rem;
+}
+
+.world-missions__title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.52rem;
+  min-width: 0;
 }
 
 .world-missions__title {
@@ -224,6 +295,10 @@
   line-height: 1.35;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.world-missions__branch--child > .world-missions__item .world-missions__title {
+  font-size: 0.92rem;
 }
 
 .world-missions__title:hover {
@@ -237,9 +312,31 @@
   color: var(--world-muted);
 }
 
+.world-missions__progress-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--world-accent), transparent 62%);
+  background: color-mix(in srgb, var(--world-accent), transparent 90%);
+  color: var(--world-accent);
+  font: 600 0.7rem/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: nowrap;
+}
+
+.world-missions__parent-hint {
+  font-size: 0.74rem;
+  color: var(--world-muted);
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .world-missions__meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem 0.45rem;
 }
 
@@ -271,33 +368,74 @@
 
 .world-missions__row-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.38rem;
 }
 
+.world-missions__add-child,
 .world-missions__open-detail,
 .world-missions__project {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.1rem;
-  padding: 0.25rem 0.68rem;
+  min-height: 2.05rem;
+  padding: 0.22rem 0.65rem;
   border: 1px solid var(--world-line);
   border-radius: 999px;
+  background: transparent;
   color: var(--world-muted);
-  font-size: 0.8rem;
+  font: 500 0.78rem/1 system-ui, -apple-system, sans-serif;
   text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 
-.world-missions__project {
-  width: 2.1rem;
-  padding: 0;
-}
-
+.world-missions__add-child:hover,
+.world-missions__add-child.is-active,
 .world-missions__open-detail:hover,
 .world-missions__project:hover {
   border-color: var(--world-accent);
   color: var(--world-ink);
+  background: color-mix(in srgb, var(--world-accent), transparent 90%);
+}
+
+.world-missions__project {
+  width: 2.05rem;
+  padding: 0;
+}
+
+.world-missions__child-composer-wrap {
+  margin-inline-start: 1.8rem;
+}
+
+.world-missions__row-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.48rem 0.78rem;
+  border: 1px solid rgba(235, 136, 112, 0.45);
+  border-radius: 0.55rem;
+  background: rgba(235, 136, 112, 0.11);
+  color: #f3b3a4;
+  font-size: 0.8rem;
+}
+
+.world-missions__row-error-btn {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid rgba(243, 179, 164, 0.48);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 500 0.74rem/1 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+
+.world-missions__row-error-btn:hover {
+  background: rgba(243, 179, 164, 0.14);
 }
 
 .world-missions__empty {
@@ -366,17 +504,20 @@
 }
 
 /* Sprint 07.12 · the writer's desk: a list on ruled lines instead of boxes, strictly inside THE CYPHER */
-[data-world="cypher"] .world-missions { width: min(100% - 3rem, 60rem); }
+[data-world="cypher"] .world-missions { width: min(100% - 3rem, 60rem); --world-panel-strong: #18141e; }
 [data-world="cypher"] .world-missions__header { padding-bottom: 0; border-bottom: 0; }
 [data-world="cypher"] .world-missions__eyebrow { letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 0.78rem; }
 [data-world="cypher"] .world-missions__quick { padding: 0; border: 0; background: none; }
 [data-world="cypher"] :is(.world-missions__quick-input, .world-missions__search) input { background: #15121a; border-color: rgba(232, 222, 206, 0.16); border-radius: 8px; }
 [data-world="cypher"] .world-missions__quick-input input { min-height: 3rem; font: 400 1.08rem/1.3 var(--world-serif); }
-[data-world="cypher"] :is(.world-missions__submit, .world-missions__link, .world-missions__open-detail, .world-missions__project) { border-radius: 8px; }
+[data-world="cypher"] :is(.world-missions__submit, .world-missions__link, .world-missions__add-child, .world-missions__open-detail, .world-missions__project) { border-radius: 8px; }
 [data-world="cypher"] .world-missions__submit { border-color: var(--cy-wine); background: var(--cy-wine); color: #fff6ee; }
 [data-world="cypher"] .world-missions__list { gap: 0; border-top: 1px solid var(--world-line); }
-[data-world="cypher"] .world-missions__item { padding: 1.05rem 0.2rem; border: 0; border-bottom: 1px solid var(--world-line); border-radius: 0; background: none; }
-[data-world="cypher"] .world-missions__title { font: 400 1.12rem/1.4 var(--world-serif); }
+[data-world="cypher"] .world-missions__branch { gap: 0; }
+[data-world="cypher"] .world-missions__item,
+[data-world="cypher"] .world-missions__branch--child > .world-missions__item { padding: 0.95rem 0.2rem; border: 0; border-bottom: 1px solid var(--world-line); border-radius: 0; background: none; }
+[data-world="cypher"] .world-missions__children { margin: 0 0 0 0.7rem; padding: 0 0 0 1rem; gap: 0; border-inline-start-color: rgba(232, 222, 206, 0.16); }
+[data-world="cypher"] .world-missions__title { font: 400 1.1rem/1.4 var(--world-serif); }
 [data-world="cypher"] .world-missions__empty { border: 0; background: none; }
 
 /* Warm Analog Listening Room harmony strictly inside THE BREAK */
@@ -450,16 +591,23 @@
   color: #9fb68a;
 }
 
+[data-world="break"] .world-missions__add-child,
 [data-world="break"] .world-missions__open-detail,
 [data-world="break"] .world-missions__project {
   border-color: rgba(243, 235, 217, 0.14);
   color: #a9a393;
 }
 
+[data-world="break"] .world-missions__add-child:hover,
+[data-world="break"] .world-missions__add-child.is-active,
 [data-world="break"] .world-missions__open-detail:hover,
 [data-world="break"] .world-missions__project:hover {
   border-color: rgba(223, 184, 96, 0.5);
   color: #dfb860;
+}
+
+[data-world="break"] .world-missions__children {
+  border-inline-start-color: rgba(223, 184, 96, 0.22);
 }
 
 /* Lunar Stillness calm indigo harmony strictly inside THE MIND */
@@ -471,6 +619,7 @@
   --world-line: rgba(186, 208, 248, 0.14);
   --world-panel: rgba(12, 18, 38, 0.68);
   --world-panel-strong: #0a1024;
+  --mic-sage: #8ddbc9;
   width: min(100% - 2rem, 74rem);
 }
 
@@ -527,7 +676,23 @@
   }
   .world-missions__item {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.65rem 0.75rem;
+    gap: 0.55rem 0.65rem;
+    padding: 0.72rem 0.78rem;
+  }
+  .world-missions__branch--child > .world-missions__item {
+    padding: 0.64rem 0.72rem;
+  }
+  .world-missions__children {
+    margin-inline-start: 0.42rem;
+    padding-inline-start: 0.65rem;
+  }
+  .world-missions__branch[data-depth="2"] > .world-missions__children,
+  .world-missions__branch[data-depth="3"] > .world-missions__children {
+    margin-inline-start: 0.15rem;
+    padding-inline-start: 0.45rem;
+  }
+  .world-missions__child-composer-wrap {
+    margin-inline-start: 0.45rem;
   }
   .world-missions__row-actions {
     grid-column: 2;
@@ -538,4 +703,5 @@
     width: 100%;
   }
   [data-world="cypher"] .world-missions { width: calc(100% - 2rem); }
+  [data-world="cypher"] .world-missions__children { margin-inline-start: 0.35rem; padding-inline-start: 0.6rem; }
 }

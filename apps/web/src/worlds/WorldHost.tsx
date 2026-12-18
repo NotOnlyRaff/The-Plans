@@ -38,6 +38,7 @@ export function WorldHost({ route }: { route: string }) {
             activeTask={query.get("task")}
             initialTitle={query.get("titolo") ?? ""}
             initialProjectId={query.get("progetto")}
+            initialParentId={query.get("parent")}
           />
         ) : (
           <Suspense fallback={<div className="world-shell__state" role="status">Apertura di {world.title}…</div>}>

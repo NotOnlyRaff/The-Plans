@@ -27,7 +27,7 @@
 .world-shell[data-world="body"] .world-shell__bar ul { justify-content: flex-end; gap: 0.4rem; }
 .world-shell[data-world="body"] .world-shell__bar ul a { padding: 0.5rem 0.8rem; font-size: 0.92rem; }
 
-.world-shell[data-world="body"] .world-missions { width: min(100% - 3rem, 72rem); }
+.world-shell[data-world="body"] .world-missions { width: min(100% - 3rem, 72rem); --mic-sage: var(--world-accent); }
 .world-shell[data-world="body"] .world-missions__header h1 { font-weight: 600; letter-spacing: -0.015em; }
 .world-shell[data-world="body"] :is(.world-missions__quick-input, .world-missions__search) input { background: var(--bd-field); border-color: var(--bd-edge); }
 .world-shell[data-world="body"] .world-missions__submit { border-color: var(--world-accent); background: var(--world-accent); color: #04201a; }

@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { TaskDetail, TaskInput, TaskPriority, TaskStatus, TaskSummary, TaskUpdateResult } from "@the-plan/contracts";
 import { sectors } from "../../cosmic/sectors";
-import { missionRequest, mutateMission, RequestError, useMissionData } from "../../missions/missionClient";
+import { descendantIdsOf, isTaskActive } from "../../missions/missionHierarchy";
+import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { projectionHref } from "../../missions/navigationContext";
 import type { WorldManifest } from "../registry";
 import "./world-mission-sheet.css";
@@ -59,6 +60,7 @@ export function buildMissionPatchPayload(
     tags: string[];
     otherAreaIds: string[];
     estimatedMinutes: string;
+    parentId?: string | null;
     overrideReason?: string;
   },
   original: TaskDetail | null,
@@ -70,6 +72,7 @@ export function buildMissionPatchPayload(
   const dueOnValue = draft.dueOn.trim() || null;
   const scheduledOnValue = draft.scheduledOn.trim() || null;
   const minutesValue = draft.estimatedMinutes.trim() ? Number(draft.estimatedMinutes.trim()) : null;
+  const normalizedParent = draft.parentId === undefined ? undefined : (draft.parentId?.trim() || null);
   const base: TaskInput = {
     title: draft.title.trim(),
     description: draft.description,
@@ -87,6 +90,7 @@ export function buildMissionPatchPayload(
     return {
       ...base,
       areaId: worldAreaId,
+      ...(normalizedParent ? { parentId: normalizedParent } : {}),
       ...(initialTopicId ? { topicId: initialTopicId } : {}),
       ...(initialProjectId ? { projectId: initialProjectId } : {}),
       ...(dueOnValue ? { dueOn: dueOnValue } : {}),
@@ -98,6 +102,9 @@ export function buildMissionPatchPayload(
     ...base,
     version: versionOverride ?? original.version,
   };
+  if (normalizedParent !== undefined && normalizedParent !== (original.parentId ?? null)) {
+    patch.parentId = normalizedParent;
+  }
   if (dueOnValue !== (original.dueOn ?? null)) {
     patch.dueOn = dueOnValue;
     patch.dueAt = null;
@@ -116,6 +123,8 @@ interface WorldMissionSheetProps {
   initialTitle?: string;
   initialTopicId?: string | null;
   initialProjectId?: string | null;
+  initialParentId?: string | null;
+  candidateTasks?: readonly TaskSummary[];
   onClose: () => void;
   onOpenTask: (taskId: string) => void;
   onNotice?: (message: string) => void;
@@ -127,12 +136,18 @@ export function WorldMissionSheet({
   initialTitle = "",
   initialTopicId,
   initialProjectId = null,
+  initialParentId = null,
+  candidateTasks,
   onClose,
   onOpenTask,
   onNotice,
 }: WorldMissionSheetProps) {
   const isNew = taskParam === "new";
   const { data: loadedTask, loading, error: loadError } = useMissionData<TaskDetail>(isNew ? null : `/tasks/${taskParam}`);
+  const fallbackCandidates = usePagedMissions<TaskSummary>(
+    candidateTasks !== undefined ? null : `/tasks?areaId=${encodeURIComponent(world.areaId)}&order=importanza`,
+  );
+  const allCandidates = candidateTasks ?? fallbackCandidates.data ?? [];
   const topicId = isNew ? initialTopicId : loadedTask?.topicId;
   const topic = topicId ? world.missionTopic?.(topicId) : undefined;
   const topicInfo = useMissionData<{ title: string }>(topic?.endpoint ?? null);
@@ -220,12 +235,14 @@ export function WorldMissionSheet({
 
         {(isNew || loadedTask) && (
           <SheetEditor
-            key={isNew ? "new" : `${loadedTask!.id}:${loadedTask!.version}`}
+            key={isNew ? `new:${initialParentId ?? ""}` : `${loadedTask!.id}:${loadedTask!.version}`}
             world={world}
             task={isNew ? null : loadedTask!}
             initialProjectId={initialProjectId}
             initialTopicId={initialTopicId}
+            initialParentId={initialParentId}
             initialTitle={initialTitle}
+            candidateTasks={allCandidates}
             topicLink={topic && <a className="wms-subtle-link" href={topic.href}>
               Argomento · {topicInfo.data?.title ?? (topicInfo.error ? "Non disponibile" : "Caricamento…")}
             </a>}
@@ -247,7 +264,9 @@ function SheetEditor({
   task,
   initialProjectId,
   initialTopicId,
+  initialParentId,
   initialTitle,
+  candidateTasks,
   topicLink,
   titleId,
   saveState,
@@ -260,7 +279,9 @@ function SheetEditor({
   task: TaskDetail | null;
   initialProjectId?: string | null;
   initialTopicId?: string | null;
+  initialParentId?: string | null;
   initialTitle: string;
+  candidateTasks: readonly TaskSummary[];
   topicLink?: React.ReactNode;
   titleId: string;
   saveState: string;
@@ -275,6 +296,7 @@ function SheetEditor({
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "TODO");
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "MEDIUM");
+  const [parentId, setParentId] = useState<string>(task?.parentId ?? initialParentId ?? "");
   const [dueOn, setDueOn] = useState(task?.dueOn ?? "");
   const [scheduledOn, setScheduledOn] = useState(task?.scheduledOn ?? "");
   const [links, setLinks] = useState<string[]>(task?.links ?? []);
@@ -300,6 +322,27 @@ function SheetEditor({
     [task?.areaId, world.areaId],
   );
 
+  // Exclude self and all descendants so cycles cannot be created from the UI.
+  const eligibleParents = useMemo(() => {
+    const forbidden = new Set<string>();
+    if (task) {
+      for (const id of descendantIdsOf(task.id, candidateTasks)) forbidden.add(id);
+      for (const child of task.children ?? []) forbidden.add(child.id);
+    }
+    return candidateTasks
+      .filter((candidate) => !forbidden.has(candidate.id))
+      .sort((a, b) => {
+        const activeDiff = Number(isTaskActive(b.status)) - Number(isTaskActive(a.status));
+        if (activeDiff !== 0) return activeDiff;
+        return a.title.localeCompare(b.title, "it-IT");
+      });
+  }, [task, candidateTasks]);
+
+  const localParent = parentId ? candidateTasks.find((c) => c.id === parentId) ?? null : null;
+  const externalParent = useMissionData<TaskDetail>(parentId && !localParent ? `/tasks/${parentId}` : null);
+  const resolvedParentTitle = localParent?.title ?? externalParent.data?.title ?? null;
+  const parentNotInOptions = Boolean(parentId && !eligibleParents.some((item) => item.id === parentId));
+
   const isCompleted = status === "COMPLETED";
 
   async function persist(versionOverride?: number, statusOverride?: TaskStatus) {
@@ -319,6 +362,7 @@ function SheetEditor({
         notes,
         status: effectiveStatus,
         priority,
+        parentId: parentId || null,
         dueOn,
         scheduledOn,
         links,
@@ -408,6 +452,7 @@ function SheetEditor({
         title: clean,
         parentId: task.id,
         areaId: task.areaId ?? world.areaId,
+        ...(task.projectId ? { projectId: task.projectId } : {}),
       });
       setSubtaskTitle("");
       onSaveState("Passo aggiunto");
@@ -473,6 +518,21 @@ function SheetEditor({
             <button type="button" className="wms-close" onClick={onClose} aria-label="Chiudi scheda missione">✕</button>
           </div>
         </div>
+
+        {parentId && (
+          <div className="wms-parent-banner">
+            <span>
+              ↳ Missione figlia di <strong>{resolvedParentTitle ?? "missione padre"}</strong>
+            </span>
+            <button
+              type="button"
+              className="wms-parent-jump"
+              onClick={() => onOpenTask(parentId)}
+            >
+              Apri missione padre ↑
+            </button>
+          </div>
+        )}
 
         {topicLink}
         <div className="wms-title-row">
@@ -560,6 +620,27 @@ function SheetEditor({
               )}
             </div>
           </div>
+
+          <label className="wms-prop wms-prop--full">
+            <span>Missione padre</span>
+            <select
+              value={parentId}
+              onChange={(event) => setParentId(event.target.value)}
+              aria-label="Missione padre"
+            >
+              <option value="">Nessuna (missione principale)</option>
+              {parentNotInOptions && (
+                <option value={parentId}>
+                  {resolvedParentTitle ? `${resolvedParentTitle} (altra area)` : "Missione padre (altra area)"}
+                </option>
+              )}
+              {eligibleParents.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.title}{candidate.status === "COMPLETED" ? " (completata)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
 
         {/* 3. Editorial Body: Description & Notes */}
@@ -811,6 +892,7 @@ function SheetEditor({
                     setNotes(conflictLatest.notes);
                     setStatus(conflictLatest.status);
                     setPriority(conflictLatest.priority);
+                    setParentId(conflictLatest.parentId ?? "");
                     setDueOn(conflictLatest.dueOn ?? "");
                     setScheduledOn(conflictLatest.scheduledOn ?? "");
                     setLinks(conflictLatest.links);

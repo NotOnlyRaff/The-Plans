@@ -1,0 +1,370 @@
+/* Sprint 08.1 · Shared accessible inline controls for Mission rows (6 Worlds + Reactor Mission Control).
+ * Inherits surface/accent tokens from the host world (--world-*) or HUD Mission Control (--mc-*).
+ */
+.mic-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mic-pill-wrap[data-open="true"] {
+  z-index: 30;
+}
+
+.mic-pill,
+.mic-static-pill {
+  --mic-dot: var(--world-muted, #9fb3c6);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  min-height: 1.65rem;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 82%);
+  background: color-mix(in srgb, var(--world-panel-strong, #0d1624), transparent 22%);
+  color: var(--world-ink, #e8f1f8);
+  font: 500 0.74rem/1.15 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.mic-pill {
+  cursor: pointer;
+}
+
+.mic-pill:hover:not(:disabled),
+.mic-pill:focus-visible {
+  border-color: var(--world-accent, #7ce3f0);
+  background: color-mix(in srgb, var(--world-accent, #7ce3f0), transparent 88%);
+  outline: none;
+}
+
+.mic-pill:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--world-accent, #7ce3f0), transparent 55%);
+}
+
+.mic-pill:disabled {
+  opacity: 0.52;
+  cursor: wait;
+}
+
+.mic-pill-wrap--compact .mic-pill,
+.mic-static-pill--compact {
+  min-height: 1.42rem;
+  padding: 0.08rem 0.42rem;
+  font-size: 0.67rem;
+  gap: 0.26rem;
+}
+
+.mic-pill__dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: var(--mic-dot);
+  flex: none;
+}
+
+.mic-pill-wrap--compact .mic-pill__dot,
+.mic-static-pill--compact .mic-pill__dot {
+  width: 0.36rem;
+  height: 0.36rem;
+}
+
+.mic-pill__caret {
+  font-size: 0.64rem;
+  opacity: 0.65;
+  margin-inline-start: 0.05rem;
+}
+
+/* Status semantic accents */
+.mic-pill--status[data-value="todo"],
+.mic-menu__item--status[data-value="todo"] {
+  --mic-dot: var(--world-muted, #9fb3c6);
+}
+
+.mic-pill--status[data-value="in_progress"],
+.mic-menu__item--status[data-value="in_progress"] {
+  --mic-dot: var(--world-accent, #61dcbc);
+  border-color: color-mix(in srgb, var(--world-accent, #61dcbc), transparent 52%);
+  color: var(--world-accent, #61dcbc);
+}
+
+.mic-pill--status[data-value="waiting"],
+.mic-menu__item--status[data-value="waiting"] {
+  --mic-dot: #d9b974;
+  border-color: rgba(217, 185, 116, 0.42);
+  color: #e4cb92;
+}
+
+.mic-pill--status[data-value="blocked"],
+.mic-menu__item--status[data-value="blocked"] {
+  --mic-dot: #e28374;
+  border-color: rgba(226, 131, 116, 0.46);
+  color: #f0a89b;
+}
+
+.mic-pill--status[data-value="cancelled"] {
+  --mic-dot: #8c96a4;
+  opacity: 0.78;
+}
+
+.mic-static-pill[data-value="completed"] {
+  --mic-dot: var(--mic-sage, #9fb68a);
+  border-color: color-mix(in srgb, var(--mic-sage, #9fb68a), transparent 54%);
+  color: var(--mic-sage, #9fb68a);
+}
+
+/* Priority semantic accents */
+.mic-pill--priority[data-value="low"],
+.mic-menu__item--priority[data-value="low"] {
+  --mic-dot: #8698ab;
+  color: var(--world-muted, #9fb3c6);
+}
+
+.mic-pill--priority[data-value="medium"],
+.mic-menu__item--priority[data-value="medium"] {
+  --mic-dot: #9bc0d9;
+}
+
+.mic-pill--priority[data-value="high"],
+.mic-menu__item--priority[data-value="high"] {
+  --mic-dot: #eab35c;
+  border-color: rgba(234, 179, 92, 0.44);
+  color: #f2ca87;
+}
+
+.mic-pill--priority[data-value="critical"],
+.mic-menu__item--priority[data-value="critical"] {
+  --mic-dot: #ea7869;
+  border-color: rgba(234, 120, 105, 0.54);
+  background: rgba(234, 120, 105, 0.12);
+  color: #f6aaa0;
+}
+
+/* Floating popover listbox */
+.mic-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  min-width: 8.6rem;
+  max-width: min(12rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 76%);
+  border-radius: 0.65rem;
+  background: var(--world-panel-strong, #0d1624);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.52);
+  display: grid;
+  gap: 0.12rem;
+}
+
+.mic-menu--end {
+  left: auto;
+  right: 0;
+}
+
+.mic-menu__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.9rem;
+  padding: 0.28rem 0.55rem;
+  border: 0;
+  border-radius: 0.42rem;
+  background: transparent;
+  color: var(--world-ink, #e8f1f8);
+  font: 500 0.78rem/1.2 system-ui, -apple-system, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mic-menu__item:hover,
+.mic-menu__item.is-focused {
+  background: color-mix(in srgb, var(--world-accent, #7ce3f0), transparent 84%);
+}
+
+.mic-menu__check {
+  margin-inline-start: auto;
+  font-size: 0.72rem;
+  color: var(--world-accent, #7ce3f0);
+}
+
+/* Inline Parent Completion Confirmation Strip */
+.mic-confirm {
+  margin-top: 0.42rem;
+  padding: 0.62rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--world-accent, #7ce3f0), transparent 58%);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--world-panel-strong, #0e1928), transparent 6%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.mic-confirm--compact {
+  margin-top: 0.32rem;
+  padding: 0.48rem 0.6rem;
+  border-radius: 0.45rem;
+  gap: 0.4rem;
+}
+
+.mic-confirm__text {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--world-ink, #e8f1f8);
+  line-height: 1.35;
+}
+
+.mic-confirm--compact .mic-confirm__text {
+  font-size: 0.72rem;
+}
+
+.mic-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.mic-confirm__btn {
+  min-height: 1.9rem;
+  padding: 0.22rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 76%);
+  background: transparent;
+  color: var(--world-ink, #e8f1f8);
+  font: 500 0.76rem/1.1 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, filter 140ms ease;
+}
+
+.mic-confirm--compact .mic-confirm__btn {
+  min-height: 1.65rem;
+  padding: 0.16rem 0.52rem;
+  font-size: 0.69rem;
+}
+
+.mic-confirm__btn:hover:not(:disabled) {
+  border-color: var(--world-accent, #7ce3f0);
+}
+
+.mic-confirm__btn--primary {
+  background: var(--world-accent, #7ce3f0);
+  border-color: var(--world-accent, #7ce3f0);
+  color: #101418;
+  font-weight: 600;
+}
+
+.mic-confirm__btn--primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.mic-confirm__btn--ghost {
+  border-color: transparent;
+  color: var(--world-muted, #9fb3c6);
+}
+
+.mic-confirm__btn--ghost:hover:not(:disabled) {
+  color: var(--world-ink, #e8f1f8);
+  border-color: transparent;
+}
+
+/* Inline Child Creation Form */
+.mic-child-form {
+  margin-top: 0.42rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--world-accent, #7ce3f0), transparent 62%);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--world-panel-strong, #0e1928), transparent 10%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mic-child-form--compact {
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.45rem;
+  gap: 0.35rem;
+}
+
+.mic-child-form input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 80%);
+  border-radius: 0.45rem;
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--world-ink, #e8f1f8);
+  font: inherit;
+  font-size: 0.84rem;
+  color-scheme: dark;
+}
+
+.mic-child-form--compact input {
+  flex: 1 1 8.5rem;
+  min-height: 1.7rem;
+  padding: 0.18rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+.mic-child-form input:focus {
+  outline: none;
+  border-color: var(--world-accent, #7ce3f0);
+}
+
+.mic-child-form__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+}
+
+.mic-child-form__submit,
+.mic-child-form__cancel {
+  min-height: 1.95rem;
+  padding: 0.2rem 0.72rem;
+  border-radius: 999px;
+  font: 500 0.77rem/1 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mic-child-form--compact .mic-child-form__submit,
+.mic-child-form--compact .mic-child-form__cancel {
+  min-height: 1.65rem;
+  padding: 0.14rem 0.54rem;
+  font-size: 0.7rem;
+}
+
+.mic-child-form__submit {
+  border: 1px solid var(--world-accent, #7ce3f0);
+  background: var(--world-accent, #7ce3f0);
+  color: #101418;
+  font-weight: 600;
+}
+
+.mic-child-form__submit:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.mic-child-form__cancel {
+  border: 1px solid color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 80%);
+  background: transparent;
+  color: var(--world-muted, #9fb3c6);
+}
+
+.mic-child-form__cancel:hover:not(:disabled) {
+  color: var(--world-ink, #e8f1f8);
+  border-color: color-mix(in srgb, var(--world-ink, #e8f1f8), transparent 60%);
+}
