@@ -138,8 +138,14 @@ ${JSON.stringify({ tool, args })}
       { op: "relation.create", from: "$g2", to: "$g1", kind: "synergy", note: "Il secondo sostiene il primo." },
     ] })}`;
   }
-  if (!command && /\bmissioni\s+(?:aperte|attive)\b/iu.test(last) && /\buniversit[àa]/iu.test(last)) {
-    return `[Simulatore] Cerco le missioni aperte in Università.${block("missions.search", { areaId: "universita", activeOnly: true, limit: 25 })}`;
+  if (!command && /\bmissioni\s+(?:aperte|attive)\b/iu.test(last)) {
+    const areas = [
+      [/universit[àa]|academy/iu, "universita"], [/allenamento|body|fisico/iu, "allenamento-fisico"],
+      [/mind|equilibrio|mentale/iu, "lavoro-mentale"], [/briefcase|lavoro/iu, "lavoro"],
+      [/cypher|rap\b/iu, "rap"], [/musica|break/iu, "musica"],
+    ] as const;
+    const areaId = areas.find(([pattern]) => pattern.test(last))?.[1];
+    if (areaId) return `[Simulatore] Cerco le missioni aperte.${block("missions.search", { areaId, activeOnly: true, limit: 25 })}`;
   }
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
   return undefined;

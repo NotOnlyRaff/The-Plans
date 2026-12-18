@@ -116,6 +116,7 @@ export interface AiMessage {
 }
 
 export interface AiConversationSummary {
+  connectionId?: string | null;
   id: string;
   title: string;
   createdAt: string;
@@ -133,6 +134,8 @@ export interface AiSendRequest {
   /** Generata dal client per ogni messaggio: un secondo invio con la stessa chiave non duplica nulla. */
   idempotencyKey: string;
   connectionId?: string;
+  /** Reject a binding changed since the user chose it. */
+  model?: string;
   mode?: AiMode;
   /** Sprint 06.5 · JARVIS Strategic Advisor mode and perspectives for this message (same conversation engine). */
   strategic?: import("./agent.js").StrategicRunOptions;

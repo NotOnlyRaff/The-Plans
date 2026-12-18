@@ -91,6 +91,9 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   assertSendable(connection);
   const binding = connection.modes[mode];
   if (!binding.model) throw new AiError("model_not_selected", `Scegli un modello per la modalità ${mode}.`, { httpStatus: 409 });
+  if (body.model !== undefined && body.model !== binding.model) {
+    throw new AiError("model_changed", "Modello cambiato. Controlla la selezione prima di inviare.", { httpStatus: 409 });
+  }
   const effort = binding.reasoningEffort ?? null;
   if (effort && !provider.capabilities.reasoningEfforts.includes(effort)) throw new AiError("unsupported_parameter", "Livello di ragionamento non supportato da questa modalità.", { httpStatus: 400 });
   const { models } = await modelsFor(pool, runtime, connection.id);
@@ -105,6 +108,10 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   let failure: unknown;
   try {
     await client.query("begin");
+    // Serialize the first two sends as well. Never hand a prior connection's conversation to a different account.
+    await client.query("select id from the_plan.ai_conversations where id=$1 for update", [conversationId]);
+    const foreign = await client.query("select 1 from the_plan.ai_messages where conversation_id=$1 and role='assistant' and connection_id is distinct from $2 limit 1", [conversationId, connection.id]);
+    if (foreign.rowCount) throw new AiError("connection_mismatch", "Questa chat usa un’altra connessione. Apri una nuova conversazione.", { httpStatus: 409 });
     const columns = "id,conversation_id,role,content,status,connection_id,connection_label,provider,model,mode,error_code,error_message,created_at,completed_at";
     userRow = (await client.query(
       `insert into the_plan.ai_messages(conversation_id,role,content,status,idempotency_key,completed_at) values ($1,'user',$2,'completed',$3,now()) returning ${columns}`,

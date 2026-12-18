@@ -166,13 +166,14 @@ export function toMessage(row: MessageRow): AiMessage {
 export const defaultTitle = "Nuova conversazione";
 
 export async function listConversations(db: Db): Promise<AiConversationSummary[]> {
-  const { rows } = await db.query<{ id: string; title: string; created_at: Date; updated_at: Date; message_count: number; generating: boolean }>(
+  const { rows } = await db.query<{ id: string; title: string; created_at: Date; updated_at: Date; message_count: number; connection_id: string | null; generating: boolean }>(
     `select c.id,c.title,c.created_at,c.updated_at,
+            (select m.connection_id from the_plan.ai_messages m where m.conversation_id=c.id and m.role='assistant' order by seq limit 1) as connection_id,
             (select count(*)::int from the_plan.ai_messages m where m.conversation_id = c.id) as message_count,
             exists(select 1 from the_plan.ai_messages m where m.conversation_id = c.id and m.status in ('pending','streaming')) as generating
      from the_plan.ai_conversations c where c.deleted_at is null order by c.updated_at desc limit 200`,
   );
-  return rows.map((row) => ({ id: row.id, title: row.title, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), messageCount: row.message_count, generating: row.generating }));
+  return rows.map((row) => ({ id: row.id, title: row.title, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), connectionId: row.connection_id, messageCount: row.message_count, generating: row.generating }));
 }
 
 export async function createConversation(db: Db, title = defaultTitle) {

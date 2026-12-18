@@ -1,0 +1,39 @@
+.cc-scene .jv-ai { margin:0; font-size:14px; gap:8px; position:relative; min-width:0 }
+.jv-ai[data-chat=false] { overflow:auto }
+.jv-ai :is(select,button,textarea,input) { border-radius:8px }
+.jv-ai .jv-ai__header { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:40px; font-size:.86rem }
+.jv-ai__state { overflow-wrap:anywhere; min-width:0 }
+.jv-menu { margin-left:auto }
+.jv-menu summary, .jv-side summary { cursor:pointer; padding:7px; color:#b6ecf5 }
+.jv-menu nav { position:absolute; top:44px; right:3px; z-index:9; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:100%; max-height:80%; overflow:auto; background:#0b1c2f; padding:12px; border:1px solid #65dce894; box-shadow:0 12px 40px #030816cc; border-radius:12px }
+.jv-ai .jv-ai__workspace { grid-template-columns: minmax(195px,28%) minmax(0,1fr); min-height:0; grid-template-rows:minmax(0,1fr); gap:16px }
+.jv-side { overflow:auto; border-right:1px solid var(--line); padding-right:10px; scrollbar-width:thin }
+.jv-side .jv-ai__controls { grid-template-columns:minmax(0,1fr); margin-bottom:12px }
+.jv-side .jv-ai__history { border:none; padding:0; overflow:visible }
+.jv-side .jv-ai__modes { flex-wrap:wrap }
+.jv-side :is(label,li,details) { min-width:0 }
+.jv-side button { overflow-wrap:anywhere }
+.jv-ai .jv-ai__thread > ol { min-height:0; max-height:none; scrollbar-width:thin; gap:16px; padding:8px 5px; grid-template-columns:minmax(0,1fr); overscroll-behavior:contain }
+.jv-ai .jv-ai__thread > ol:has(.jv-welcome) { align-content:center }
+.jv-ai .jv-ai__message { padding:12px 14px; background:transparent; border-left:0; font-size:.96rem; line-height:1.55 }
+.jv-ai .jv-ai__message[data-role=user] { background:#173952; border-radius:16px 16px 3px 16px; max-width:90%; justify-self:end }
+.jv-ai .jv-ai__who { color:#82e8dc; font-weight:600; font-size:.8rem; margin-bottom:5px }
+.jv-ai .jv-ai__who small { color:#a0bed4 }
+.jv-ai .jv-ai__title h3 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.jv-ai .jv-ai__title button,.jv-ai .jv-ai__remember { font-size:.76rem; border:0; background:transparent; color:#a7c7d7; padding:3px }
+.jv-ai .jv-ai__composer { display:flex; align-items:center; gap:6px; background:#071424; padding:6px; border:1px solid #5587a5; border-radius:15px; flex:none }
+.jv-ai .jv-ai__composer textarea { border:none; background:none; resize:none; min-width:0; flex:1; font-size:1rem }
+.jv-ai .jv-ai__composer button { min-height:42px; font-weight:600; color:#03202a; background:#8be8e0 }
+.jv-ai .jv-agent { flex:none; max-height:38%; overflow:auto }
+.jv-welcome { text-align:center; display:grid; gap:10px; justify-items:center; color:#aed3e0 }
+.jv-welcome strong { font-size:1.25rem; color:#f1fbff }
+.jv-pulse { width:54px; aspect-ratio:1; border-radius:50%; border:1px solid #79ddfa; box-shadow:inset 4px 3px 13px #51e4ef90,0 0 26px #7cbdf149; background:radial-gradient(circle,#fff 2%,#6fe8ed 4%,#21648b 15%,#0d1d35 46%,#56cef5 49%,transparent 51%) }
+.jv-ai .jv-toggle { display:none }
+.jv-ai .jv-ai__alert { max-height:23%; overflow:auto }
+@container panel (max-width:620px) {
+ .jv-ai .jv-ai__workspace { grid-template-columns:minmax(0,1fr) }
+ .jv-ai .jv-toggle { display:block; font-size:.8rem }
+ .jv-ai .jv-side[data-visible=false],.jv-side[data-visible=true]+.jv-ai__thread { display:none }
+ .jv-side { border:0 }
+ .jv-ai .jv-ai__state { font-size:.76rem }
+}

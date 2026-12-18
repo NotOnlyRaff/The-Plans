@@ -33,8 +33,11 @@ export const providerNames: Record<AiConnection["provider"], string> = {
 /** Divide un flusso SSE in eventi: tollera blocchi spezzati fra più chunk. */
 export function createSseParser<T extends { type: string } = AiStreamEvent>(onEvent: (event: T) => void) {
   let buffer = "";
+  let pendingCR = false;
   return (chunk: string, final = false) => {
-    buffer += chunk.replace(/\r\n?/gu, "\n");
+    if (pendingCR) chunk = "\r" + chunk;
+    pendingCR = !final && chunk.endsWith("\r");
+    buffer += (pendingCR ? chunk.slice(0,-1) : chunk).replace(/\r\n?/gu, "\n");
     let index: number;
     while ((index = buffer.indexOf("\n\n")) >= 0) {
       emit(buffer.slice(0, index));
@@ -61,7 +64,11 @@ export async function streamMessage(conversationId: string, body: AiSendRequest,
     const error = await response.json().catch(() => undefined) as { message?: string; code?: string } | undefined;
     throw new RequestError(error?.message || "Servizio AI locale non disponibile.", response.status, error ?? {});
   }
-  const parse = createSseParser<AiStreamEvent | JarvisAgentEvent>(onEvent);
+  let terminal = false;
+  const parse = createSseParser<AiStreamEvent | JarvisAgentEvent>(event => {
+    if (event.type === "done" || event.type === "error") terminal = true;
+    onEvent(event);
+  });
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   for (;;) {
@@ -70,6 +77,7 @@ export async function streamMessage(conversationId: string, body: AiSendRequest,
     parse(decoder.decode(value, { stream: true }));
   }
   parse(decoder.decode(), true);
+  if (!terminal) throw Error("Connessione interrotta. Verifica la risposta nella cronologia prima di inviare di nuovo.");
 }
 
 export function newIdempotencyKey() {

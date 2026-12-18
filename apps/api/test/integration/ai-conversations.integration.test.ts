@@ -189,15 +189,19 @@ describe.skipIf(!url)("JARVIS · AI Gateway su PostgreSQL audit (simulatore e fe
     await req("POST", `/ai/connections/${a.id}/activate`);
     await send(conversation.id, "Con il primo");
     await req("POST", `/ai/connections/${b.id}/activate`);
-    await send(conversation.id, "Con il secondo");
+    expect((await send(conversation.id, "Con il secondo", {}, 409)).code).toBe("connection_mismatch");
+    const separate: AiConversation = await req("POST", "/ai/conversations", {}, 201);
+    expect((await send(separate.id, "Modello cambiato", { connectionId:b.id, model:"altro" }, 409)).code).toBe("model_changed");
+    await send(separate.id, "Con il secondo", {connectionId:b.id,model:"mock-bilanciato"});
+    expect((await req("GET", `/ai/conversations/${separate.id}`)).messages.map((m:AiMessage)=>m.connectionLabel)).toEqual([null,"Account due"]);
     const status: AiStatusResponse = await req("GET", "/ai/status");
     expect(status.connections.filter((c) => c.active).map((c) => c.id)).toEqual([b.id]);
     const messages = (await req("GET", `/ai/conversations/${conversation.id}`)).messages.filter((m: AiMessage) => m.role === "assistant");
-    expect(messages.map((m: AiMessage) => m.connectionLabel)).toEqual(["Account uno", "Account due"]);
-    // La conversazione non appartiene all'account: rimuovendolo (rimozione logica) i messaggi restano con l'etichetta storica.
+    expect(messages.map((m: AiMessage) => m.connectionLabel)).toEqual(["Account uno"]);
+    // Rimuovendo l'account (rimozione logica) i messaggi restano con l'etichetta storica.
     await req("DELETE", `/ai/connections/${a.id}`);
     const after = (await req("GET", `/ai/conversations/${conversation.id}`)).messages.filter((m: AiMessage) => m.role === "assistant");
-    expect(after.map((m: AiMessage) => m.connectionLabel)).toEqual(["Account uno", "Account due"]);
+    expect(after.map((m: AiMessage) => m.connectionLabel)).toEqual(["Account uno"]);
     expect((await req("GET", "/ai/status") as AiStatusResponse).connections.some((c) => c.id === a.id)).toBe(false);
     await req("POST", `/ai/connections/${a.id}/activate`, undefined, 404);
   });
