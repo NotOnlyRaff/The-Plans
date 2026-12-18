@@ -50,6 +50,11 @@ export type MissionOperation =
     parentId?: string | null;
     parentRef?: ProposalRef;
     checklist?: string[];
+    /**
+     * Sprint 08.4 · il mondo (`areaId`) è un'ipotesi di JARVIS, da mostrare come tale e facilmente correggibile.
+     * Solo presentazione: non è un campo della missione e non viene salvato.
+     */
+    areaAssumed?: boolean;
   }
   | {
     op: "update";
@@ -157,6 +162,30 @@ export interface AgentProposal {
   decidedAt: string | null;
   result: ProposalApplyResult | null;
   error: { code: string; message: string } | null;
+  /**
+   * Sprint 08.4 · risposta della conversazione accanto alla quale mostrare la bozza: quella che ha prodotto la revisione
+   * corrente o, se creata con un messaggio («crea le missioni»), la risposta a quel messaggio. Solo presentazione.
+   */
+  anchorMessageId?: string | null;
+}
+
+/** Sprint 08.4 · differenza leggibile fra due revisioni di una bozza di missioni (calcolata dal server). */
+export interface MissionDraftChange {
+  fromRevision: number;
+  toRevision: number;
+  added: string[];
+  removed: string[];
+  renamed: { from: string; to: string }[];
+  changed: string[];
+  /** Una frase breve: «Rimossa «Definire contenuti» · Modificata «Realizzare il sito»». */
+  summary: string;
+}
+
+/** Sprint 08.4 · bozza mostrata nella chat al momento dell'invio: lega «crea le missioni» alla revisione vista. */
+export interface ShownMissionDraft {
+  proposalId: string;
+  revision: number;
+  hash: string;
 }
 
 export interface ProposalConfirmRequest {

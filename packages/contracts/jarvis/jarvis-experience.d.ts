@@ -35,7 +35,7 @@ export interface JarvisProposalPreview {
 
 export interface JarvisProposal {
   id: string;
-  kind: "missions" | "planning" | "strategy";
+  kind: "missions" | "planning" | "strategy" | "world";
   status: "draft" | "awaiting_confirmation" | "applied" | "rejected" | "expired" | "failed";
   title: string;
   rationale: string;
@@ -49,9 +49,17 @@ export interface JarvisProposal {
   /** Sprint 06.5 · strategic proposals: operations, dependencies and parts that cannot be applied. */
   strategy?: import("./proposals.js").StrategyProposalPayload | null;
   origin?: "agent" | "suggestion" | "owner";
+  /** Sprint 08.4 · bozze di missioni: operazioni (albero), esito, conversazione e risposta accanto a cui mostrarle. */
+  operations?: import("./proposals.js").MissionOperation[] | null;
+  result?: import("./proposals.js").ProposalApplyResult | null;
+  conversationId?: string | null;
+  anchorMessageId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type JarvisAgentEvent = JarvisActivityEvent | JarvisSourcesEvent |
-  { type: "proposal"; v: 1; runId: string; proposal: Pick<JarvisProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] } } |
+  { type: "proposal"; v: 1; runId: string; proposal: Pick<JarvisProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] };
+    change?: import("./proposals.js").MissionDraftChange | null; result?: import("./proposals.js").ProposalApplyResult | null } |
   { type: "usage"; v: 1; runId: string; connectionId: string; callKind: "inference"; inputTokens: number | null; outputTokens: number | null; estimatedCostUsd: number | null; measured: boolean } |
   { type: "run"; v: 1; run: { id: string; status: string; stopReason: string | null }; message: unknown };

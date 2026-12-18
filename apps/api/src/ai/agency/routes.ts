@@ -6,7 +6,7 @@ import { readSetting, writeSetting } from "../store.js";
 import { listRuns, parseAgentSettings, readAgentSettings } from "./agent.js";
 import { listPermissions, setPermission } from "./permissions.js";
 import { capabilityProfile } from "./protocol.js";
-import { confirmProposal, createStrategyProposal, editProposal, getProposal, listOperations, listProposals, rejectProposal } from "./proposals.js";
+import { chatConfirmationPrefix, confirmProposal, createStrategyProposal, editProposal, getProposal, listOperations, listProposals, rejectProposal } from "./proposals.js";
 import { readDimensions, strategicAdvisor, strategicModes } from "./strategic.js";
 import { effectivePermissions } from "./permissions.js";
 import type { StrategicMode } from "@the-plan/contracts/agent";
@@ -53,6 +53,9 @@ export function registerAgencyRoutes(app: FastifyInstance, pool: Pool, runtime: 
   /** Conferma esplicita del proprietario: unica via verso le scritture canoniche. Un messaggio in chat non lo è mai. */
   app.post<Params>("/ai/proposals/:id/confirm", (request, reply) => respond(reply, async () => {
     await runtime.ready;
+    // Sprint 08.4 · le chiavi `chat-…` sono riservate alla conferma scritta nella chat (derivate dal messaggio dell'utente).
+    const confirmationKey = (request.body as { confirmationKey?: unknown } | null)?.confirmationKey;
+    if (typeof confirmationKey === "string" && confirmationKey.startsWith(chatConfirmationPrefix)) throw new AiError("invalid_confirmation", "Chiave di conferma riservata.", { httpStatus: 400 });
     return confirmProposal(pool, env(), parseUuid(request.params.id), request.body);
   }));
   app.post<Params>("/ai/proposals/:id/reject", (request, reply) => respond(reply, async () => { await runtime.ready; return rejectProposal(pool, env(), parseUuid(request.params.id), request.body); }));

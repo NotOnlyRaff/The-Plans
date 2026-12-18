@@ -9,35 +9,39 @@ const proposalState: Record<JarvisProposal["status"], string> = {
   rejected: "Rifiutata", expired: "Scaduta", failed: "Non applicata",
 };
 
-export function AgentExperience({ conversationId, events, refreshKey, onOpenMission }: {
-  conversationId: string | null;
-  events: JarvisAgentEvent[];
-  refreshKey: number;
-  onOpenMission: (taskId: string) => void;
-}) {
+/** Proposte lette in autonomia (Briefing): tutte le conversazioni, tutti i tipi. */
+export function ProposalFeed({ refreshKey, onOpenMission }: { refreshKey: number; onOpenMission: (taskId: string) => void }) {
   const [proposals, setProposals] = useState<JarvisProposal[]>([]);
   const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState("");
-  const [busyId, setBusyId] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    const params = new URLSearchParams({ limit: "20" });
-    if (conversationId) params.set("conversationId", conversationId);
-    try {
-      setProposals(await aiRequest<JarvisProposal[]>(`/ai/proposals?${params}`));
-      setUnavailable(false);
-    } catch { setUnavailable(true); }
-  }, [conversationId]);
-
+    try { setProposals(await aiRequest<JarvisProposal[]>("/ai/proposals?limit=20")); setUnavailable(false); }
+    catch { setUnavailable(true); }
+  }, []);
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ limit: "20" });
-    if (conversationId) params.set("conversationId", conversationId);
-    void aiRequest<JarvisProposal[]>(`/ai/proposals?${params}`).then(
+    void aiRequest<JarvisProposal[]>("/ai/proposals?limit=20").then(
       (items) => { if (active) { setProposals(items); setUnavailable(false); } },
       () => { if (active) setUnavailable(true); },
     );
     return () => { active = false; };
-  }, [conversationId, refreshKey]);
+  }, [refreshKey]);
+  return <AgentExperience events={[]} proposals={proposals} unavailable={unavailable} onRefresh={refresh} onOpenMission={onOpenMission} />;
+}
+
+/**
+ * Attività, fonti e proposte non di missioni (pianificazione, strategia, mondi). Sprint 08.4 · le proposte arrivano dalla chat,
+ * che le legge una volta per conversazione: le bozze di missioni sono schede nel flusso della conversazione, non qui.
+ */
+export function AgentExperience({ events, proposals, unavailable, onRefresh, onOpenMission }: {
+  events: JarvisAgentEvent[];
+  proposals: JarvisProposal[];
+  unavailable: boolean;
+  onRefresh: () => Promise<void>;
+  onOpenMission: (taskId: string) => void;
+}) {
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const refresh = onRefresh;
 
   async function confirm(proposal: JarvisProposal) {
     setBusyId(proposal.id); setError("");
@@ -68,7 +72,7 @@ export function AgentExperience({ conversationId, events, refreshKey, onOpenMiss
   const activity = events.filter((event): event is JarvisActivityEvent => event.type === "activity");
   const sources = events.filter((event): event is JarvisSourcesEvent => event.type === "sources");
   const latestSources = sources.at(-1);
-  if (!activity.length && !latestSources && !proposals.length && unavailable) return null;
+  if (unavailable && !activity.length && !latestSources) return <p className="jv-ai__detail" role="status">Proposte e bozze non caricate. <button type="button" className="jv-ai__link" onClick={() => void refresh()}>Riprova</button></p>;
   if (!activity.length && !latestSources && !proposals.length) return null;
 
   return <details className="jv-agent">

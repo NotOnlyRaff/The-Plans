@@ -10,7 +10,7 @@ import { listAreas, listWorldItems } from "../../mission/worldStore.js";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
 import { canShare } from "./permissions.js";
-import { createMissionProposal, createPlanningProposal, missionOperationsSchema } from "./proposals.js";
+import { conversationMissionDrafts, createMissionProposal, createPlanningProposal, missionOperationsSchema, reviseMissionProposal } from "./proposals.js";
 import { s, SchemaError, type Schema } from "./schema.js";
 
 /**
@@ -35,6 +35,10 @@ export interface ToolOutput {
   proposal?: AgentProposal | null;
   /** Sprint 06.5 · extra data categories really present in this result (e.g. economic parts of a dossier). */
   categories?: AgentDataCategory[];
+  /** Sprint 08.4 · revisione di una bozza: differenza rispetto alla revisione precedente. */
+  change?: import("@the-plan/contracts/proposals").MissionDraftChange | null;
+  /** Sprint 08.4 · tempo di validazione e anteprima (esecuzione di prova). */
+  previewMs?: number;
 }
 
 interface ToolDefinition<A> {
@@ -95,6 +99,20 @@ const rangeDays = (from: string, to: string, max: number) => {
 };
 
 const fmtSlot = (start: number, end: number) => ({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), minutes: Math.round((end - start) / 60000) });
+
+const missionOperationsDoc = "[{op:create, ref:$a, fields:{title, description? (risultato atteso), areaId?, priority?, estimatedMinutes? (stima), dueOn? (solo scadenze dette dall'utente), notes?}, parentRef?:$padre|parentId?, checklist?:[testo], areaAssumed?:true se il mondo è un'ipotesi} | {op:update, id, expectedVersion, fields:{…, status?, parentId?}} | {op:addDependency, task:id|$ref, dependsOn:id|$ref} | {op:addChecklist, task:id|$ref, items:[testo]}] (max 25)";
+
+/** Sprint 08.4 · due elenchi di operazioni descrivono lo stesso piano se hanno una missione padre con lo stesso titolo. */
+function sharesRoot(a: import("@the-plan/contracts/proposals").MissionOperation[], b: import("@the-plan/contracts/proposals").MissionOperation[]) {
+  const roots = (list: typeof a) => list.filter((op) => op.op === "create" && !op.parentRef && !op.parentId).map((op) => (op as { fields: { title: string } }).fields.title.trim().toLocaleLowerCase("it-IT"));
+  const left = new Set(roots(a));
+  return roots(b).some((title) => left.has(title));
+}
+
+/** Risultato restituito al modello per una bozza: identità, revisione e cosa è cambiato (mai l'intero albero di nuovo). */
+function draftResult(proposal: AgentProposal, change: string | null, note: string) {
+  return { draftId: proposal.id, revision: proposal.revision, status: proposal.status, ...(change ? { change } : {}), conflicts: proposal.conflicts, note };
+}
 
 const tools: ToolDefinition<unknown>[] = [
   define({
@@ -248,21 +266,44 @@ const tools: ToolDefinition<unknown>[] = [
   }),
   define({
     name: "proposals.missions",
-    description: "Prepara una proposta di creazione/modifica di missioni (gerarchie con riferimenti $ref, dipendenze, checklist). Validata con i servizi reali; NON scrive nulla: il proprietario conferma dall'interfaccia. Nessuna eliminazione.",
+    description: "Prepara una BOZZA di missioni (missione padre, sotto-missioni con $ref, checklist, dipendenze) o di modifiche a missioni esistenti. Validata con i servizi reali; NON scrive nulla: la bozza appare nella chat e il proprietario la crea. Nessuna eliminazione. Per cambiare una bozza già mostrata usa proposals.missions.revise.",
     category: "propose", permissions: ["propose.missions", "read.missions"], persistentEffects: "proposal-only", requiresConfirmation: true, modelCallable: true, maxResults: 25,
     params: s.object({
       title: s.string({ max: 200, min: 1 }), rationale: s.string({ max: 2000 }), operations: missionOperationsSchema,
       sourceIds: s.optional(s.array(s.uuid(), 20)),
     }),
     parameters: {
-      title: "titolo della proposta", rationale: "motivazione basata su fatti letti",
-      operations: "[{op:create, ref:$a, fields:{title, priority?, dueOn?, estimatedMinutes?, areaId?, notes?, status?}, parentId?|parentRef?, checklist?:[testo]} | {op:update, id, expectedVersion, fields:{…, status?, parentId?}} | {op:addDependency, task:id|$ref, dependsOn:id|$ref} | {op:addChecklist, task:id|$ref, items:[testo]}] (max 25)",
+      title: "titolo del piano (di solito quello della missione padre)", rationale: "ipotesi esplicite in una frase (può essere vuoto)",
+      operations: missionOperationsDoc,
       sourceIds: "uuid di import o missioni usate come fonti (facoltativo)",
     },
     async run(context, args: { title: string; rationale: string; operations: import("@the-plan/contracts/proposals").MissionOperation[]; sourceIds?: string[] }) {
       const sources = await sourceRefs(context.pool, context.environment, args.sourceIds ?? []);
-      const { proposal, duplicate } = await createMissionProposal(context.pool, { environment: context.environment, origin: "agent", conversationId: context.conversationId, runId: context.runId, connectionId: context.connectionId }, { title: args.title, rationale: args.rationale, operations: args.operations, sources });
-      return { data: { proposalId: proposal.id, status: proposal.status, revision: proposal.revision, duplicate, preview: proposal.preview.map((line) => line.text), conflicts: proposal.conflicts, note: "Proposta in attesa di conferma del proprietario: nulla è stato ancora modificato." }, sources, proposal };
+      // Sprint 08.4 · stesso piano (stessa missione padre) di una bozza già aperta in questa chat: nuova revisione, non una seconda scheda.
+      const same = context.conversationId ? (await conversationMissionDrafts(context.pool, context.environment, context.conversationId))
+        .filter((draft) => draft.status === "awaiting_confirmation" && sharesRoot(draft.operations ?? [], args.operations)) : [];
+      if (same.length === 1) {
+        const draft = same[0]!;
+        const revised = await reviseMissionProposal(context.pool, context.environment, draft.id, { revision: draft.revision, title: args.title, rationale: args.rationale, operations: args.operations }, { conversationId: context.conversationId, runId: context.runId });
+        return { data: draftResult(revised.proposal, revised.change?.summary ?? "Nessuna modifica", "Era già aperta una bozza per lo stesso piano: l'ho aggiornata invece di crearne una seconda."), sources, proposal: revised.proposal, change: revised.change, previewMs: revised.previewMs };
+      }
+      const { proposal, duplicate, previewMs } = await createMissionProposal(context.pool, { environment: context.environment, origin: "agent", conversationId: context.conversationId, runId: context.runId, connectionId: context.connectionId }, { title: args.title, rationale: args.rationale, operations: args.operations, sources });
+      return { data: { ...draftResult(proposal, null, "Bozza in attesa: nulla è stato ancora creato. La bozza è visibile nella chat sotto la tua risposta."), duplicate }, sources, proposal, previewMs };
+    },
+  }),
+  define({
+    name: "proposals.missions.revise",
+    description: "Aggiorna una bozza di missioni già mostrata in questa conversazione (stesso draftId, nuova revisione). Invia TUTTE le operazioni aggiornate, conservando i dettagli non coinvolti. NON scrive nulla.",
+    category: "propose", permissions: ["propose.missions", "read.missions"], persistentEffects: "proposal-only", requiresConfirmation: true, modelCallable: true, maxResults: 25,
+    params: s.object({
+      draftId: s.uuid(), revision: s.int(1, 2147483647),
+      title: s.optional(s.string({ max: 200, min: 1 })), rationale: s.optional(s.string({ max: 2000 })), operations: missionOperationsSchema,
+    }),
+    parameters: { draftId: "uuid della bozza (dall'elenco BOZZE)", revision: "revisione letta nell'elenco BOZZE", title: "facoltativo", rationale: "facoltativo", operations: "elenco completo aggiornato, stesso formato di proposals.missions" },
+    async run(context, args: { draftId: string; revision: number; title?: string; rationale?: string; operations: import("@the-plan/contracts/proposals").MissionOperation[] }) {
+      if (!context.conversationId) throw new AiError("invalid_arguments", "Nessuna conversazione: non c'è una bozza da aggiornare.", { httpStatus: 400 });
+      const revised = await reviseMissionProposal(context.pool, context.environment, args.draftId, { revision: args.revision, title: args.title, rationale: args.rationale, operations: args.operations }, { conversationId: context.conversationId, runId: context.runId });
+      return { data: draftResult(revised.proposal, revised.change?.summary ?? "Nessuna modifica: la bozza era già così.", "Bozza aggiornata: nulla è stato ancora creato."), sources: [], proposal: revised.proposal, change: revised.change, previewMs: revised.previewMs };
     },
   }),
   define({

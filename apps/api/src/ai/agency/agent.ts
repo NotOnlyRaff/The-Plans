@@ -15,6 +15,7 @@ import type { AgentDataCategory, AgentPermissionKey, StrategicRunOptions } from 
 import { strategicInstructions, toolsForMode } from "./strategic.js";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
 import { availableTools, invokeTool, type ToolResult } from "./tools.js";
+import { conversationMissionDrafts } from "./proposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -80,6 +81,8 @@ export async function listRuns(db: Db, environment: string, conversationId: stri
 
 export type AgentEvent =
   | { type: "delta"; text: string }
+  /** Sprint 08.4 · misure interne (non inoltrate al browser): tempo nel provider e nell'anteprima delle bozze. */
+  | { type: "metrics"; providerMs: number | null; previewMs: number | null; applyMs: number | null }
   | { type: "done"; message: AiMessage }
   | { type: "error"; message: AiMessage | null; code: string; text: string }
   | AgentStreamEvent;
@@ -132,6 +135,8 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
   let usage: TokenUsage | null;
   let rateLimit: Record<string, string> | null;
   let invocationSeq = 0;
+  let providerMs = 0;
+  let previewMs: number | null = null;
   const sharedSources: ProposalSourceRef[] = [];
 
   const finishRun = async () => {
@@ -216,7 +221,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       await assertWithinLimits(pool, connection);
       if (limits.maxRunEstimatedCostUsd !== null && connection.provider === "openai-api" && runCost >= limits.maxRunEstimatedCostUsd) { status = "limit_reached"; stopReason = "run_budget"; break; }
       const tools = toolsForMode(availableTools(permissions), input.strategic ?? null);
-      const instructions = agentInstructions(persona.instructions, tools, today()) + strategicInstructions(input.strategic ?? null);
+      // Sprint 08.4 · bozze di missioni di questa conversazione: solo se il modello può prepararle (lettura e condivisione delle missioni).
+      const drafts = tools.some((tool) => tool.name === "proposals.missions") ? await conversationMissionDrafts(pool, environment, conversationId) : [];
+      if (drafts.length) sentCategories.add("missions");
+      const instructions = agentInstructions(persona.instructions, tools, today(), drafts) + strategicInstructions(input.strategic ?? null);
 
       yield { type: "activity", v: 1, runId, kind: "generation", status: "started", label: generativeCalls ? "Nuovo passaggio del modello" : "Generazione" };
       const filter = new ActionStreamFilter();
@@ -224,6 +232,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       let stepVisible = "";
       usage = null; rateLimit = null;
       generativeCalls++;
+      const providerStarted = performance.now();
       try {
         for await (const event of provider.stream({ connection: toRecord(connection), model, instructions, input: [...turns], reasoningEffort: effort, preflight: async () => { await revalidateEgress(); } }, signal)) {
           if (event.type === "delta") {
@@ -239,6 +248,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         const tail = filter.end();
         if (tail) { const text = (stepVisible ? "" : separator) + tail; stepVisible += tail; content += text; yield { type: "delta", text }; }
       } finally {
+        providerMs += performance.now() - providerStarted;
         const cost = settings.priceList && connection.provider === "openai-api" ? estimateCost(settings.priceList, model, usage) : null;
         runCost += cost ?? 0;
         await recordUsage(pool, { connectionId: connection.id, connectionLabel: connection.label, provider: connection.provider, model, conversationId, messageId: assistantMessage.id, outcome: "step", usage, rateLimit, priceList: settings.priceList, callKind: "inference", runId }).catch(() => undefined);
@@ -281,7 +291,9 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         if (result.output?.sources.length) sharedSources.push(...result.output.sources);
         if (result.output?.proposal) {
           const proposal = result.output.proposal;
-          yield { type: "proposal", v: 1, runId, proposal: { id: proposal.id, kind: proposal.kind, status: proposal.status, title: proposal.title, revision: proposal.revision, hash: proposal.hash, preview: proposal.preview, expiresAt: proposal.expiresAt, entities: proposal.preview.map((line) => line.targetId ?? line.ref ?? "").filter(Boolean) } };
+          if (result.output.previewMs !== undefined) previewMs = (previewMs ?? 0) + result.output.previewMs;
+          yield { type: "proposal", v: 1, runId, proposal: { id: proposal.id, kind: proposal.kind, status: proposal.status, title: proposal.title, revision: proposal.revision, hash: proposal.hash, preview: proposal.preview, expiresAt: proposal.expiresAt, entities: proposal.preview.map((line) => line.targetId ?? line.ref ?? "").filter(Boolean) },
+            ...(result.output.change !== undefined ? { change: result.output.change } : {}) };
         }
         // Il risultato torna al modello solo se ogni categoria che contiene è ancora condivisibile con questa connessione.
         const shareable = result.categories.every((category) => canShare(current, category));
@@ -311,6 +323,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     await updateConnection(pool, connection.id, { lastUsedAt: new Date(), ...(connection.status !== "connected" ? { status: "connected" as const, statusDetail: null } : {}) });
     const run = await finishRun();
     const message = (await readMessage(pool, assistantMessage.id))!;
+    yield { type: "metrics", providerMs: generativeCalls ? Math.round(providerMs) : null, previewMs, applyMs: null };
     yield { type: "run", v: 1, run, message };
     yield { type: "done", message };
   } catch (error) {

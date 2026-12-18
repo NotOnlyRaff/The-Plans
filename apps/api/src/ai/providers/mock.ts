@@ -14,6 +14,9 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * Sprint 05.7 · demo e collaudo dell'interfaccia: #mock:propose <titolo> (proposta di missione con due sottotask, nessuna scrittura)
  * e #mock:search <testo> (lettura missions.search, poi risposta). Sono azioni simulate, chiaramente etichettate.
  * Sprint 06.5 · #mock:strategy, #mock:economy, #mock:dossier <id>, #mock:strategic-propose <titolo>.
+ * Sprint 08.4 · progettazione in conversazione (`simulatedPlanner`): poche frasi naturali riconosciute per collaudare la chat
+ * («creami un piano per un sito portfolio», «unisci le ultime due», «i contenuti sono già pronti»…). Legge le bozze SOLO dalle
+ * istruzioni ricevute, come un modello reale; ogni risposta è etichettata «[Simulatore]».
  */
 export class MockProvider implements AiProvider {
   readonly id = "mock" as const;
@@ -55,7 +58,7 @@ export class MockProvider implements AiProvider {
     if (!this.models.some((model) => model.id === request.model)) throw planError("model_not_found", 404);
     const scripted = this.script.shift() ?? (toolResult
       ? simulatedSearchResult(last)
-      : scriptedCommand(command, last));
+      : scriptedCommand(command, last) ?? (command ? undefined : simulatedPlanner(last, request.instructions)));
     const words = scripted !== undefined
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
       : `Risposta simulata (mock) a: ${last.replace(/#mock:[a-z-]+/gu, "").trim() || "messaggio vuoto"}`.split(" ");
@@ -185,4 +188,142 @@ function simulatedSearchResult(turn: string) {
   } catch {
     return "[Simulatore] Risultati incompleti. Restringi la ricerca.";
   }
+}
+
+type PlanOp = { op: string; ref?: string; parentRef?: string; parentId?: string | null; fields?: Record<string, unknown>; checklist?: string[]; areaAssumed?: boolean; task?: string; dependsOn?: string; items?: string[] };
+type Draft = { draftId: string; revision: number; status: string; title: string; operations: PlanOp[] };
+
+const numberWords: Record<string, number> = { "un'": 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 };
+const ordinals: Record<string, number> = { prima: 0, primo: 0, seconda: 1, secondo: 1, terza: 2, terzo: 2, quarta: 3, quarto: 3, quinta: 4, quinto: 4 };
+
+/** Sprint 08.4 · bozze passate nelle istruzioni (righe `BOZZA {...}`), la più recente per prima. */
+function draftsFrom(instructions: string): Draft[] {
+  return instructions.split("\n").filter((line) => line.startsWith("BOZZA {")).flatMap((line) => {
+    try { return [JSON.parse(line.slice(6)) as Draft]; } catch { return []; }
+  });
+}
+
+const actionBlock = (tool: string, args: object) => `\n\`\`\`jarvis-action\n${JSON.stringify({ tool, args })}\n\`\`\`\n`;
+
+function portfolioPlan(): { title: string; rationale: string; operations: PlanOp[] } {
+  return {
+    title: "Sito portfolio online",
+    rationale: "Ipotesi: portfolio personale statico, non un e-commerce. Mondo Lavoro ipotizzato.",
+    operations: [
+      { op: "create", ref: "$sito", areaAssumed: true, fields: { title: "Sito portfolio online", description: "Un portfolio pubblicato online che presenta i progetti migliori.", areaId: "lavoro", priority: "HIGH" } },
+      { op: "create", ref: "$contenuti", parentRef: "$sito", fields: { title: "Definire contenuti", description: "Testi, immagini e progetti scelti e pronti da pubblicare.", areaId: "lavoro", priority: "HIGH", estimatedMinutes: 180 }, checklist: ["Scegliere 4–6 progetti", "Scrivere la presentazione"] },
+      { op: "create", ref: "$realizza", parentRef: "$sito", fields: { title: "Realizzare il sito", description: "Sito completo in locale, con tutte le pagine.", areaId: "lavoro", priority: "MEDIUM", estimatedMinutes: 480 } },
+      { op: "create", ref: "$pubblica", parentRef: "$sito", fields: { title: "Verificare e pubblicare", description: "Sito online, controllato su desktop e telefono.", areaId: "lavoro", priority: "MEDIUM", estimatedMinutes: 120 }, checklist: ["Controllare il modulo contatti", "Provare il sito su telefono", "Collegare il dominio"] },
+      { op: "addDependency", task: "$realizza", dependsOn: "$contenuti" },
+      { op: "addDependency", task: "$pubblica", dependsOn: "$realizza" },
+    ],
+  };
+}
+
+function genericPlan(topic: string): { title: string; rationale: string; operations: PlanOp[] } {
+  const title = (topic.charAt(0).toUpperCase() + topic.slice(1)).slice(0, 120);
+  return {
+    title, rationale: "Bozza generica del simulatore: struttura minima da correggere a parole.",
+    operations: [
+      { op: "create", ref: "$piano", fields: { title, description: `Obiettivo «${title}» raggiunto e verificato.`, priority: "MEDIUM" } },
+      { op: "create", ref: "$definire", parentRef: "$piano", fields: { title: "Definire l'obiettivo", estimatedMinutes: 60 } },
+      { op: "create", ref: "$fare", parentRef: "$piano", fields: { title: "Realizzare il lavoro", estimatedMinutes: 240 } },
+      { op: "create", ref: "$verificare", parentRef: "$piano", fields: { title: "Verificare il risultato", estimatedMinutes: 60 } },
+    ],
+  };
+}
+
+function childrenOf(draft: Draft) {
+  const root = draft.operations.find((op) => op.op === "create" && !op.parentRef && !op.parentId);
+  return { root, children: draft.operations.filter((op) => op.op === "create" && op.parentRef === root?.ref) };
+}
+
+function withoutTask(operations: PlanOp[], ref: string, replacement: string | null) {
+  const next: PlanOp[] = [];
+  const seen = new Set<string>();
+  for (const op of operations) {
+    if (op.op === "create" && op.ref === ref) continue;
+    if (op.op === "addDependency") {
+      const task = op.task === ref ? replacement : op.task;
+      const dependsOn = op.dependsOn === ref ? replacement : op.dependsOn;
+      if (!task || !dependsOn || task === dependsOn) continue;
+      const key = `${task}>${dependsOn}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      next.push({ ...op, task, dependsOn });
+      continue;
+    }
+    if (op.op === "addChecklist" && op.task === ref) { if (replacement) next.push({ ...op, task: replacement }); continue; }
+    next.push(op);
+  }
+  return next;
+}
+
+function revise(draft: Draft, operations: PlanOp[], text: string) {
+  return `[Simulatore] ${text}${actionBlock("proposals.missions.revise", { draftId: draft.draftId, revision: draft.revision, operations })}`;
+}
+
+/** Sprint 08.4 · progettazione simulata: esplorazione, bozza, revisioni a parole, negazioni e ipotesi. Mai una scrittura. */
+function simulatedPlanner(last: string, instructions: string): string | undefined {
+  const text = last.trim();
+  const lower = text.toLocaleLowerCase("it-IT");
+  const drafts = draftsFrom(instructions).filter((draft) => draft.status === "confermabile");
+  const draft = drafts[0];
+  if (/\bnon creare\b|\bnon crearle\b|\bnon ancora\b/u.test(lower)) return "[Simulatore] D'accordo: non creo nulla. La bozza resta qui finché ti serve.";
+  if (/\bse ti dicessi\b|\bse scrivessi\b/u.test(lower)) return "[Simulatore] Se me lo chiedessi davvero, THE PLAN creerebbe esattamente la bozza mostrata. Per ora non ho creato nulla.";
+  if (/sto cercando di capire|sto pensando|non so come/u.test(lower)) {
+    return "[Simulatore] Ragioniamoci insieme. Una sola domanda, perché cambia il piano: quanto tempo a settimana puoi dedicarci davvero? Intanto non preparo nessuna bozza.";
+  }
+  const direct = /\b(?:crea(?:mi)?|preparami|fammi|organizzami|progettami) (?:un )?piano (?:per|di) (?:fare |realizzare |creare )?(.+)$/u.exec(lower);
+  if (direct) {
+    const topic = direct[1]!.replace(/[.!?]+$/u, "").trim();
+    const plan = /portfolio|sito/u.test(topic) ? portfolioPlan() : genericPlan(topic);
+    const intro = /portfolio|sito/u.test(topic)
+      ? "Ti propongo tre risultati distinti: contenuti, realizzazione, verifica e pubblicazione. Ho ipotizzato un portfolio personale (non un e-commerce) nel mondo Lavoro: correggimi se serve."
+      : "Ecco una prima suddivisione, facile da correggere a parole.";
+    return `[Simulatore] ${intro}${actionBlock("proposals.missions", plan)}`;
+  }
+  if (!draft) {
+    // «Crea le missioni» senza una bozza mostrata: prima si presenta il piano (THE PLAN non ha applicato nulla).
+    if (/\bcrea(?:le)?\b.*\bmission/u.test(lower)) return "[Simulatore] Non c'è ancora una bozza da creare in questa conversazione: dimmi l'obiettivo e ti preparo prima il piano.";
+    return undefined;
+  }
+  const { children } = childrenOf(draft);
+  if (/unisci (?:le )?ultime due/u.test(lower) && children.length >= 2) {
+    const [a, b] = children.slice(-2) as [PlanOp, PlanOp];
+    const fa = a.fields ?? {}; const fb = b.fields ?? {};
+    const minutes = (Number(fa.estimatedMinutes) || 0) + (Number(fb.estimatedMinutes) || 0);
+    const merged: PlanOp = { ...a, fields: { ...fa, title: `${String(fa.title)} e ${String(fb.title).charAt(0).toLowerCase()}${String(fb.title).slice(1)}`, ...(minutes ? { estimatedMinutes: minutes } : {}) }, checklist: [...(a.checklist ?? []), ...(b.checklist ?? [])].slice(0, 20) };
+    if (!merged.checklist?.length) delete merged.checklist;
+    const operations = withoutTask(draft.operations.map((op) => op === a ? merged : op), b.ref!, a.ref!);
+    return revise(draft, operations, `Ho unito «${String(fa.title)}» e «${String(fb.title)}» in una sola sotto-missione, con le loro checklist.`);
+  }
+  if (/contenuti (?:sono )?già pronti|già pronti i contenuti/u.test(lower)) {
+    const done = children.find((op) => /contenut/iu.test(String(op.fields?.title)));
+    if (!done) return "[Simulatore] Nella bozza non c'è una parte sui contenuti: resta com'è.";
+    return revise(draft, withoutTask(draft.operations, done.ref!, null), `Bene: tolgo «${String(done.fields?.title)}», resta il lavoro su realizzazione e pubblicazione.`);
+  }
+  const hours = /\bsolo (\d+|un'|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci) or[ae]\b/u.exec(lower);
+  if (hours) {
+    const estimate = children.reduce((sum, op) => sum + (Number(op.fields?.estimatedMinutes) || 0), 0);
+    const available = numberWords[hours[1]!] ?? Number(hours[1]);
+    return `[Simulatore] Hai ${available} ${available === 1 ? "ora" : "ore"} a disposizione, mentre la mia stima è di circa ${Math.round(estimate / 60)} ore: sono due cose diverse. Propongo di ridurre il perimetro (per esempio una sola pagina con tre progetti). Vuoi che aggiorni la bozza?`;
+  }
+  const remove = /\b(?:togli|rimuovi|elimina) la (prima|seconda|terza|quarta|quinta)\b/u.exec(lower);
+  if (remove) {
+    const target = children[ordinals[remove[1]!]!];
+    if (!target) return "[Simulatore] Non trovo quella sotto-missione nella bozza.";
+    return revise(draft, withoutTask(draft.operations, target.ref!, null), `Ho tolto «${String(target.fields?.title)}».`);
+  }
+  const rename = /\b(?:cambia|rinomina|modifica) la (prima|seconda|terza|quarta|quinta)(?: (?:in|con) ([^,.]+?))?(?: e poi (crea|creale|crea tutto).*)?$/u.exec(lower);
+  if (rename) {
+    const target = children[ordinals[rename[1]!]!];
+    if (!target) return "[Simulatore] Non trovo quella sotto-missione nella bozza.";
+    const original = text.slice(rename.index).match(/ (?:in|con) ([^,.]+?)(?: e poi .*)?$/iu)?.[1]?.trim();
+    const title = original ? original.charAt(0).toUpperCase() + original.slice(1) : `${String(target.fields?.title)} (rivista)`;
+    const operations = draft.operations.map((op) => op === target ? { ...op, fields: { ...op.fields, title } } : op);
+    const then = rename[3] ? " Prima di creare guarda la versione aggiornata: quando va bene scrivi «crea le missioni»." : "";
+    return revise(draft, operations, `Ho cambiato «${String(target.fields?.title)}» in «${title}».${then}`);
+  }
+  return undefined;
 }

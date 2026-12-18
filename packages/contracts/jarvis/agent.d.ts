@@ -131,7 +131,11 @@ export interface AgentCapabilityProfile {
 export type AgentStreamEvent =
   | { type: "activity"; v: 1; runId: string; kind: "context" | "tool" | "generation" | "limit"; status: "started" | "completed" | "denied" | "failed" | "limit_reached"; label: string; tool?: string }
   | { type: "sources"; v: 1; runId: string; sources: ProposalSourceRef[]; contextSources: { kind: string; id: string; revision: string | null }[] }
-  | { type: "proposal"; v: 1; runId: string; proposal: Pick<AgentProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] } }
+  | { type: "proposal"; v: 1; runId: string; proposal: Pick<AgentProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] };
+    /** Sprint 08.4 · revisione di una bozza: cosa è cambiato rispetto alla revisione precedente. */
+    change?: import("./proposals.js").MissionDraftChange | null;
+    /** Sprint 08.4 · bozza creata da un messaggio («crea le missioni»): esito verificato dal server. */
+    result?: import("./proposals.js").ProposalApplyResult | null }
   | { type: "usage"; v: 1; runId: string; connectionId: string; callKind: "inference"; inputTokens: number | null; outputTokens: number | null; estimatedCostUsd: number | null; measured: boolean }
   | { type: "run"; v: 1; run: AgentRun; message: AiMessage | null };
 
