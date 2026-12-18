@@ -6,6 +6,7 @@ import { leaveEditor } from "../../missions/draftGuard";
 import { projectionRouteTask, returnFromProjection, takeProjectionRequest } from "../../missions/navigationContext";
 import { replaceRoute } from "../../missions/useGuardedRoute";
 import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge";
+import "./plancia.css";
 import { CommandDock } from "./CommandDock";
 import { OrbitalField } from "./OrbitalField";
 import { ProjectionContent, ProjectionFrame, projectionMeta, type TimePeriod } from "./Projections";
@@ -110,10 +111,10 @@ export function HolographicCenter({
   useEffect(() => {
     if (!open) return;
     function onWindowKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || resetRef.current?.open) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role='listbox']")) return;
       if (event.target instanceof Element) {
         if (event.target.closest(".mic-pill-wrap[data-open='true']")) return;
-        if (event.target.closest(".cc-architect") && event.target.matches("input, select, textarea")) return;
+
       }
       event.preventDefault();
       event.stopPropagation();
@@ -242,7 +243,7 @@ export function HolographicCenter({
             title="Torna all'Universo"
           >
             <span className="cc-topbar__orb" aria-hidden="true" />
-            <span className="cc-topbar__brand">THE PLAN <span className="cc-topbar__slash">//</span> CORE HUD</span>
+            <span className="cc-topbar__brand">THE PLAN</span>
           </button>
           {globalStats && (
             <span className="cc-topbar__stat" aria-label={`${globalStats.totalActive} missioni attive`}>
@@ -252,6 +253,10 @@ export function HolographicCenter({
           )}
         </div>
 
+        {compact && Object.keys(layout.missions).length > 0 && <select className="cc-stack" value={layout.active?.startsWith("mission:") ? layout.active : ""} aria-label="Dossier aperti" onChange={event => openProjection(event.target.value as ProjectionId)}>
+          <option value="" disabled>Dossier ({Object.keys(layout.missions).length})</option>
+          {Object.entries(layout.missions).map(([id, win]) => <option key={id} value={missionProjectionId(id)}>{win.title ?? "Missione"}</option>)}
+        </select>}
         <button
           type="button"
           className="cc-topbar__close"

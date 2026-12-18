@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import coreTexture from "../assets/reactor-core.jpg";
-import { Icon } from "./Icon";
+import { Pause, Play, SkipForward, BookOpen } from "lucide-react";
 import { ReactorHud } from "./ReactorHud";
 import { PrincipleDialog } from "./ReactorPanels";
-import { ReactorPrinciple } from "./ReactorPrinciple";
+import { dayPreview } from "./preview";
+import "./core.css";
 import { usePrincipleSequence } from "./usePrincipleSequence";
 import {plusDay,romeDate,clock} from "../temporal/dates";
 import type { CalendarRange, GlobalTaskStats, TaskSummary } from "@the-plan/contracts";
@@ -12,51 +13,50 @@ import { readingTime } from "./principleClock";
 
 export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { active: boolean; expanded: boolean; onToggle: (expanded: boolean) => void; stats?: GlobalTaskStats; dataStatus: "loading" | "error" | "ready" }) {
   const [reading, setReading] = useState(false);
-  const [hovering, setHovering] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [touching, setTouching] = useState(false);
-  const [mode, setMode] = useState<"principle" | "active" | "completed" | "today">("principle");
-  const [visibleMode, setVisibleMode] = useState<"principle" | "active" | "completed" | "today">("principle");
-  const nextOperational = useRef<"active" | "completed" | "today">("active");
+  const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const [mode, setMode] = useState<"today" | "active" | "principle">("today");
+  const [today, setToday] = useState(romeDate);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const wasExpanded = useRef(false);
-  const { quote, phase, locked, toggleLock, seek } = usePrincipleSequence(
-    !active || expanded || mode !== "principle" || reading || hovering || focused || touching,
-  );
-  const seekRef = useRef(seek);
-  useEffect(() => { seekRef.current = seek; }, [seek]);
-  const activePreview = useMissionData<TaskSummary[]>(active && !expanded ? "/tasks/preview?state=active" : null);
-  const today=romeDate();
-  const temporal=useMissionData<CalendarRange>(active&&!expanded?"/calendar?from="+today+"&to="+plusDay(today,1):null);
-  const todayItems=[
-    ...(temporal.data?.blocks.map(b=>({id:b.id,title:b.taskTitle,start:b.startsAt}))??[]),
-    ...(temporal.data?.events.map(e=>({id:e.id,title:e.title,start:e.startsAt}))??[]),
-    ...(temporal.data?.occurrences.filter(o=>o.scheduledDate===today&&!temporal.data?.blocks.some(b=>b.occurrenceKey===o.key&&b.taskId===o.taskId)).map(o=>({id:o.taskId+o.key,title:o.taskTitle,start:o.scheduledAt}))??[]),
-  ];
-  const completedPreview = useMissionData<TaskSummary[]>(active && !expanded ? "/tasks/preview?state=completed" : null);
-
+  const visible = active && !expanded && !hidden;
+  // The operational carousel controls dwell. Leave quote selection, history and pinning to the canonical sequence.
+  const { quote, locked, toggleLock, seek, reducedMotion } = usePrincipleSequence(true);
+  const preview = useMissionData<TaskSummary[]>(visible ? "/tasks/preview?state=active" : null);
+  const calendar = useMissionData<CalendarRange>(visible ? "/calendar?from="+today+"&to="+plusDay(today,1) : null);
+  const items = dayPreview(calendar.data, today);
+  const view = mode === "today" && calendar.data && !items.length ? "active" : mode;
+  const [manualPlay, setManualPlay] = useState(false);
+  const frozen = paused || locked || (reducedMotion && !manualPlay);
+  const [cycle, setCycle] = useState(0);
+  const length = Math.max(7000, readingTime(quote?.text ?? "") - 2000);
   useEffect(() => {
-    if (mode === visibleMode) return;
-    const timer = window.setTimeout(() => setVisibleMode(mode), 950);
-    return () => window.clearTimeout(timer);
-  }, [mode, visibleMode]);
-
+    const update = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
   useEffect(() => {
-    if (!active || expanded || reading || hovering || focused || touching || locked ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
+    if (!visible) return;
+    const id = window.setInterval(() => setToday(romeDate()), 30000);
+    return () => window.clearInterval(id);
+  }, [visible]);
+  useEffect(() => {
+    if (!visible || frozen || reading || calendar.loading) return;
     const timer = window.setTimeout(() => {
-      if (mode === "principle") {
-        setMode(nextOperational.current);
-        nextOperational.current = nextOperational.current === "active" ? "today" : nextOperational.current === "today" ? "completed" : "active";
-      } else {
-        seekRef.current("next");
-        setMode("principle");
-      }
-    }, mode === "principle" ? readingTime(quote?.text ?? "") + 1800 : 12000);
+      if (view === "principle") { setCycle(n => n + 1); setMode("today"); }
+      else setMode(view === "today" ? "active" : "principle");
+    }, view === "principle" ? length : view === "active" && !items.length ? 28000 : 14000);
     return () => window.clearTimeout(timer);
-  }, [active, expanded, reading, hovering, focused, touching, locked, mode, quote?.text]);
-
+  }, [visible, frozen, reading, calendar.loading, view, length, items.length]);
+  const lastCycle = useRef(0);
+  useEffect(() => {
+    if (lastCycle.current !== cycle) { lastCycle.current = cycle; seek("next"); }
+  }, [cycle, seek]);
+  function next() {
+    if (view === "principle") setCycle(n => n + 1);
+    setMode(view === "today" ? "active" : view === "active" ? "principle" : "today");
+  }
   useEffect(() => {
     if (!active) {
       dialogRef.current?.close();
@@ -70,12 +70,7 @@ export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { act
   }, [expanded, active]);
 
   return (
-    <section className="reactor" aria-label="Reattore" onKeyDown={(event) => {
-      if (expanded && event.key === "Escape") {
-        event.preventDefault();
-        onToggle(false);
-      }
-    }}>
+    <section data-running={visible && !frozen} className="reactor" aria-label="Reattore">
       <div className="reactor-stage" id="reactor-core" data-expanded={expanded}>
         <ReactorHud />
         <div className="reactor-sphere">
@@ -83,50 +78,26 @@ export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { act
           <div className="reactor-sphere__energy" aria-hidden="true">
             <img width={1024} height={1024} src={coreTexture} alt="" decoding="async" />
           </div>
-          {!expanded && (
-            <button
-              ref={toggleRef}
-              className="reactor-toggle"
-              type="button"
-              aria-expanded={false}
-              aria-controls="holographic-workspace"
-              onClick={() => onToggle(true)}
-            >
-              <span>Apri reattore <Icon name="expand" size={14} /></span>
-            </button>
-          )}
-          <ReactorPrinciple
-            quote={quote}
-            phase={phase}
-            hidden={expanded || mode !== "principle" || visibleMode !== "principle"}
-            locked={locked}
-            onRead={() => {
-              dialogRef.current?.showModal();
-              setReading(true);
-            }}
-            onToggleLock={toggleLock}
-            onSeek={seek}
-            onHover={setHovering}
-            onFocus={setFocused}
-            onTouch={setTouching}
-          />
-          {!expanded && visibleMode !== "principle" && <div className="reactor-sphere__missions" data-exiting={mode !== visibleMode} role="status" onPointerEnter={() => setHovering(true)} onPointerLeave={() => setHovering(false)} onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
-            <p className="reactor-sphere__missions-label">{visibleMode==="today"?"OGGI · PIANIFICAZIONE":visibleMode === "active" ? "MISSIONI ATTIVE" : "MISSIONI COMPLETATE"}</p>
-            {visibleMode==="today"?<>
-              {temporal.error?<p>Calendario non disponibile</p>:temporal.loading?<p>Caricamento…</p>:<>
-                <strong>{todayItems.length}</strong>
-                <p>Sessioni e impegni previsti</p>
-                <ul>{todayItems.slice(0,2).map(i=><li key={i.id}>{i.start?clock(i.start)+" · ":""}{i.title}</li>)}</ul>
-                <a href={"#/calendar?date="+today}>Apri Temporal Command</a>
+          {!expanded && <>
+            <button type="button" className="reactor-toggle" ref={toggleRef} aria-label="Apri reattore" aria-controls="holographic-workspace" aria-expanded={false} onClick={() => onToggle(true)} />
+            <div className="core-readout" key={view}>
+              {view === "principle" ? <q data-long={(quote?.text.length ?? 0) > 105}>{quote?.text}</q> : <>
+                <b>{view === "today" ? "TODAY" : "ACTIVE"}</b>
+                {view === "today" ? calendar.error ? <p>Calendario non disponibile</p> : calendar.loading ? <p>Caricamento…</p> :
+                  <ul>{items.slice(0,3).map(i => <li key={i.key}>{i.at && <time>{clock(i.at)}</time>}{i.title}</li>)}</ul> :
+                  dataStatus === "error" || preview.error ? <p>Missioni non disponibili</p> : !stats || preview.loading ? <p>Caricamento…</p> :
+                  <><strong>{stats.totalActive}</strong>{stats.totalActive ? <ul aria-label="Per importanza e priorità">{preview.data?.map(t => <li key={t.id}>{t.title}</li>)}</ul> : <p>Nessuna missione attiva</p>}</>}
               </>}
-            </>:<>            <strong>{dataStatus === "ready" && stats ? visibleMode === "active" ? stats.totalActive : stats.totalCompleted : "—"}</strong>
-            {dataStatus === "error" ? <p>Dati non disponibili</p> : dataStatus === "loading" ? <p>Caricamento…</p> : (visibleMode === "active" ? activePreview : completedPreview).error ? <p>Anteprima non disponibile</p> :
-              (visibleMode === "active" ? activePreview : completedPreview).data?.length ? <ul>
-                {(visibleMode === "active" ? activePreview : completedPreview).data?.map((task) => <li key={task.id}><a href={`#/task/${task.id}`} onClick={(event) => event.stopPropagation()}>{task.title}</a></li>)}
-              </ul> : <p>{visibleMode === "active" ? "Nessuna missione attiva" : "Nessuna missione completata"}</p>}
-            </>}
-            <button type="button" className="reactor-sphere__pause" aria-pressed={locked} onClick={toggleLock}>{locked ? "Riprendi" : "Pausa"}</button>
-          </div>}
+            </div>
+            <div className="core-controls">
+              <button type="button" aria-label={frozen ? "Riprendi rotazione" : "Pausa rotazione"} onClick={() => {
+                if (locked) toggleLock();
+                setManualPlay(frozen); setPaused(!frozen);
+              }}>{frozen ? <Play/> : <Pause/>}</button>
+              {view === "principle" && <button type="button" aria-label="Leggi principio e fonte" onClick={() => {dialogRef.current?.showModal();setReading(true);}}><BookOpen/></button>}
+              <button aria-label="Vista successiva" type="button" onClick={next}><SkipForward/></button>
+            </div>
+          </>}
         </div>
       </div>
       {quote && <PrincipleDialog principle={quote.principle} dialogRef={dialogRef} onClose={() => setReading(false)} />}

@@ -1,0 +1,26 @@
+.reactor .reactor-sphere { container-type:inline-size; transition:scale .32s, box-shadow .32s }
+.reactor .reactor-toggle { z-index:5; cursor:pointer; background:transparent; border:0 }
+.reactor .reactor-toggle:focus-visible { outline:3px solid #beeaff }
+.core-readout { position:absolute; inset:8%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:3cqw; border-radius:50%; background:radial-gradient(#040f21ed 25%,#031021b3 58%,transparent 71%); pointer-events:none; font:500 clamp(12px,4.7cqw,20px)/1.35 "Segoe UI",sans-serif; color:#f2fbff; text-shadow:0 2px 6px #000 }
+.core-readout b { font:600 4cqw/1.1 monospace; letter-spacing:.28em; color:#8ee9ff }
+.core-readout b::after { content:""; display:block; height:1px; margin:2.2cqw auto 0; width:12cqw; background:linear-gradient(90deg,transparent,#82eaff,transparent) }
+.core-readout strong { font:400 12cqw/.85 "Segoe UI",sans-serif }
+.core-readout ul { list-style:none; margin:0; padding:0; width:80%; display:grid; gap:1.6cqw }
+.core-readout li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.core-readout li:first-child:last-child { white-space:normal; text-wrap:balance; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; font-size:1.18em }
+.core-readout time { color:#97e3ff; font-variant-numeric:tabular-nums; margin-right:1.6cqw }
+.core-readout q { font:italic 5.2cqw/1.35 Georgia,serif; text-wrap:balance; width:83% }
+.core-readout q[data-long=true] { font-size:4.15cqw }
+.core-controls { position:absolute; bottom:5%; left:50%; translate:-50%; display:flex; z-index:6; border-radius:2rem; background:#051326be }
+.core-controls button { display:grid; place-items:center; border-radius:50%; width:clamp(32px,11cqw,44px); aspect-ratio:1; color:#b6dfef; cursor:pointer }
+.core-controls svg { width:14px }
+.core-controls button:is(:hover,:focus-visible) { background:#234f66; outline:1px solid #99f5ff }
+.reactor-sphere:has(.reactor-toggle:is(:hover,:active,:focus-visible)) { box-shadow:inset 0 0 20px #9df9ff9c,0 0 38px #359dcb6e }
+.reactor[data-running=false] *, .reactor[data-running=false] *::before { animation-play-state:paused!important }
+@media(prefers-reduced-motion:no-preference) {
+ .reactor-sphere:has(.reactor-toggle:hover) { scale:1.035 }
+ .reactor-sphere:has(.reactor-toggle:active) { scale:.985 }
+ .reactor-stage:has(.reactor-toggle:hover) .reactor-rings { scale:1.055; filter:brightness(1.35); transition:scale .38s,filter .3s }
+ .core-readout { animation:core-arrive .36s ease-out }
+ @keyframes core-arrive { from {opacity:0; translate:0 4px} }
+}
