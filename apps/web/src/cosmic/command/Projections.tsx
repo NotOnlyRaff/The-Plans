@@ -1,5 +1,5 @@
 import { QuickMission } from "./QuickMission";
-import { Calendar } from "../../temporal/Calendar";
+
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -35,6 +35,7 @@ import {
 } from "../../missions/MissionInlineControls";
 import { mutateMission, readPages, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
+const Timeline = lazy(() => import("./Timeline"));
 const MissionProjection = lazy(() => import("./MissionProjection").then(m => ({ default: m.MissionProjection })));
 import "./projection-content.css";
 
@@ -248,12 +249,12 @@ type ProjectionContentProps = {
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, focused, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
+export function ProjectionContent({ id, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
   if (taskId !== null) return <Suspense fallback={<p>Apertura dossier…</p>}><MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} onDismiss={onDismiss} /></Suspense>;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
-    case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
+    case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
     case "modules": return <SpatialModulesPreview areaStats={areaStats} />;
     case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;

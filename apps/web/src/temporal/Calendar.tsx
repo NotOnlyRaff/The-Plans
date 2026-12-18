@@ -1,3 +1,4 @@
+import {calendarItems} from "./calendarItems";
 import {useEffect,useRef,useState,type CSSProperties,type DragEvent} from "react";
 import type {CalendarRange,TaskSummary,TimePreferences} from "@the-plan/contracts";
 import {useMissionData} from "../missions/missionClient";
@@ -59,12 +60,7 @@ export function Calendar({taskId,areaId:fixedArea,onOpenMission,compact=false}:{
   if(view!=="month")return navigate(plusDay(day,direction*(view==="week"?7:1)));
   const d=new Date(day.slice(0,7)+"-01T12:00Z");d.setUTCMonth(d.getUTCMonth()+direction);navigate(d.toISOString().slice(0,10));
  }
- const items:CalendarItem[]=[
-  ...(calendar.data?.blocks.map(b=>({key:b.id,title:b.taskTitle,kind:"block" as const,date:b.date??romeDate(new Date(b.startsAt!)),start:b.startsAt,end:b.endsAt,taskId:b.taskId,areaId:b.areaId,version:b.version,status:b.status,record:b}))??[]),
-  ...(calendar.data?.events.map(e=>({key:e.id,title:e.title,kind:"event" as const,date:e.date??romeDate(new Date(e.startsAt!)),start:e.startsAt,end:e.endsAt,taskId:e.taskId,areaId:e.areaId,version:e.version,status:e.status,record:e}))??[]),
-  ...(calendar.data?.occurrences.filter(o=>!calendar.data?.blocks.some(b=>b.taskId===o.taskId&&b.occurrenceKey===o.key)).map(o=>({key:o.taskId+":"+o.key,title:o.taskTitle,kind:"occurrence" as const,date:o.scheduledDate??o.windowStart!,start:o.scheduledAt,end:o.scheduledAt&&o.estimatedMinutes?new Date(Date.parse(o.scheduledAt)+o.estimatedMinutes*60000).toISOString():null,taskId:o.taskId,areaId:o.areaId,version:o.version,status:o.status,occurrenceKey:o.key,windowStart:o.windowStart,windowEnd:o.windowEnd}))??[]),
-  ...(calendar.data?.deadlines.map(t=>({key:"due:"+t.id,title:t.title,kind:"deadline" as const,date:t.dueOn??romeDate(new Date(t.dueAt!)),start:t.dueAt,taskId:t.id,areaId:t.areaId,version:0,status:t.status}))??[]),
- ];
+ const items=calendarItems(calendar.data);
  const conflictIds=new Set(calendar.data?.conflicts.flatMap(c=>[c.first,c.second]));
  function drop(event:DragEvent,date:string,hour?:number,instant?:string){
   event.preventDefault();
