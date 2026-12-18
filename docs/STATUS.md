@@ -1,5 +1,48 @@
 # Stato di THE PLAN
 
+## Sprint 08 · JARVIS operativo (chiuso localmente su `dev`, non pushato)
+
+Step 0: `864c44b` (lavoro 08.3 di Codex verificato, più due correzioni lint). Sprint 08: `a384afc`. Migrazione nuova: `0031_ai_reasoning_effort` (una colonna testuale facoltativa su `ai_messages`, 32 migrazioni `0000`–`0031`).
+
+**Verificata** (simulatore, PostgreSQL 18 isolato su `55432` con `audit`, `audit_qa` e `audit_before`; nessun accesso a `5432`/`5433`/`5434` né a `.env`):
+
+- **Protocollo d'invio.** Stati accettato → in attesa → in corso → completato, interrotto o fallito. Ogni invio ha una chiave stabile: la stessa chiave con lo stesso contenuto restituisce lo stato salvato (anche dopo la fine), con contenuto diverso risponde `409 idempotency_conflict`. Messaggio utente e risposta nascono nella stessa transazione, con una sola generazione per conversazione.
+- **Ripresa.** Dopo una ricarica o un cambio di vista JARVIS riapre l'ultima conversazione e riconcilia l'invio rimasto in sospeso. Lo stato arriva dalla cronologia con un polling limitato (da 0,8 a 5 secondi, al massimo 15 minuti). Chiudere la vista non interrompe la generazione.
+- **Interrompi.** Colpisce la generazione giusta (per messaggio, o per chiave prima della conferma) e restituisce `stopping`, `not_running` o `already_finished`. Funziona anche dopo una ricarica, da una scheda che non ha lo stream.
+- **Trasporto.** Attesa della prima risposta 45 s, inattività 120 s, ping SSE ogni 15 s, scollegamento oltre 1 MiB in coda. Nuovo tentativo solo prima del primo byte e solo per errori sicuri (connessione, 429, 5xx), rispettando `Retry-After` fino a 8 s. Uno stream troncato è un esito ambiguo, mai ripetuto. Il catalogo modelli ha un timeout di 15 s.
+- **Selezione.** Connessione, profilo (Rapida, Bilanciata, Approfondita), modello e livello di ragionamento sono distinti. I livelli compaiono solo per i modelli che li documentano (OpenAI API: `gpt-6.3-astra` e `gpt-6.2-sol` da basso a massimo, `gpt-6.1-terra` e `gpt-6-luna` anche «nessuno»; ChatGPT non riceve il parametro). Suggerimenti per profilo: Approfondita `gpt-6.3-astra`, Bilanciata `gpt-6.2-sol`, Rapida `gpt-6.1-terra`. Il server fissa la selezione all'invio; se nel frattempo è cambiata il messaggio non parte e compare «La selezione è cambiata» con «Invia con questa selezione» o «Lascia nella bozza». Ogni risposta conserva connessione, modello e ragionamento, anche se la selezione cambia dopo.
+- **Connessioni.** Il catalogo è caricato e memorizzato per connessione: l'interfaccia mostra solo l'elenco letto per la connessione attiva, quindi i modelli di un altro account non compaiono nemmeno per un istante. Se il catalogo non è disponibile resta visibile il modello configurato. Stati leggibili e azione di recupero per accesso in corso, non collegata, piano non autorizzato, credenziali scadute, non verificabile, limite raggiunto, errore, modello non scelto. Il re-login ChatGPT chiede di nuovo il consenso (`prompt=consent`) quando il piano non era stato autorizzato. Nessun fallback automatico fra connessioni.
+- **Interfaccia.** In testa: chi risponde (connessione · modello · ragionamento) e fase. Area laterale compatta quando il pannello è più stretto di 536 px («Chat e account»). Un solo composer con Invia e Interrompi, Invio e Maiusc+Invio, nessun invio durante la composizione IME. Il testo resta nel composer se l'invio fallisce; «Invio non confermato» offre «Riprova» con la stessa chiave, senza duplicati. Nessuno scorrimento forzato, con «↓ Ultima risposta». Blocchi di codice e link solo `http`/`https` (`noopener noreferrer nofollow`); `javascript:` resta testo. Regione live separata senza un annuncio per ogni delta, movimento ridotto rispettato, cronologia paginata a 40 messaggi. Consumo per risposta indicato come misurato, non fornito o stimato.
+- **Missioni.** «Quali missioni aperte ho in Università?» restituisce le stesse missioni del Reattore, con i permessi di lettura e condivisione.
+- **Controlli.** `pnpm lint`, `pnpm typecheck`, `pnpm check:infra` (`23/23` API, `7/7` Web), Web `184/184`, API `286/286` su 51 file, `pnpm build`, `pnpm verify:migrations`. Prima delle modifiche 7 degli 8 nuovi test d'integrazione fallivano. Verifica visiva a 1440×900, 390×844 e 700×900.
+- **Misure prima e dopo** (simulatore, mediana / p95 in ms, stesso database; «prima» è `864c44b`):
+
+  | Intervallo | Prima | Dopo |
+  |---|---|---|
+  | clic → accettato | 8,8 / 16,0 | 7,7 / 9,8 |
+  | accettato → avvio provider (server) | non misurato | 10 / 13 |
+  | avvio provider → primo delta (server) | non misurato | 4 / 4 |
+  | primo delta → testo nel DOM | 0,4 / 1,6 | 0,6 / 1,0 |
+  | clic → stato finale salvato | 164,1 / 172,4 | 157,6 / 165,8 |
+  | Interrompi → stato finale | 7,8 / 12,9 | 7,2 / 9,8 |
+  | Interrompi → «Interrotta» visibile | 21,7 / 22,7 | 11,3 / 13,9 |
+  | mutazioni DOM per risposta lunga (~1.240 delta) | 1.223 | 245 |
+
+**Implementata ma non verificata:**
+
+- Login, catalogo, streaming, livelli di ragionamento, `Retry-After` e consumi con OpenAI reale (ChatGPT e OpenAI API): nessuna chiamata reale è stata fatta. I modelli e i livelli vengono dalla documentazione ufficiale letta il 18 dicembre 2026.
+- Tempo fino al frame dipinto: non misurabile in modo affidabile, perché il pannello del browser usato era nascosto (circa 2 frame al secondo). Le misure sopra si fermano al testo nel DOM.
+
+**Parziale/difettosa:**
+
+- Una bozza lasciata nel composer non sopravvive alla ricarica della pagina (sopravvive al cambio di vista e agli errori d'invio).
+- ChatGPT non documenta i consumi: le risposte mostrano «non forniti».
+
+**Bloccata:**
+
+- Prova reale autorizzata: attende la scelta del percorso (accesso ChatGPT, chiave OpenAI API o entrambi), dell'ambiente e il consenso ai costi.
+- App personale: dopo questo Sprint l'API personale (in `--watch` sul checkout `dev`) segnala `migrations_required`. Serve un backup del database personale e poi `pnpm db:migrate`.
+
 ## Sprint 08.2 (Fase 1) · Rifondazione Grafica & Architetturale del Reattore Aperto: Plancia Olografica 3D (chiuso localmente su `dev`)
 
 - **Pulizia radicale della scena (`HolographicCenter.tsx`, `CommandDock.tsx`):** rimossi il vecchio cerchio centrale da `420px` (`git rm JarvisConsole.tsx`, mantenendo intatto `localCommands.ts` per i test), la colonna fissa destra dei 7 bottoni Strategia (`.cc-strategy-dock`), la colonna verticale sinistra separata (`.cc-mission-dock`), la scritta volante `Comando locale ↗` e la lista duplicata `System Modules`.

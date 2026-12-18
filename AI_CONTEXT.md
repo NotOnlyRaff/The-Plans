@@ -226,7 +226,7 @@ L'accesso locale non equivale al diritto di inviare dati a un modello. La possib
 
 Sono state progettate due modalità: uso tramite account/plan ChatGPT ove ufficialmente supportato e OpenAI API separata, disabilitata per impostazione iniziale. Il disegno prevede connessioni isolate, consenso, gestione segreti locale (storicamente vault Windows DPAPI), scelta modello/profilo per connessione, streaming e ledger con dati misurati/stimati/confermati. Non ruotare account, non eseguire fallback verso un altro account o API a pagamento senza consenso. Non promettere accesso gratuito, disponibilità di modelli, costi, quote o compatibilità di un login senza verificare la documentazione ufficiale attuale e l'effettivo supporto. Non usare endpoint privati/non autorizzati. Non dichiarare una soglia locale come limite di spesa garantito dal provider.
 
-**Stato:** funzionalità mock e isolamento implementati secondo i rapporti; autenticazione e chiamate reali OpenAI non ancora collaudate. Il test live reale richiederà autorizzazione separata, ambiente sintetico isolato, verifica delle modalità supportate, costi e condivisioni; nessun dato personale. La procedura riportata si trova in `docs/sprints/sprint-05-finalization.md`. Non tentarla autonomamente in un normale incarico.
+**Stato (Sprint 08, `a384afc`):** con il simulatore sono verificati il protocollo d'invio (chiave stabile, replay, conflitto 409, Interrompi mirato, ripresa dopo ricarica), la selezione fissata all'invio con conferma se cambia, l'attribuzione di connessione·modello·ragionamento per risposta (migrazione `0031`) e i livelli di ragionamento solo per i modelli documentati. Autenticazione e chiamate reali OpenAI non ancora collaudate. Il test live reale richiederà autorizzazione separata, ambiente sintetico isolato, verifica delle modalità supportate, costi e condivisioni; nessun dato personale. La procedura riportata si trova in `docs/sprints/sprint-05-finalization.md`. Non tentarla autonomamente in un normale incarico.
 
 ---
 
@@ -398,6 +398,7 @@ Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se i
 
 ### Stato corrente v1.8.1
 
+- **Sprint 08 · JARVIS operativo** (`a384afc`, Step 0 `864c44b`), su `dev` locale senza push. Invio con stati espliciti e chiave stabile, ripresa dopo ricarica, Interrompi mirato, timeout e `Retry-After`, selezione connessione·profilo·modello·ragionamento fissata all'invio, rendering sicuro, cronologia paginata. Migrazione `0031_ai_reasoning_effort` (32 in tutto). Baseline `184/184` Web e `286/286` API. Prova OpenAI reale non ancora autorizzata; il database personale deve applicare `0031` (backup, poi `pnpm db:migrate`). Dettagli e misure in [STATUS](docs/STATUS.md).
 - **THE BODY (Sprint 07.15) e THE ACADEMY integrati su `dev` locale** (`9484012`), senza push. `WorldMissionsView` passa alla scheda condivisa il titolo indicato nell’indirizzo. La baseline è `162/162` Web e `263/263` API su Windows.
 - **THE ACADEMY, redesign** (`bc4a724`). Verificati alias, ripresa, Agenda, piano esistente e stessa missione con `topicId` fra Libro, Mission Control e JARVIS simulato. `academy.book` separa i dati di studio dalle missioni, lette tramite `missions.search` con i permessi di lettura e condivisione. Esiti e limiti in [STATUS](docs/STATUS.md).
 
@@ -428,7 +429,7 @@ La numerazione alternativa suggerita nel rapporto 06.0 non è quella adottata da
 
 | Tema | Stato e destinazione |
 |---|---|
-| JARVIS: login, stream e richieste OpenAI reali | Non collaudati; procedura separata con consenso, ambiente live sintetico e verifica costi/supporto ufficiale. |
+| JARVIS: login, stream e richieste OpenAI reali | Non collaudati. Protocollo, selezione e ripresa verificati con il simulatore nello Sprint 08; la prova reale richiede consenso, ambiente sintetico e verifica di costi e supporto ufficiale. |
 | Docker live completo | Verifica end-to-end rinviata; isolamento senza account riportato in 06.0. |
 | Consultazione documenti, MCP, gestione più ricca delle contraddizioni di memoria | Estensioni aperte, da rivalutare; non improvvisare nuove integrazioni. |
 | Orizzonte temporale 366 giorni, Micro 31 | Limiti dichiarati 06.1; rivalutare supporto pluriennale coerente, senza calcoli inventati. |
