@@ -1,7 +1,9 @@
 export const coreProjectionIds = ["priorities", "timeline", "modules", "jarvis"] as const;
 /** Sprint 06.4 · strategic surfaces open as ordinary projections of the Window Manager; a layout saved before them simply has them closed. */
 export const strategicProjectionIds = ["horizon", "indicators", "seasons", "reviews", "scenarios", "decision-lab", "economic"] as const;
-export const projectionIds = [...coreProjectionIds, ...strategicProjectionIds] as const;
+/** Rifinitura del Reattore · la conversazione con JARVIS al centro: una proiezione a sé, chiusa nei layout salvati prima. */
+export const chatProjectionIds = ["chat"] as const;
+export const projectionIds = [...coreProjectionIds, ...chatProjectionIds, ...strategicProjectionIds] as const;
 export type SystemProjectionId = (typeof projectionIds)[number];
 export type StrategicProjectionId = (typeof strategicProjectionIds)[number];
 /** Sprint 03.4.4 · a Mission Architect projection: one per mission, never duplicated. */
@@ -158,9 +160,16 @@ function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): Projection
     const panelHeight = Math.min(maxUsableH, clamp(height * 0.68, 420, 650));
     return { x: width - panelWidth - Math.max(24, width * 0.04), y: topSafe + 10, width: panelWidth, height: panelHeight };
   }
+  if (id === "chat") {
+    // Superficie centrale e ampia: la colonna di lettura resta comoda anche con la cronologia aperta.
+    const panelWidth = Math.min(width - 32, clamp(width * 0.66, 620, 1080));
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.76, 460, 760));
+    return { x: (width - panelWidth) / 2, y: topSafe, width: panelWidth, height: panelHeight };
+  }
   if (id === "jarvis") {
-    const panelWidth = clamp(width * 0.45, 460, 680);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.66, 420, 630));
+    // Connessioni: elenco e dettaglio affiancati quando lo spazio lo consente.
+    const panelWidth = clamp(width * 0.5, 460, 780);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.7, 420, 660));
     return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 18, width: panelWidth, height: panelHeight };
   }
   if (id === "modules") {

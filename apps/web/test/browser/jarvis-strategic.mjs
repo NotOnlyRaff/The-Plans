@@ -88,14 +88,14 @@ await withChrome("sprint-06-5", async ({ page, waitFor, cdp, capture }) => {
   await api(`/ai/connections/${connection.body.id}/activate`, json("POST", {}));
   await click(".strat-guided button", "Chiedi a JARVIS");
   await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Command Center non aperto");
-  await waitFor("document.querySelector('[data-projection=jarvis]')?.dataset.active === 'true'", "Console JARVIS non aperta");
+  await waitFor("document.querySelector('[data-projection=chat]')?.dataset.active === 'true'", "Chat JARVIS non aperta");
   await waitFor("document.querySelector('#jarvis-ai-input')?.value.includes('Analisi guidata')", "Bozza dell'analisi non preparata");
-  await waitFor("[...document.querySelectorAll('.jv-ai__controls select')].some((e) => e.value === 'advisor')", "Modalità strategica non impostata");
+  await waitFor("[...document.querySelectorAll('.jv-chat__more select')].some((e) => e.value === 'advisor')", "Modalità strategica non impostata");
   const analysis = (await api("/strategic/records?kind=analysis")).body.items.find((row) => row.title === "Analisi " + suite);
   assert.ok(analysis.data.conversationId, "Conversazione non collegata all'analisi");
 
   // D · Architect: proposal with dependent selection
-  await page(setValue("[...document.querySelectorAll('.jv-ai__controls select')].find((e) => [...e.options].some((o) => o.value === 'architect'))", "architect"));
+  await page(setValue("[...document.querySelectorAll('.jv-chat__more select')].find((e) => [...e.options].some((o) => o.value === 'architect'))", "architect"));
   await fill("#jarvis-ai-input", "#mock:strategic-propose Traguardo " + suite);
   await page("document.querySelector('.jv-ai__composer').requestSubmit()");
   await waitFor("!!document.querySelector('.jv-agent')", "Proposte non mostrate");
@@ -113,11 +113,14 @@ await withChrome("sprint-06-5", async ({ page, waitFor, cdp, capture }) => {
   assert.ok(goals.includes("Traguardo " + suite + " · supporto") && !goals.includes("Traguardo " + suite), "Selezione parziale non rispettata");
 
   // E · local Strategic Advisor and permissions
-  await click(".jv-ai__tabs button", "Strategia");
+  // Rifinitura del Reattore · gli strumenti stanno nella tab JARVIS (Connessioni → Strumenti), non più in una fila di tab.
+  await page("document.querySelector('[data-dock-module=jarvis]').click()");
+  await click(".jv-conn .jv-menu__panel button", "Consulenza strategica");
   await click(".jv-strategic button", "Analizza");
   await waitFor("!!document.querySelector('.jv-strategic__findings li')", "Nessun risultato del consulente");
   await waitFor("!!document.querySelector('.jv-strategic__findings li[data-basis=fact]')", "Nessun fatto distinto");
-  await click(".jv-ai__tabs button", "Autorizzazioni");
+  await click(".jv-conn__toolbar button", "Connessioni");
+  await click(".jv-conn .jv-menu__panel button", "Autorizzazioni");
   await text("solo in modalità Architect");
   await text("I dati economici restano economici");
   await capture("advisor", 1280, 900);

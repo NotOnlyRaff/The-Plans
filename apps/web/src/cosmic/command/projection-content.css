@@ -721,3 +721,8 @@
     padding-inline-start: 0;
   }
 }
+
+/* Rifinitura del Reattore · la sessione JARVIS si proietta in questi contenitori (Chat e Connessioni). */
+.jv-slot { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.jv-slot:empty::before { content: "Apertura JARVIS…"; margin: auto; color: #9fc5ce; font-size: .9rem; }
+.cc-projection--chat .cc-projection__body { overflow: hidden; padding-right: 0; scrollbar-gutter: auto; }

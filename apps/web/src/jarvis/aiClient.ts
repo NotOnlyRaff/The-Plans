@@ -31,18 +31,39 @@ export function panelStatus(connection: AiConnection | null | undefined, generat
 export type Readiness = { key: "none" | "signing_in" | "disconnected" | "not_authorized" | "expired" | "unverifiable" | "limited" | "error" | "no_model" | "ready"; label: string; detail: string; canSend: boolean };
 
 export function readiness(connection: AiConnection | null | undefined, model: string | null | undefined): Readiness {
-  if (!connection) return { key: "none", label: "Nessuna connessione", detail: "Collega un account in «Gestisci connessioni».", canSend: false };
+  if (!connection) return { key: "none", label: "Nessuna connessione", detail: "Collega un account dalla tab JARVIS · Connessioni.", canSend: false };
   switch (connection.status) {
-    case "authenticating": return { key: "signing_in", label: "Accesso in corso", detail: "Completa l'accesso nella finestra OpenAI, oppure annullalo da «Gestisci connessioni».", canSend: false };
-    case "not_connected": return { key: "disconnected", label: "Non collegata", detail: "Riconnetti l'account da «Gestisci connessioni».", canSend: false };
-    case "plan_not_authorized": return { key: "not_authorized", label: "Identità collegata, piano non autorizzato", detail: "L'accesso non ha concesso l'uso del piano: «Riconnetti» richiede di nuovo il consenso.", canSend: false };
-    case "credentials_expired": return { key: "expired", label: "Credenziali scadute o revocate", detail: connection.statusDetail ?? "Riconnetti l'account: le credenziali non sono più valide.", canSend: false };
+    case "authenticating": return { key: "signing_in", label: "Accesso in corso", detail: "Completa l'accesso nella finestra OpenAI, oppure annullalo in Connessioni.", canSend: false };
+    case "not_connected": return { key: "disconnected", label: "Non collegata", detail: "Ricollega l'account in Connessioni (tab JARVIS).", canSend: false };
+    case "plan_not_authorized": return { key: "not_authorized", label: "Identità collegata, piano non autorizzato", detail: "L'accesso non ha concesso l'uso del piano: «Ricollega» in Connessioni richiede di nuovo il consenso.", canSend: false };
+    case "credentials_expired": return { key: "expired", label: "Credenziali scadute o revocate", detail: connection.statusDetail ?? "Ricollega l'account in Connessioni: le credenziali non sono più valide.", canSend: false };
     case "unavailable": return { key: "unverifiable", label: "Temporaneamente non verificabile", detail: connection.statusDetail ?? "OpenAI non raggiungibile: riprova più tardi. Le credenziali non sono state cancellate.", canSend: true };
     case "limit_reached": return { key: "limited", label: "Limite raggiunto", detail: connection.statusDetail ?? "Limite d'uso raggiunto: riprova più tardi.", canSend: true };
     case "error": return { key: "error", label: "Errore", detail: connection.statusDetail ?? "Ultima richiesta non riuscita.", canSend: true };
     default: return model
       ? { key: "ready", label: "Pronta all'invio", detail: "", canSend: true }
       : { key: "no_model", label: "Collegata, modello non scelto", detail: "Scegli un modello per questa modalità prima di inviare.", canSend: false };
+  }
+}
+
+export type NextStep = { text: string; action: "use" | "chat" | "reauth" | "key" | "remove" | null };
+
+/**
+ * Rifinitura del Reattore · cosa serve per poter scrivere con questa connessione: un testo e una sola azione, la più utile.
+ * Avere identificato l'account e poterlo usare per inviare sono stati distinti (vedi `readiness`).
+ */
+export function connectionNextStep(connection: AiConnection, ready: Readiness): NextStep {
+  switch (ready.key) {
+    case "ready": return connection.active ? { text: "Pronta: risponde nella chat.", action: "chat" } : { text: "Pronta: selezionala per scrivere con questo account.", action: "use" };
+    case "no_model": return { text: "Identità verificata. Scegli un modello nella chat prima di inviare.", action: connection.active ? "chat" : "use" };
+    case "signing_in": return { text: "Completa l'accesso nella finestra OpenAI. Se l'hai chiusa, ricollega.", action: connection.provider === "openai-chatgpt-plan" ? "reauth" : null };
+    case "disconnected": case "expired": case "not_authorized":
+      if (connection.provider === "openai-chatgpt-plan") return { text: "Serve un nuovo accesso a ChatGPT: «Ricollega» apre la finestra di OpenAI.", action: "reauth" };
+      if (connection.provider === "openai-api") return { text: "Serve una chiave di progetto valida: sostituiscila in «Chiave API».", action: "key" };
+      return { text: "Il simulatore non si ricollega: rimuovilo e aggiungine uno nuovo.", action: "remove" };
+    case "unverifiable": case "limited": case "error":
+      return { text: `${ready.detail} Puoi comunque provare a inviare.`, action: connection.active ? "chat" : "use" };
+    default: return { text: ready.detail, action: null };
   }
 }
 

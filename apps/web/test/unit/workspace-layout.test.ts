@@ -178,4 +178,34 @@ describe("workspace olografico", () => {
     const storage = { getItem: () => JSON.stringify({ version: 1, layout: { ...legacy, windows: old } }), setItem: () => undefined };
     expect(loadWorkspaceLayout(storage)).toEqual(createWorkspaceLayout());
   });
+
+  it("la Chat è una proiezione centrale e ampia; un layout salvato prima della Chat si carica e la ritrova chiusa", () => {
+    const withChat = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "chat" });
+    const rect = projectionRect(withChat, "chat", viewport);
+    expect(rect.width).toBeGreaterThanOrEqual(viewport.width * 0.6);
+    expect(Math.abs(rect.x + rect.width / 2 - viewport.width / 2)).toBeLessThan(2);
+
+    const storage = memoryStorage();
+    const legacy = createWorkspaceLayout();
+    const { chat: _chat, ...windows } = legacy.windows;
+    void _chat;
+    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: { ...legacy, windows } }));
+    const loaded = loadWorkspaceLayout(storage);
+    expect(loaded.windows.chat.status).toBe("closed");
+    expect(loaded.windows.priorities.status).toBe("open");
+  });
+
+  it("riaprendo il Reattore torna l'ultima vista usata (Missioni dopo la Chat, oppure la Chat)", () => {
+    const storage = memoryStorage();
+    let layout = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "chat" });
+    layout = workspaceReducer(layout, { type: "open", id: "priorities" });
+    saveWorkspaceLayout(layout, storage);
+    expect(loadWorkspaceLayout(storage).active).toBe("priorities");
+
+    layout = workspaceReducer(layout, { type: "activate", id: "chat" });
+    saveWorkspaceLayout(layout, storage);
+    const reopened = loadWorkspaceLayout(storage);
+    expect(reopened.active).toBe("chat");
+    expect(reopened.windows.chat.status).toBe("open");
+  });
 });

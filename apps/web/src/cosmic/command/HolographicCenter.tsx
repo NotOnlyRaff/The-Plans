@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import type { AreaTaskStats, GlobalTaskStats } from "@the-plan/contracts";
@@ -9,7 +9,7 @@ import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge"
 import "./plancia.css";
 import { CommandDock } from "./CommandDock";
 import { OrbitalField } from "./OrbitalField";
-import { ProjectionContent, ProjectionFrame, projectionMeta } from "./Projections";
+import { ProjectionContent, ProjectionFrame, projectionMeta, type JarvisSlots } from "./Projections";
 import { useProjectionGestures } from "./useProjectionGestures";
 import {
   allProjectionIds,
@@ -24,6 +24,9 @@ import {
   type Viewport,
 } from "./workspaceLayout";
 import { loadWorkspaceLayout, saveWorkspaceLayout } from "./workspaceStorage";
+
+// Una sola sessione JARVIS (stato, stream, bozza) mostrata nella Chat e in Connessioni: caricata alla prima apertura.
+const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
 
 function focusRect(viewport: Viewport): ProjectionRect {
   const top = Math.max(70, viewport.height * 0.095);
@@ -44,6 +47,7 @@ function frameStyle(rect: ProjectionRect, stack: number, bgAngleDeg: number): CS
     "--frame-width": rect.width + "px",
     "--frame-height": rect.height + "px",
     "--bg-angle": `${bgAngleDeg}deg`,
+    "--cc-stack": stack,
     zIndex: 10 + stack,
   } as CSSProperties;
 }
@@ -70,6 +74,12 @@ export function HolographicCenter({
 }) {
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
   const [chatDrafts] = useState(() => new Map<string,string>());
+  const [jarvisTargets, setJarvisTargets] = useState<{ chat: HTMLElement | null; connections: HTMLElement | null }>({ chat: null, connections: null });
+  const jarvisSlots = useMemo<JarvisSlots>(() => ({
+    chat: (element) => setJarvisTargets((value) => value.chat === element ? value : { ...value, chat: element }),
+    connections: (element) => setJarvisTargets((value) => value.connections === element ? value : { ...value, connections: element }),
+  }), []);
+  const [jarvisStarted, setJarvisStarted] = useState(false);
   const [viewport, setViewport] = useState<Viewport>(() => ({
     width: window.innerWidth, height: window.innerHeight,
   }));
@@ -123,8 +133,12 @@ export function HolographicCenter({
     saveWorkspaceLayout(layout);
   }, [layout]);
 
+  // Riaprendo il Reattore si ritrova l'ultima vista usata: il focus va lì, non sulla scena vuota.
   useEffect(() => {
-    if (open) sceneRef.current?.focus({ preventScroll: true });
+    if (!open) return;
+    const scene = sceneRef.current;
+    const target = scene?.querySelector<HTMLElement>("[data-projection][data-focused=true], [data-projection][data-active=true]:not([data-compact-hidden=true])");
+    (target ?? scene)?.focus({ preventScroll: true });
   }, [open]);
 
   // Global Escape handler while Reactor is open: always exits Focus mode first before closing the Reactor.
@@ -162,7 +176,7 @@ export function HolographicCenter({
 
   // Sprint 06.5 · another surface (e.g. a Guided Analysis) asks for the JARVIS console: open the same projection.
   useEffect(() => {
-    const show = () => { onOpen(); dispatch({ type: "open", id: "jarvis" }); };
+    const show = () => { onOpen(); dispatch({ type: "open", id: "chat" }); };
     const listener = (event: Event) => { event.preventDefault(); show(); };
     window.addEventListener(jarvisRequestEvent, listener);
     if (hasJarvisRequest()) show();
@@ -224,6 +238,9 @@ export function HolographicCenter({
 
   const openTabs = open ? ids.filter((id) => projectionStatus(layout, id) === "open") : [];
   const openCount = openTabs.length;
+  const jarvisShown = openTabs.includes("chat") || openTabs.includes("jarvis");
+  // Una volta aperta, la sessione JARVIS resta viva finché c'è il Reattore: chiudere Chat o Connessioni non ferma la risposta.
+  if (jarvisShown && !jarvisStarted) setJarvisStarted(true);
 
   return (
     <div
@@ -350,7 +367,7 @@ export function HolographicCenter({
                 >
                   <ProjectionContent
                     id={id}
-                    chatDrafts={chatDrafts}
+                    jarvisSlots={jarvisSlots}
                     areaStats={areaStats}
                     onOpen={openProjection}
                     onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id })}
@@ -363,6 +380,18 @@ export function HolographicCenter({
           );
         })}
       </AnimatePresence>
+
+      {jarvisStarted && (
+        <Suspense fallback={null}>
+          <JarvisAiPanel
+            drafts={chatDrafts}
+            chatTarget={jarvisTargets.chat}
+            connectionsTarget={jarvisTargets.connections}
+            onShow={(view) => openProjection(view === "chat" ? "chat" : "jarvis")}
+            onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id: "chat" })}
+          />
+        </Suspense>
+      )}
 
       {/* Single Floating Glass Dock */}
       <CommandDock

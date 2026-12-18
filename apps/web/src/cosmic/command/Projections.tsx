@@ -1,7 +1,7 @@
 import { clock, printDay, romeDate } from "../../temporal/dates";
 import { QuickMission } from "./QuickMission";
 
-import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefCallback } from "react";
 import {
   Boxes,
   CalendarClock,
@@ -9,6 +9,7 @@ import {
   GripHorizontal,
   Hexagon,
   Maximize2,
+  MessageSquare,
   Minimize2,
   Minus,
   Sparkles,
@@ -40,14 +41,14 @@ const MissionProjection = lazy(() => import("./MissionProjection").then(m => ({ 
 import "./projection-content.css";
 
 const StrategicProjection = lazy(() => import("./StrategicProjection").then((module) => ({ default: module.StrategicProjection })));
-const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
 
 
 export const projectionTitles = {
   priorities: "Missioni",
   timeline: "Timeline",
   modules: "Moduli 3D",
-  jarvis: "JARVIS",
+  chat: "Chat",
+  jarvis: "Connessioni",
   horizon: "Life Horizon e Obiettivi",
   indicators: "Indicatori",
   seasons: "Stagioni strategiche",
@@ -61,7 +62,8 @@ const projectionLabels = {
   priorities: { index: "MISSIONI", section: "Mission Control", status: "Sincronizzato con i 6 Mondi" },
   timeline: { index: "TIMELINE", section: "Orizzonte temporale", status: "Europe/Rome" },
   modules: { index: "MODULI 3D", section: "Mondi", status: "Navigazione" },
-  jarvis: { index: "JARVIS", section: "Assistente AI", status: "Controllo locale" },
+  chat: { index: "CHAT", section: "JARVIS", status: "Conversazione" },
+  jarvis: { index: "JARVIS", section: "Account ChatGPT", status: "Gestione connessioni" },
   horizon: { index: "HORIZON", section: "Visione e obiettivi" },
   indicators: { index: "INDICATORS", section: "Indicatori" },
   seasons: { index: "SEASONS", section: "Stagioni strategiche" },
@@ -77,6 +79,7 @@ function ProjectionBadgeIcon({ id }: { id: ProjectionId }) {
     case "priorities": return <Target size={15} strokeWidth={1.6} />;
     case "timeline": return <CalendarClock size={15} strokeWidth={1.6} />;
     case "jarvis": return <Sparkles size={15} strokeWidth={1.6} />;
+    case "chat": return <MessageSquare size={15} strokeWidth={1.6} />;
     case "modules": return <Boxes size={15} strokeWidth={1.6} />;
     default: return <Compass size={15} strokeWidth={1.6} />;
   }
@@ -234,8 +237,16 @@ export function ProjectionFrame({
   );
 }
 
+/** Dove la sessione JARVIS (una sola) mostra la chat e la gestione delle connessioni. */
+export type JarvisSlots = { chat: RefCallback<HTMLDivElement>; connections: RefCallback<HTMLDivElement> };
+
+function JarvisSlot({ slot, slots }: { slot: keyof JarvisSlots; slots: JarvisSlots }) {
+  const register = slots[slot];
+  return <div className="jv-slot" data-slot={slot} ref={register} />;
+}
+
 type ProjectionContentProps = {
-  chatDrafts: Map<string,string>;
+  jarvisSlots: JarvisSlots;
   id: ProjectionId;
   areaStats?: Record<string, AreaTaskStats>;
   onOpen: (id: SystemProjectionId) => void;
@@ -245,14 +256,16 @@ type ProjectionContentProps = {
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, areaStats, onOpen, chatDrafts, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
+export function ProjectionContent({ id, areaStats, onOpen, jarvisSlots, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
   if (taskId !== null) return <Suspense fallback={<p>Apertura dossier…</p>}><MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} onDismiss={onDismiss} /></Suspense>;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
     case "modules": return <Suspense fallback={<p role="status">Apertura mondi…</p>}><Modules areaStats={areaStats} /></Suspense>;
-    case "jarvis": return <Suspense fallback={<p role="status">Apertura JARVIS…</p>}><JarvisAiPanel drafts={chatDrafts} onOpenMission={onOpenMission} /></Suspense>;
+    // La sessione JARVIS vive nel Reattore e si proietta qui: chiudere una vista non ferma la risposta né perde la bozza.
+    case "chat": return <JarvisSlot slot="chat" slots={jarvisSlots} />;
+    case "jarvis": return <JarvisSlot slot="connections" slots={jarvisSlots} />;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
 }

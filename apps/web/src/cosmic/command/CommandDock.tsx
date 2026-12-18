@@ -1,10 +1,12 @@
-import { Boxes, CalendarClock, Hexagon, LayoutGrid, Orbit, RotateCcw, Sparkles, Target, type LucideIcon } from "lucide-react";
+import { Boxes, CalendarClock, Hexagon, LayoutGrid, MessageSquare, Orbit, RotateCcw, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { projectionTitles } from "./Projections";
 import { missionProjectionId, projectionStatus, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 
 const pillars: { id: SystemProjectionId; label: string; Icon: LucideIcon }[] = [
   { id: "priorities", label: "Missioni", Icon: Target },
   { id: "timeline", label: "Timeline", Icon: CalendarClock },
+  // La conversazione con JARVIS; la tab JARVIS gestisce le connessioni ChatGPT.
+  { id: "chat", label: "Chat", Icon: MessageSquare },
   { id: "jarvis", label: "JARVIS", Icon: Sparkles },
   { id: "modules", label: "Moduli 3D", Icon: Boxes },
 ];
@@ -63,7 +65,7 @@ export function CommandDock({
                 data-dock-module={id}
                 data-status={status}
                 onClick={() => onOpen(id)}
-                aria-label={`${action} ${title}`}
+                aria-label={`${action} ${label}${title !== label ? ` · ${title}` : ""}`}
                 aria-current={layout.active === id ? "true" : undefined}
                 title={`${title} · ${stateDesc}`}
               >

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiConnection, AiConversation, AiMessage, AiStreamEvent } from "@the-plan/contracts";
 import {
-  connectionName, createDeltaBuffer, findAcceptedSend, mergeConversation, readiness, streamMessage, UncertainSend, upsertMessages,
+  connectionName, connectionNextStep, createDeltaBuffer, findAcceptedSend, mergeConversation, readiness, streamMessage, UncertainSend, upsertMessages,
 } from "../../src/jarvis/aiClient";
 import { RequestError } from "../../src/missions/missionClient";
 import { parseBlocks, parseInline } from "../../src/jarvis/RichText";
@@ -155,5 +155,30 @@ describe("JARVIS · resa sicura", () => {
     expect(parseInline("Vedi https://example.com/a.")).toEqual([{ kind: "text", text: "Vedi " }, { kind: "link", href: "https://example.com/a", text: "https://example.com/a" }, { kind: "text", text: "." }]);
     expect(parseInline("javascript:alert(1) e data:text/html,x").every((part) => part.kind === "text")).toBe(true);
     expect(parseInline("(https://it.wikipedia.org/wiki/Roma_(città))").find((part) => part.kind === "link")?.href).toBe("https://it.wikipedia.org/wiki/Roma_(città)");
+  });
+});
+
+describe("JARVIS · Connessioni: stato e azione successiva", () => {
+  const step = (extra: Partial<AiConnection>, model: string | null = "m") => {
+    const item = { ...connection, ...extra };
+    return connectionNextStep(item, readiness(item, model));
+  };
+  it("un account pronto: «Apri la chat» se è in uso, altrimenti «Usa nella chat»", () => {
+    expect(step({})).toMatchObject({ action: "chat" });
+    expect(step({ active: false })).toMatchObject({ action: "use" });
+  });
+  it("identità verificata ma senza modello: si sceglie il modello nella chat", () => {
+    expect(step({ active: false }, null)).toMatchObject({ action: "use" });
+    expect(step({}, null).text).toContain("Scegli un modello");
+  });
+  it("nuovo accesso: ChatGPT si ricollega, OpenAI API cambia chiave, il simulatore si rimuove", () => {
+    for (const status of ["credentials_expired", "plan_not_authorized", "not_connected"] as const) {
+      expect(step({ status })).toMatchObject({ action: "reauth" });
+      expect(step({ status, provider: "openai-api" })).toMatchObject({ action: "key" });
+      expect(step({ status, provider: "mock" })).toMatchObject({ action: "remove" });
+    }
+  });
+  it("temporaneamente non verificabile: si può comunque provare a inviare", () => {
+    expect(step({ status: "unavailable", active: false })).toMatchObject({ action: "use" });
   });
 });
