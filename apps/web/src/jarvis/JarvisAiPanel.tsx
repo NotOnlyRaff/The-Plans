@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, PanelLeft, Plus, Search, SlidersHorizontal, Square, X } from "lucide-react";
 import type {
@@ -10,9 +10,13 @@ import {
   newIdempotencyKey, openConversationMemory, pendingSends, providerNames, readiness, streamMessage,
   UncertainSend, upsertMessages, type PendingSend, connectionNextStep,
 } from "./aiClient";
-import { RequestError } from "../missions/missionClient";
-import type { JarvisAgentEvent } from "@the-plan/contracts/jarvis-experience";
+import { announceMissionChange, RequestError } from "../missions/missionClient";
+import type { JarvisAgentEvent, JarvisProposal } from "@the-plan/contracts/jarvis-experience";
+import type { MissionDraftChange, ShownMissionDraft } from "@the-plan/contracts/proposals";
 import { AgentExperience } from "./AgentExperience";
+import { MissionDraftCard } from "./MissionDraftCard";
+import { shownDrafts } from "./missionDraft";
+import { confirmMissionDraft, DraftChanged } from "./proposalClient";
 import { RichText } from "./RichText";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
@@ -41,6 +45,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
 /** Sprint 08 · la cronologia si carica a pagine: gli ultimi messaggi subito, i precedenti su richiesta. */
 const pageSize = 40;
 const conversationPath = (id: string, before?: string) => `/ai/conversations/${id}?limit=${pageSize}${before ? `&before=${before}` : ""}`;
+const proposalsPath = (conversationId: string) => `/ai/proposals?limit=30&conversationId=${conversationId}`;
 const mark = (name: string, detail?: unknown) => { try { performance.mark(name, detail === undefined ? undefined : { detail }); } catch { /* misure facoltative */ } };
 
 /**
@@ -103,11 +108,16 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
   const [conversation, setConversation] = useState<AiConversation | null>(null);
   const [draft, setDraft] = useState("");
   const [run, setRunState] = useState<Run | null>(null);
-  const [conflict, setConflict] = useState<{ selection: AiSelection; content: string; key: string; conversationId: string } | null>(null);
+  const [conflict, setConflict] = useState<{ selection: AiSelection; content: string; key: string; conversationId: string; shownDrafts?: ShownMissionDraft[] } | null>(null);
   const [uncertain, setUncertain] = useState<PendingSend | null>(null);
   const [usage, setUsage] = useState<RunUsage | null>(null);
   const [agentEvents, setAgentEvents] = useState<{ conversationId: string; events: JarvisAgentEvent[] }>({ conversationId: "", events: [] });
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
+  // Sprint 08.4 · proposte della conversazione mostrata (una lettura per tutte): bozze di missioni nel flusso, le altre in «Attività».
+  const [proposalList, setProposalList] = useState<{ conversationId: string; items: JarvisProposal[]; unavailable: boolean }>({ conversationId: "", items: [], unavailable: false });
+  const [draftChanges, setDraftChanges] = useState<Record<string, MissionDraftChange>>({});
+  const [draftBusy, setDraftBusy] = useState<string | null>(null);
+  const [draftNotice, setDraftNotice] = useState<{ id: string; text: string } | null>(null);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   // Sprint 06.5 · strategic mode of the same JARVIS for the next messages (null = ordinary conversation).
@@ -131,6 +141,15 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
   /** Posizione di lettura della conversazione mostrata: sopravvive alla chiusura della vista Chat. */
   const readingPosition = useRef<{ conversationId: string | null; top: number }>({ conversationId: null, top: 0 });
   const wantComposer = useRef(false);
+  /** Riapertura della conversazione ricordata in corso (dopo una ricarica). */
+  const restoring = useRef(false);
+  /** Conversazione mostrata, per scartare letture arrivate dopo un cambio di chat. */
+  const shownConversation = useRef<string | null>(null);
+  /** Primo messaggio visibile prima di un aggiornamento delle bozze: la lettura resta dov'era se una scheda cambia sopra. */
+  const readingAnchor = useRef<{ id: string; offset: number } | null>(null);
+  /** Bozza appena creata dal pulsante: «Apri missione» riceve il fuoco. */
+  const focusDraft = useRef<string | null>(null);
+  const openButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const setRun = useCallback((next: Run | null | ((current: Run) => Run)) => {
     const value = typeof next === "function" ? (runRef.current ? next(runRef.current) : null) : next;
@@ -177,19 +196,113 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     const pending = pendingSends.read();
     const id = pending?.conversationId ?? openConversationMemory.read();
     if (!id) return;
+    restoring.current = true;
     let live = true;
     aiRequest<AiConversation>(conversationPath(id)).then((loaded) => {
       if (!live) return;
+      restoring.current = false;
       setConversation((current) => current ?? loaded);
       if (!pending || pending.conversationId !== loaded.id) return;
       if (findAcceptedSend(loaded, pending)) { pendingSends.clear(pending.idempotencyKey); return; }
       setUncertain(pending);
       setDraft((value) => value || pending.content);
-    }, () => { if (live) openConversationMemory.write(null); });
+    }, () => { if (live) { restoring.current = false; openConversationMemory.write(null); } });
     return () => { live = false; };
   }, []);
 
-  useEffect(() => { openConversationMemory.write(conversation?.id ?? null); }, [conversation?.id]);
+  // Finché la conversazione ricordata non è stata riaperta, una chat ancora vuota non la cancella dalla memoria della scheda
+  // (in sviluppo gli effetti partono due volte: senza questo la ricarica riapriva sempre una chat nuova).
+  useEffect(() => {
+    if (!conversation?.id && restoring.current) return;
+    openConversationMemory.write(conversation?.id ?? null);
+  }, [conversation?.id]);
+
+  /** Fissa il primo messaggio visibile: dopo l'aggiornamento delle schede la vista viene riallineata su di esso. */
+  const captureReadingAnchor = useCallback(() => {
+    const list = threadRef.current;
+    readingAnchor.current = null;
+    if (!list || follow.current) return;
+    const top = list.getBoundingClientRect().top;
+    for (const item of Array.from(list.children)) {
+      if (!item.id.startsWith("jarvis-message-")) continue;
+      const rect = item.getBoundingClientRect();
+      if (rect.bottom > top + 1) { readingAnchor.current = { id: item.id, offset: rect.top - top }; return; }
+    }
+  }, []);
+
+  // Sprint 08.4 · proposte della conversazione: alla apertura, dopo ogni risposta, a ogni evento di proposta e quando la scheda
+  // torna in primo piano (un'altra finestra può aver aggiornato o creato la bozza).
+  const applyProposals = useCallback((conversationId: string, items: JarvisProposal[] | null) => {
+    if (shownConversation.current !== conversationId) return;
+    if (!items) {
+      setProposalList((value) => value.conversationId === conversationId ? { ...value, unavailable: true } : { conversationId, items: [], unavailable: true });
+      return;
+    }
+    captureReadingAnchor();
+    setProposalList({ conversationId, items, unavailable: false });
+  }, [captureReadingAnchor]);
+  const refreshProposals = useCallback((conversationId: string) => aiRequest<JarvisProposal[]>(proposalsPath(conversationId))
+    .then((items) => applyProposals(conversationId, items), () => applyProposals(conversationId, null)), [applyProposals]);
+  const shownId = conversation?.id ?? null;
+  useEffect(() => {
+    if (!shownId) return;
+    shownConversation.current = shownId;
+    void aiRequest<JarvisProposal[]>(proposalsPath(shownId)).then((items) => applyProposals(shownId, items), () => applyProposals(shownId, null));
+  }, [shownId, proposalRefreshKey, applyProposals]);
+  useEffect(() => {
+    if (!shownId) return;
+    const onVisible = () => { if (document.visibilityState === "visible") void refreshProposals(shownId); };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.removeEventListener("focus", onVisible); document.removeEventListener("visibilitychange", onVisible); };
+  }, [shownId, refreshProposals]);
+  useLayoutEffect(() => {
+    const anchor = readingAnchor.current;
+    readingAnchor.current = null;
+    const list = threadRef.current;
+    if (!anchor || !list || follow.current) return;
+    const item = document.getElementById(anchor.id);
+    if (!item) return;
+    const delta = item.getBoundingClientRect().top - list.getBoundingClientRect().top - anchor.offset;
+    if (Math.abs(delta) > 1) list.scrollTop += delta;
+  }, [proposalList]);
+  // Una bozza nuova, una nuova revisione o un esito mentre si segue la conversazione: la scheda si vede dall'intestazione
+  // (stato, missione, mondo). Se non entra tutta, la vista si ferma sul suo inizio invece che in fondo.
+  const seenDrafts = useRef<{ conversationId: string; keys: Set<string> }>({ conversationId: "", keys: new Set() });
+  useLayoutEffect(() => {
+    const drafts = proposalList.items.filter((item) => item.kind === "missions");
+    const keys = new Set(drafts.map((item) => `${item.id}:${item.revision}:${item.status}`));
+    const previous = seenDrafts.current;
+    seenDrafts.current = { conversationId: proposalList.conversationId, keys };
+    const list = threadRef.current;
+    if (!list || previous.conversationId !== proposalList.conversationId || !follow.current) return;
+    const fresh = drafts.find((item) => !previous.keys.has(`${item.id}:${item.revision}:${item.status}`));
+    const card = fresh ? document.getElementById(`jarvis-draft-${fresh.id}`) : null;
+    if (!card) return;
+    const top = card.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8;
+    const bottom = list.scrollHeight - list.clientHeight;
+    if (top >= bottom) { list.scrollTop = bottom; return; }
+    follow.current = false;
+    list.scrollTop = Math.max(0, top);
+    setAway(true);
+  }, [proposalList]);
+
+  // Dopo una creazione dal pulsante il fuoco va su «Apri missione» della stessa scheda.
+  useEffect(() => {
+    const id = focusDraft.current;
+    const button = id ? openButtons.current.get(id) : undefined;
+    if (!id || !button) return;
+    focusDraft.current = null;
+    button.focus();
+  });
+
+  const proposals = useMemo(() => proposalList.conversationId === shownId ? proposalList.items : [], [proposalList, shownId]);
+  const replaceProposal = useCallback((next: JarvisProposal) => {
+    captureReadingAnchor();
+    setProposalList((value) => ({ ...value, items: value.items.map((item) => item.id === next.id
+      ? { ...item, ...next, anchorMessageId: next.anchorMessageId ?? item.anchorMessageId, conversationId: next.conversationId ?? item.conversationId }
+      : item) }));
+  }, [captureReadingAnchor]);
 
   const active = useMemo(() => status?.connections.find((connection) => connection.active) ?? null, [status]);
   const viewRun = run && run.conversationId === conversation?.id ? run : null;
@@ -403,7 +516,8 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     event.preventDefault();
     // Invio da tastiera: stesse condizioni del pulsante (account pronto, modello scelto, nessun altro invio).
     if (!canSend) return;
-    await sendText(draft.trim(), conversation);
+    // Solo un messaggio scritto qui porta le bozze mostrate: «crea le missioni» applica esattamente quelle revisioni.
+    await sendText(draft.trim(), conversation, undefined, conversation ? shownDrafts(proposals) : undefined);
   }
 
   /** Chiede a JARVIS in una nuova conversazione con il titolo dato (usato dal Bridge per le proposte da import). */
@@ -419,12 +533,28 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     setConversation((value) => value && value.id === conversationId ? update(value) : value);
   }, []);
 
+  // Sprint 08.4 · una bozza creata o aggiornata da un'altra finestra può ancorarsi a messaggi che questa vista non ha ancora:
+  // si rilegge la conversazione (una volta per esito), così la scheda torna accanto alla risposta che la riguarda.
+  const syncedDrafts = useRef(new Set<string>());
+  const liveRun = Boolean(run && run.conversationId === shownId);
+  useEffect(() => {
+    if (!shownId || liveRun || proposalList.conversationId !== shownId) return;
+    const messages = conversation?.messages ?? [];
+    const ids = new Set(messages.map((message) => message.id));
+    const newest = messages.at(-1)?.createdAt ?? "";
+    const missing = proposalList.items.filter((item) => item.kind === "missions" && item.anchorMessageId && !ids.has(item.anchorMessageId) && (item.updatedAt ?? "") > newest)
+      .map((item) => `${item.id}:${item.revision}:${item.status}`).filter((key) => !syncedDrafts.current.has(key));
+    if (!missing.length) return;
+    for (const key of missing) syncedDrafts.current.add(key);
+    void aiRequest<AiConversation>(conversationPath(shownId)).then((loaded) => showConversation(shownId, (value) => mergeConversation(value, loaded)), () => undefined);
+  }, [proposalList, shownId, liveRun, conversation?.messages, showConversation]);
+
   /**
    * Un invio: la chiave identifica l'intenzione (un nuovo tentativo dopo un esito incerto o un conflitto riusa la stessa).
    * La selezione mostrata (connessione, modello, livello) viaggia con l'invio: se nel frattempo è cambiata l'API rifiuta
    * con la selezione corrente e la vista chiede conferma, senza inviare.
    */
-  async function sendText(content: string, existing: AiConversation | null, retry?: { key: string; selection?: AiSelection }) {
+  async function sendText(content: string, existing: AiConversation | null, retry?: { key: string; selection?: AiSelection }, shown?: ShownMissionDraft[]) {
     if (!content || runRef.current || switching || !active) return;
     const connectionId = retry?.selection?.connectionId ?? active.id;
     const model = retry?.selection ? retry.selection.model : active.modes[mode].model;
@@ -432,13 +562,14 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     if (!model || (existing && conversationConnection(existing) && conversationConnection(existing) !== connectionId)) return;
     setTargetMessageId(null);
     follow.current=true; setAway(false);
-    setNotice(undefined); setConflict(null); setUncertain(null);
+    setNotice(undefined); setConflict(null); setUncertain(null); setDraftNotice(null);
+    const shownNow = shown?.length && existing ? shown : undefined;
     let target = existing;
     if (target) navigation.current++;
     try { if (!target) target = await newConversation(); } catch (error) { setNotice(errorText(error)); return; }
     const conversationId = target.id;
     const key = retry?.key ?? newIdempotencyKey();
-    pendingSends.write({ conversationId, idempotencyKey: key, content, connectionId, startedAt: new Date().toISOString() });
+    pendingSends.write({ conversationId, idempotencyKey: key, content, connectionId, startedAt: new Date().toISOString(), ...(shownNow ? { shownDrafts: shownNow } : {}) });
     const controller = new AbortController();
     abortRef.current = controller;
     setRun({ conversationId, connectionId, key, content, messageId: null, text: "", phase: "sending", stopRequested: false });
@@ -452,7 +583,7 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     const buffer = createDeltaBuffer((text) => setRun((value) => ({ ...value, text: value.text + text, phase: "streaming" })));
     let firstDelta = false;
     try {
-      await streamMessage(conversationId, { content, idempotencyKey: key, mode, connectionId, model, reasoningEffort: effort, ...(strategic ? { strategic } : {}) }, (streamEvent) => {
+      await streamMessage(conversationId, { content, idempotencyKey: key, mode, connectionId, model, reasoningEffort: effort, ...(strategic ? { strategic } : {}), ...(shownNow ? { shownDrafts: shownNow } : {}) }, (streamEvent) => {
         if (streamEvent.type === "accepted") {
           mark("jarvis:accepted");
           pendingSends.clear(key);
@@ -477,6 +608,7 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
         } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
           const agentEvent = streamEvent as JarvisAgentEvent;
           if (agentEvent.type === "activity" && agentEvent.status === "denied") setNotice("Permesso mancante. Controlla lettura e condivisione in JARVIS → Strumenti → Autorizzazioni.");
+          if (agentEvent.type === "proposal") onProposalEvent(conversationId, agentEvent);
           if (agentEvent.type === "usage" && runRef.current?.messageId) {
             const messageId = runRef.current.messageId;
             setUsage((value) => {
@@ -493,7 +625,7 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
         // Sessione chiusa: l'esito resta nell'API; la riapertura lo riconcilia dalla cronologia.
       } else if (error instanceof RequestError && error.details.code === "model_changed" && error.details.current) {
         pendingSends.clear(key);
-        setConflict({ selection: error.details.current as AiSelection, content, key, conversationId });
+        setConflict({ selection: error.details.current as AiSelection, content, key, conversationId, ...(shownNow ? { shownDrafts: shownNow } : {}) });
         setDraft((previous) => previous || content);
         setAnnouncement("Selezione cambiata: conferma prima di inviare.");
         void refreshStatus();
@@ -505,7 +637,7 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
         if (loaded) showConversation(conversationId, (value) => mergeConversation(value, loaded));
         if (found) pendingSends.clear(key);
         else {
-          setUncertain({ conversationId, idempotencyKey: key, content, connectionId, startedAt: pending?.startedAt ?? new Date().toISOString() });
+          setUncertain({ conversationId, idempotencyKey: key, content, connectionId, startedAt: pending?.startedAt ?? new Date().toISOString(), ...(shownNow ? { shownDrafts: shownNow } : {}) });
           setDraft((previous) => previous || content);
           setAnnouncement("Esito dell'invio non verificato.");
         }
@@ -531,6 +663,55 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
         void refreshConversations();
         void refreshStatus();
       }
+    }
+  }
+
+  /** Sprint 08.4 · una bozza creata, aggiornata o applicata durante la risposta: scheda riletta dal server, mondi avvisati. */
+  function onProposalEvent(conversationId: string, event: Extract<JarvisAgentEvent, { type: "proposal" }>) {
+    if (event.proposal.kind !== "missions") { void refreshProposals(conversationId); return; }
+    const change = event.change;
+    if (change) setDraftChanges((value) => ({ ...value, [event.proposal.id]: change }));
+    if (event.proposal.status === "applied") {
+      announceMissionChange();
+      setAnnouncement(`Missioni create e verificate dal server: «${event.proposal.title}».`);
+    } else if (change) setAnnouncement(`Bozza aggiornata: ${change.summary}`);
+    else setAnnouncement(`Bozza pronta: «${event.proposal.title}». Nulla è stato ancora creato.`);
+    void refreshProposals(conversationId);
+  }
+
+  /** «Crea missione con N sotto-missioni»: stessa operazione del server della frase «crea le missioni». */
+  async function createDraft(proposal: JarvisProposal) {
+    if (draftBusy) return;
+    setDraftBusy(proposal.id); setDraftNotice(null);
+    setAnnouncement(`Creazione di «${proposal.title}»…`);
+    try {
+      const outcome = await confirmMissionDraft(proposal);
+      replaceProposal({ ...outcome.proposal, result: outcome.proposal.result ?? outcome.operation.result });
+      announceMissionChange();
+      setAnnouncement(outcome.already ? "Le missioni erano già state create: nessuna seconda copia." : "Missioni create e verificate dal server.");
+      focusDraft.current = proposal.id;
+    } catch (error) {
+      if (error instanceof DraftChanged) replaceProposal(error.current);
+      setDraftNotice({ id: proposal.id, text: error instanceof DraftChanged ? error.message : `${errorText(error)} Nessuna missione è stata dichiarata creata.` });
+      setAnnouncement("Missioni non create.");
+    } finally {
+      setDraftBusy(null);
+      if (shownConversation.current) void refreshProposals(shownConversation.current);
+    }
+  }
+
+  async function discardDraft(proposal: JarvisProposal) {
+    if (draftBusy) return;
+    setDraftBusy(proposal.id); setDraftNotice(null);
+    try {
+      replaceProposal(await aiRequest<JarvisProposal>(`/ai/proposals/${proposal.id}/reject`, json({ revision: proposal.revision })));
+      setAnnouncement("Bozza scartata: non è stato creato nulla.");
+      composerRef.current?.focus({ preventScroll: true });
+    } catch (error) {
+      setDraftNotice({ id: proposal.id, text: errorText(error) });
+    } finally {
+      setDraftBusy(null);
+      if (shownConversation.current) void refreshProposals(shownConversation.current);
     }
   }
 
@@ -591,7 +772,7 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     if (!pending || !pending.selection.model) return;
     setConflict(null);
     setDraft("");
-    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.key, selection: pending.selection });
+    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.key, selection: pending.selection }, pending.shownDrafts);
   }
 
   function retryUncertain() {
@@ -599,12 +780,13 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
     if (!pending) return;
     setUncertain(null);
     setDraft("");
-    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.idempotencyKey });
+    void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.idempotencyKey }, pending.shownDrafts);
   }
 
   const connections = status?.connections ?? [];
   const binding = active?.modes[mode];
-  const thread = conversation?.messages ?? [];
+  const messages = conversation?.messages;
+  const thread = useMemo(() => messages ?? [], [messages]);
   const modelInfo = models?.models.find((model) => model.id === binding?.model);
   const efforts = modelInfo?.reasoningEfforts ?? [];
   const suggested = models?.models.find((model) => model.suggestedFor?.includes(mode) && model.id !== binding?.model);
@@ -628,6 +810,35 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
   };
   const shownConversations = conversations.filter((item) => !item.messageCount || item.connectionId === activeId);
   const canSend = Boolean(draft.trim()) && ready.canSend && Boolean(binding?.model) && !switching && !mismatch && !run && !conflict;
+
+  // Sprint 08.4 · ogni bozza accanto alla risposta che la introduce (o che l'ha creata); una bozza ancora confermabile la cui
+  // risposta non è fra i messaggi caricati resta in fondo, così non sparisce mai dalla conversazione.
+  const otherProposals = useMemo(() => proposals.filter((proposal) => proposal.kind !== "missions"), [proposals]);
+  const draftPlacement = useMemo(() => {
+    const ids = new Set(thread.map((message) => message.id));
+    const anchored = new Map<string, JarvisProposal[]>();
+    const loose: JarvisProposal[] = [];
+    const newest = thread.at(-1)?.createdAt ?? "";
+    const drafts = proposals.filter((proposal) => proposal.kind === "missions" && proposal.operations?.length)
+      .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+    for (const proposal of drafts) {
+      const anchor = proposal.anchorMessageId;
+      if (anchor && ids.has(anchor)) anchored.set(anchor, [...(anchored.get(anchor) ?? []), proposal]);
+      // Ancora confermabile, oppure decisa dopo l'ultimo messaggio caricato (da un'altra finestra): resta visibile in fondo.
+      else if (proposal.status === "awaiting_confirmation" || (proposal.updatedAt ?? "") > newest) loose.push(proposal);
+    }
+    return { anchored, loose };
+  }, [proposals, thread]);
+  const draftLock = mismatch ? "Questa chat appartiene a un altro account: per creare le missioni apri una nuova chat con l'account attuale."
+    : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai crearla al termine della risposta." : null;
+  const draftItem = (proposal: JarvisProposal) => <li key={`draft-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
+    <MissionDraftCard proposal={proposal} change={draftChanges[proposal.id] ?? null} busy={draftBusy === proposal.id}
+      locked={draftLock ?? (draftBusy && draftBusy !== proposal.id ? "Creazione di un'altra bozza in corso." : null)}
+      notice={draftNotice?.id === proposal.id ? draftNotice.text : null}
+      onCreate={() => void createDraft(proposal)} onDiscard={() => void discardDraft(proposal)}
+      onEdit={() => composerRef.current?.focus()} onOpenMission={onOpenMission}
+      openRef={(element) => { if (element) openButtons.current.set(proposal.id, element); else openButtons.current.delete(proposal.id); }} />
+  </li>;
   const sendBlocked = !viewGenerating && Boolean(draft.trim()) && !canSend;
 
   // Account, modello e ragionamento: in riga su una chat ampia, in un pannello a comparsa su una chat stretta.
@@ -745,16 +956,24 @@ export function JarvisAiPanel({ drafts, chatTarget, connectionsTarget, onShow, o
             {!thread.length && !viewRun && <li className="jv-welcome"><div className="jv-pulse" aria-hidden="true"/>
               <strong>{active ? "Da dove iniziamo?" : "Nessun account collegato"}</strong>
               {active ? <><small>Risponde {connectionName(active)} con {binding?.model ?? "un modello da scegliere"}</small>
-              <button type="button" onClick={() => { setDraft("Quali missioni aperte ho in Università?"); composerRef.current?.focus(); }}>Missioni aperte in Università</button></> :
+              <span className="jv-welcome__suggestions">
+                <button type="button" onClick={() => { setDraft("Quali missioni aperte ho in Università?"); composerRef.current?.focus(); }}>Missioni aperte in Università</button>
+                <button type="button" onClick={() => { setDraft("Creami un piano per "); composerRef.current?.focus(); }}>Pianifica un obiettivo</button>
+              </span></> :
               <><small>Collega ChatGPT dalla tab JARVIS per scrivere.</small><button type="button" onClick={() => onShow("connections")}>Apri Connessioni</button></>}
             </li>}
-            {thread.map((message) => <MessageItem key={message.id} message={message} onRemembered={() => setNotice(undefined)}
-              streamingText={viewRun && message.id === viewRun.messageId ? viewRun.text : null}
-              usage={usage?.messageId === message.id && !viewRun ? usage : null} />)}
+            {thread.map((message) => <Fragment key={message.id}>
+              <MessageItem message={message} onRemembered={() => setNotice(undefined)}
+                streamingText={viewRun && message.id === viewRun.messageId ? viewRun.text : null}
+                usage={usage?.messageId === message.id && !viewRun ? usage : null} />
+              {draftPlacement.anchored.get(message.id)?.map(draftItem)}
+            </Fragment>)}
+            {draftPlacement.loose.map(draftItem)}
             {viewRun?.phase === "sending" && <li className="jv-ai__message" data-role="user" data-status="sending">
               <p className="jv-ai__text">{viewRun.content}</p><p className="jv-ai__flag">Invio…</p>
             </li>}
-            {conversation && !mismatch && <li className="jv-chat__agent" ref={followGrowth}><AgentExperience key={conversation.id} conversationId={conversation.id} events={agentEvents.conversationId === conversation.id ? agentEvents.events : []} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} /></li>}
+            {conversation && !mismatch && <li className="jv-chat__agent" ref={followGrowth}><AgentExperience key={conversation.id} events={agentEvents.conversationId === conversation.id ? agentEvents.events : []}
+              proposals={otherProposals} unavailable={proposalList.conversationId === conversation.id && proposalList.unavailable} onRefresh={() => refreshProposals(conversation.id)} onOpenMission={onOpenMission} /></li>}
           </ol>
           {away && <button type="button" className="jv-latest" onClick={toLatest}><ArrowDown size={14} strokeWidth={1.8} aria-hidden="true" />Ultima risposta</button>}
           <div className="jv-chat__notices">

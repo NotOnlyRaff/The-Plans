@@ -368,6 +368,8 @@ export function registerAiRoutes(app: FastifyInstance, pool: Pool, runtimeOrOpti
       send({ type: "accepted", userMessage: prepared.userMessage, assistantMessage: prepared.assistantMessage, ...(prepared.replayed ? { replayed: true } : {}) });
       const timings: AiRunTimings = { acceptedMs: since(), providerStartMs: null, firstDeltaMs: null, terminalMs: 0 };
       for await (const event of prepared.run()) {
+        // Sprint 08.4 · misure interne: entrano nei tempi dell'esito, non sono un evento per il browser.
+        if (event.type === "metrics") { timings.providerMs = event.providerMs; timings.previewMs = event.previewMs; timings.applyMs = event.applyMs; continue; }
         if (event.type === "activity" && event.kind === "generation" && event.status === "started" && timings.providerStartMs === null) timings.providerStartMs = since();
         if (event.type === "delta" && timings.firstDeltaMs === null) timings.firstDeltaMs = since();
         if ((event.type === "done" || event.type === "error") && !prepared.replayed) {

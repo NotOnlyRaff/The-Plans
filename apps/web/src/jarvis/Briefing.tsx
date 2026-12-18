@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiMode } from "@the-plan/contracts";
 import type { BriefingSynthesis, DailyBriefing, Situation, WeeklySummary } from "@the-plan/contracts/agent";
 import { aiRequest } from "./aiClient";
-import { AgentExperience } from "./AgentExperience";
+import { ProposalFeed } from "./AgentExperience";
 import { useMissingPermissions } from "./permissionsClient";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Operazione non riuscita.";
@@ -140,7 +140,7 @@ export function Briefing({ connectionId, mode, onOpenMission }: { connectionId: 
               );
             })}
           </ul>
-          <AgentExperience conversationId={null} events={[]} refreshKey={proposalKey} onOpenMission={onOpenMission} />
+          <ProposalFeed refreshKey={proposalKey} onOpenMission={onOpenMission} />
         </section>
       )}
     </div>

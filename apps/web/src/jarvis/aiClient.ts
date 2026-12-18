@@ -216,6 +216,8 @@ export interface PendingSend {
   content: string;
   connectionId: string;
   startedAt: string;
+  /** Sprint 08.4 · bozze mostrate quando il messaggio è stato scritto: un nuovo tentativo le riporta identiche. */
+  shownDrafts?: import("@the-plan/contracts/proposals").ShownMissionDraft[];
 }
 
 const pendingKey = "the-plan:jarvis:pending-send";

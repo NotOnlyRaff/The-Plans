@@ -5,6 +5,7 @@ import { AiError } from "./errors.js";
 import { describeModel, effortsFor, reasoningValues } from "./models.js";
 import { runAgent, type AgentEvent } from "./agency/agent.js";
 import { readStrategicOptions } from "./agency/strategic.js";
+import { decideChatConfirmation, parseShownDrafts, runChatConfirmation } from "./agency/chatConfirm.js";
 import type { AiRuntime } from "./runtime.js";
 import {
   aiModes, defaultTitle, getConnection, listConnections, messageColumns, readMessage, readSettings, setStatus, toMessage, toRecord,
@@ -108,6 +109,8 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   if (typeof body.idempotencyKey !== "string" || !keyPattern.test(body.idempotencyKey)) throw new AiError("invalid_key", "Chiave di idempotenza non valida.", { httpStatus: 400 });
   // Sprint 06.5 · strategic mode and perspectives of the same JARVIS (validated before anything is stored).
   const strategic = readStrategicOptions(body.strategic);
+  // Sprint 08.4 · bozze che la chat mostrava all'invio: validate prima di registrare qualsiasi cosa.
+  const shownDrafts = parseShownDrafts(body.shownDrafts);
   const mode: AiMode = body.mode ?? "bilanciata";
   if (!aiModes.includes(mode)) throw new AiError("invalid_mode", "Modalità non valida.", { httpStatus: 400 });
   if (body.reasoningEffort !== undefined && body.reasoningEffort !== null && !reasoningValues.includes(body.reasoningEffort)) {
@@ -151,7 +154,15 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
     throw new AiError("unsupported_parameter", `Il modello «${binding.model}» non supporta il livello di ragionamento «${effort}» con questa connessione. Scegli un altro livello.`, { httpStatus: 409, details: { current: selectionOf(connection, mode) } });
   }
   await assertWithinLimits(pool, connection);
-  if (runtime.streams.has(conversationId)) throw new AiError("busy", "Generazione già in corso in questa conversazione.", { httpStatus: 409 });
+  if (runtime.streams.has(conversationId)) {
+    // Doppio invio concorrente con la stessa chiave: se il primo è già partito durante le verifiche, questo ne riprende lo
+    // stato (stesso esito) invece di risultare «occupato».
+    const raced = await existingSend(pool, conversationId, body);
+    if (raced) return replay(raced, pool);
+    throw new AiError("busy", "Generazione già in corso in questa conversazione.", { httpStatus: 409 });
+  }
+  // Sprint 08.4 · «crea le missioni» riferito a una bozza mostrata: lo applica THE PLAN, senza rigenerare il piano col modello.
+  const confirmation = await decideChatConfirmation(pool, runtime.environment, conversationId, body.content, shownDrafts);
 
   const client = await pool.connect();
   let userRow, assistantRow;
@@ -169,7 +180,8 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
     )).rows[0];
     assistantRow = (await client.query(
       `insert into the_plan.ai_messages(conversation_id,role,status,connection_id,connection_label,provider,model,mode,reasoning_effort,reply_to) values ($1,'assistant','pending',$2,$3,$4,$5,$6,$7,$8) returning ${columns}`,
-      [conversationId, connection.id, connection.label, connection.provider, binding.model, mode, effort, userRow.id],
+      // Una conferma applicata da THE PLAN non è una risposta del modello: nessun modello attribuito.
+      [conversationId, connection.id, connection.label, connection.provider, confirmation ? null : binding.model, mode, confirmation ? null : effort, userRow.id],
     )).rows[0];
     const title = conversation.title === defaultTitle ? body.content.trim().replace(/\s+/gu, " ").slice(0, 60) : conversation.title;
     await client.query("update the_plan.ai_conversations set title = $2, updated_at = now() where id = $1", [conversationId, title]);
@@ -198,7 +210,8 @@ export async function prepareSend(pool: Pool, runtime: AiRuntime, conversationId
   // (o fallback del contratto), strumenti autorizzati e proposte. Lo stream resta registrato finché l'esecuzione non termina.
   async function* run(): AsyncGenerator<GatewayEvent> {
     try {
-      yield* runAgent({ pool, runtime, connection, provider: provider!, model: binding.model!, effort, settings, conversationId, userMessage, assistantMessage, controller, strategic });
+      if (confirmation) yield* runChatConfirmation({ pool, runtime, connection, conversationId, userMessage, assistantMessage, decision: confirmation });
+      else yield* runAgent({ pool, runtime, connection, provider: provider!, model: binding.model!, effort, settings, conversationId, userMessage, assistantMessage, controller, strategic });
     } finally {
       runtime.streams.delete(conversationId);
     }

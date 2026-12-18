@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
-  AgentOperation, AgentProposal, MissionOperation, PlanningProposalPayload, ProposalApplyResult, ProposalKind, ProposalOrigin,
+  AgentOperation, AgentProposal, MissionDraftChange, MissionOperation, PlanningProposalPayload, ProposalApplyResult, ProposalKind, ProposalOrigin,
   ProposalPreviewLine, ProposalRef, ProposalSourceRef, ProposalStatus, StrategyOperation, StrategyProposalPayload, WorldProposalPayload,
 } from "@the-plan/contracts/proposals";
 import type { Pool, PoolClient } from "pg";
@@ -47,6 +47,8 @@ export const missionOperationSchema = s.tagged<MissionOperation>("op", {
     ref: s.ref(), fields: createFields,
     parentId: s.optional(s.nullable(s.uuid())), parentRef: s.optional(s.ref()),
     checklist: s.optional(s.array(s.string({ max: 500, min: 1 }), 20)),
+    // Sprint 08.4 · mondo ipotizzato da JARVIS: solo presentazione (mostrato come ipotesi), mai salvato sulla missione.
+    areaAssumed: s.optional(s.bool()),
   }),
   update: s.object({ id: s.uuid(), expectedVersion: s.optional(s.int(1, 2147483647)), fields: updateFields }),
   addDependency: s.object({ task: taskOrRef, dependsOn: taskOrRef }),
@@ -203,6 +205,8 @@ interface ProposalRow {
   revision: number; hash: string; operations: MissionOperation[] | null; planning: PlanningProposalPayload | null; strategy: StrategyProposalPayload | null; world: WorldProposalPayload | null; preview: ProposalPreviewLine[];
   sources: ProposalSourceRef[]; conflicts: string[]; conversation_id: string | null; run_id: string | null; connection_id: string | null;
   expires_at: Date | null; created_at: Date; updated_at: Date; decided_at: Date | null; result: ProposalApplyResult | null; error: { code: string; message: string } | null;
+  /** Sprint 08.4 · derivato (non una colonna): risposta accanto a cui mostrare la bozza. */
+  anchor_message_id?: string | null;
 }
 
 function toProposal(row: ProposalRow): AgentProposal {
@@ -212,8 +216,19 @@ function toProposal(row: ProposalRow): AgentProposal {
     conflicts: row.conflicts, conversationId: row.conversation_id, runId: row.run_id, expiresAt: row.expires_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(), decidedAt: row.decided_at?.toISOString() ?? null,
     result: row.result, error: row.error,
+    ...(row.anchor_message_id !== undefined ? { anchorMessageId: row.anchor_message_id } : {}),
   };
 }
+
+/**
+ * Sprint 08.4 · lettura delle proposte con la risposta a cui ancorarle: la conferma scritta («crea le missioni», chiave
+ * `chat-<messaggio>`) se c'è, altrimenti la risposta dell'esecuzione che ha prodotto la revisione corrente.
+ */
+const proposalSelect = `select p.*, coalesce(
+    (select a.id from the_plan.ai_operations o join the_plan.ai_messages a on a.reply_to::text = substring(o.confirmation_key from 6)
+      where o.proposal_id = p.id and o.status = 'applied' and o.confirmation_key like 'chat-%' limit 1),
+    (select r.message_id from the_plan.ai_agent_runs r where r.id = p.run_id)) as anchor_message_id
+  from the_plan.ai_proposals p`;
 
 export interface ProposalContext {
   environment: AiEnvironment;
@@ -234,7 +249,8 @@ async function insertProposal(db: Db, context: ProposalContext, values: {
 }) {
   const hash = proposalHash({ kind: values.kind, title: values.title, rationale: values.rationale, operations: values.operations, planning: values.planning, strategy: values.strategy ?? null, world: values.world ?? null });
   // Stesso contenuto già in attesa (nuovo tentativo, doppio invio): nessuna proposta duplicata.
-  const same = await db.query<ProposalRow>("select * from the_plan.ai_proposals where environment=$1 and hash=$2 and status='awaiting_confirmation' limit 1", [context.environment, hash]);
+  // Sprint 08.4 · solo nella stessa conversazione: una bozza non passa a un'altra chat (o a un altro account) perché le somiglia.
+  const same = await db.query<ProposalRow>("select * from the_plan.ai_proposals where environment=$1 and hash=$2 and status='awaiting_confirmation' and conversation_id is not distinct from $3 limit 1", [context.environment, hash, context.conversationId]);
   if (same.rows[0]) return { proposal: toProposal(same.rows[0]), duplicate: true };
   const { rows } = await db.query<ProposalRow>(`insert into the_plan.ai_proposals
     (environment,owner,origin,kind,status,title,rationale,hash,operations,planning,preview,sources,conflicts,conversation_id,run_id,connection_id,expires_at,strategy,world)
@@ -251,6 +267,7 @@ const rationaleSchema = s.string({ max: 2000 });
 
 /** Costruisce una proposta di missioni: validazione completa con esecuzione di prova (rollback), nessuna scrittura canonica. */
 export async function createMissionProposal(pool: Pool, context: ProposalContext, input: { title: string; rationale: string; operations: MissionOperation[]; sources?: ProposalSourceRef[] }) {
+  const started = performance.now();
   try {
     const title = titleSchema.parse(input.title, "title");
     const rationale = rationaleSchema.parse(input.rationale ?? "", "rationale");
@@ -258,7 +275,8 @@ export async function createMissionProposal(pool: Pool, context: ProposalContext
     const { operations, preview, conflicts } = await prepareMissionOperations(pool, parsed);
     if (conflicts.some((text) => text.includes("è cambiata dopo la lettura"))) throw new AiError("conflict", conflicts.join(" "), { httpStatus: 409 });
     await dryRun(pool, (db) => applyMissionOperations(db, operations));
-    return await insertProposal(pool, context, { kind: "missions", title, rationale, operations, planning: null, preview, sources: input.sources ?? [], conflicts, ttlHours: 24 * 7 });
+    const created = await insertProposal(pool, context, { kind: "missions", title, rationale, operations, planning: null, preview, sources: input.sources ?? [], conflicts, ttlHours: 24 * 7 });
+    return { ...created, previewMs: Math.round(performance.now() - started) };
   } catch (error) { throw asAiError(error); }
 }
 
@@ -358,7 +376,7 @@ async function checkStrategyFreshness(db: Db, payload: StrategyProposalPayload) 
 
 export async function getProposal(db: Db, environment: AiEnvironment, id: string) {
   await expire(db, environment);
-  const { rows } = await db.query<ProposalRow>("select * from the_plan.ai_proposals where id=$1 and environment=$2", [id, environment]);
+  const { rows } = await db.query<ProposalRow>(`${proposalSelect} where p.id=$1 and p.environment=$2`, [id, environment]);
   if (!rows[0]) throw new AiError("not_found", "Proposta non trovata.", { httpStatus: 404 });
   return toProposal(rows[0]);
 }
@@ -367,8 +385,8 @@ export async function listProposals(db: Db, environment: AiEnvironment, filter: 
   await expire(db, environment);
   const statuses: ProposalStatus[] = ["draft", "awaiting_confirmation", "applied", "rejected", "expired", "failed"];
   if (filter.status && !statuses.includes(filter.status as ProposalStatus)) throw new AiError("invalid_filter", "Stato non valido.", { httpStatus: 400 });
-  const { rows } = await db.query<ProposalRow>(`select * from the_plan.ai_proposals where environment=$1 and ($2::text is null or status=$2)
-    and ($3::uuid is null or conversation_id=$3) order by created_at desc limit $4`, [environment, filter.status ?? null, filter.conversationId ?? null, Math.min(filter.limit ?? 50, 100)]);
+  const { rows } = await db.query<ProposalRow>(`${proposalSelect} where p.environment=$1 and ($2::text is null or p.status=$2)
+    and ($3::uuid is null or p.conversation_id=$3) order by p.created_at desc limit $4`, [environment, filter.status ?? null, filter.conversationId ?? null, Math.min(filter.limit ?? 50, 100)]);
   return rows.map(toProposal);
 }
 
@@ -396,26 +414,66 @@ const kindPermission = { missions: "propose.missions", planning: "propose.planni
 const permissionFor = (row: { kind: ProposalKind; world: WorldProposalPayload | null }) => row.kind === "world"
   ? worldProposalHandler(row.world?.worldId ?? "")?.permission ?? null : kindPermission[row.kind];
 
+/** Sprint 08.4 · chiavi riservate alla conferma scritta nella chat (derivate dal messaggio dell'utente, mai dal client). */
+export const chatConfirmationPrefix = "chat-";
+
+export interface ConfirmOutcome {
+  proposal: AgentProposal;
+  operation: AgentOperation;
+  replayed: boolean;
+}
+
+export interface ConfirmHooks {
+  /** La proposta deve appartenere a questa conversazione e a questa connessione (conferma scritta nella chat). */
+  expect?: { conversationId: string; connectionId: string };
+  /** Scritture da rendere atomiche con l'applicazione (per esempio la risposta «Creata» nella chat). */
+  within?: (db: PoolClient, outcome: ConfirmOutcome) => Promise<void>;
+}
+
+class Replay { constructor(readonly operationId: string) {} }
+
 /**
  * Conferma esplicita del proprietario: rivalidazione transazionale, applicazione con i servizi canonici, registrazione dell'esito.
  * Una conferma ripetuta con la stessa chiave restituisce lo stesso esito; nessuna proposta si applica due volte.
+ * Sprint 08.4 · due conferme simultanee con chiavi diverse (pulsante e «crea le missioni») restano una sola applicazione: la
+ * seconda riceve `already_applied` con l'esito registrato (`operation`, `proposal`) se riguardava la stessa revisione.
  */
-export async function confirmProposal(pool: Pool, environment: AiEnvironment, id: string, body: unknown, signal?: AbortSignal) {
+export async function confirmProposal(pool: Pool, environment: AiEnvironment, id: string, body: unknown, signal?: AbortSignal, hooks: ConfirmHooks = {}): Promise<ConfirmOutcome> {
   const confirm = parseConfirm(body);
-  const replay = await pool.query<{ id: string }>("select id from the_plan.ai_operations where proposal_id=$1 and confirmation_key=$2", [id, confirm.confirmationKey]);
-  if (replay.rows[0]) {
-    const operation = (await listOperations(pool, environment, id)).find((entry) => entry.id === replay.rows[0]!.id)!;
+  const replayOf = async (operationId: string): Promise<ConfirmOutcome> => {
+    const operation = (await listOperations(pool, environment, id)).find((entry) => entry.id === operationId)!;
     return { proposal: await getProposal(pool, environment, id), operation, replayed: true };
-  }
+  };
+  const replay = await pool.query<{ id: string }>("select id from the_plan.ai_operations where proposal_id=$1 and confirmation_key=$2", [id, confirm.confirmationKey]);
+  if (replay.rows[0]) return replayOf(replay.rows[0].id);
   await expire(pool, environment);
   let row: ProposalRow | undefined;
   try {
     return await missionTransaction(pool, async (db) => {
       row = (await db.query<ProposalRow>("select * from the_plan.ai_proposals where id=$1 for update", [id])).rows[0];
       if (!row || row.environment !== environment) throw new AiError("not_found", "Proposta non trovata in questo ambiente.", { httpStatus: 404 });
-      if (row.status === "applied") throw new AiError("already_applied", "Proposta già applicata.", { httpStatus: 409 });
+      // Stessa chiave arrivata mentre la prima conferma era in corso: dopo il lock l'esito è registrato, si restituisce quello.
+      const raced = await db.query<{ id: string }>("select id from the_plan.ai_operations where proposal_id=$1 and confirmation_key=$2", [id, confirm.confirmationKey]);
+      if (raced.rows[0]) throw new Replay(raced.rows[0].id);
+      if (hooks.expect && (row.conversation_id !== hooks.expect.conversationId || row.connection_id !== hooks.expect.connectionId)) {
+        throw new AiError("draft_not_in_conversation", "Questa bozza appartiene a un'altra conversazione o a un altro account: non viene applicata.", { httpStatus: 409 });
+      }
+      if (row.status === "applied") {
+        const applied = (await db.query<{ id: string; proposal_revision: number; proposal_hash: string; result: ProposalApplyResult | null; created_at: Date }>(
+          "select id,proposal_revision,proposal_hash,result,created_at from the_plan.ai_operations where proposal_id=$1 and status='applied'", [id])).rows[0];
+        const same = applied && applied.proposal_revision === confirm.revision && applied.proposal_hash === confirm.hash;
+        throw new AiError("already_applied", same ? "Proposta già applicata con questa revisione: nessuna seconda applicazione." : "Proposta già applicata.", {
+          httpStatus: 409,
+          details: same ? {
+            proposal: toProposal(row),
+            operation: { id: applied.id, proposalId: id, proposalRevision: applied.proposal_revision, proposalHash: applied.proposal_hash, status: "applied", result: applied.result, error: null, createdAt: applied.created_at.toISOString() } satisfies AgentOperation,
+          } : {},
+        });
+      }
       if (row.status !== "awaiting_confirmation") throw new AiError(`proposal_${row.status}`, `La proposta non è confermabile (stato: ${row.status}).`, { httpStatus: 409 });
-      if (row.revision !== confirm.revision || row.hash !== confirm.hash) throw new AiError("proposal_changed", "La proposta è stata modificata: rileggila e conferma la revisione attuale.", { httpStatus: 409 });
+      if (row.revision !== confirm.revision || row.hash !== confirm.hash) {
+        throw new AiError("proposal_changed", "La proposta è stata modificata: rileggila e conferma la revisione attuale.", { httpStatus: 409, details: { currentRevision: row.revision } });
+      }
       const recomputed = proposalHash({ kind: row.kind, title: row.title, rationale: row.rationale, operations: row.operations, planning: row.planning, strategy: row.strategy, world: row.world });
       if (recomputed !== row.hash) throw new AiError("proposal_integrity", "Il contenuto registrato non corrisponde all'impronta: la proposta non viene applicata.", { httpStatus: 409 });
       if (row.origin === "agent") {
@@ -465,22 +523,29 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
       const result: ProposalApplyResult = { ...applied, operationId: operation.id, appliedAt: operation.created_at.toISOString() };
       await db.query("update the_plan.ai_operations set result=$2 where id=$1", [operation.id, JSON.stringify(result)]);
       await db.query("update the_plan.ai_proposals set status='applied',result=$2,error=null,decided_at=now(),updated_at=now() where id=$1", [row.id, JSON.stringify(result)]);
-      const updated = (await db.query<ProposalRow>("select * from the_plan.ai_proposals where id=$1", [row.id])).rows[0]!;
-      return {
+      const updated = (await db.query<ProposalRow>(`${proposalSelect} where p.id=$1`, [row.id])).rows[0]!;
+      const outcome: ConfirmOutcome = {
         proposal: toProposal(updated),
         operation: { id: operation.id, proposalId: row.id, proposalRevision: row.revision, proposalHash: row.hash, status: "applied" as const, result, error: null, createdAt: result.appliedAt },
         replayed: false,
       };
+      await hooks.within?.(db as PoolClient, outcome);
+      return outcome;
     });
   } catch (error) {
+    if (error instanceof Replay) return replayOf(error.operationId);
     const aiError = error instanceof AiError ? error : (() => { try { return asAiError(error); } catch { return new AiError("apply_failed", "Applicazione non riuscita: nessuna modifica salvata.", { httpStatus: 503 }); } })();
     // La transazione è stata annullata per intero: nulla di parziale. Un conflitto sui dati rende la proposta non più applicabile.
-    const terminal = row && row.status === "awaiting_confirmation" && row.revision === confirm.revision && ["conflict", "not_found", "invalid_operations", "apply_failed", "proposal_stale"].includes(aiError.code);
-    if (terminal && row) {
-      const failure = { code: aiError.code, message: aiError.message };
+    const sameRevision = row && row.status === "awaiting_confirmation" && row.revision === confirm.revision;
+    // Sprint 08.4 · un guasto durante l'applicazione di una bozza di missioni non la consuma: resta confermabile (bozza recuperabile).
+    const recoverable = row?.kind === "missions" && aiError.code === "apply_failed";
+    const terminal = sameRevision && !recoverable && ["conflict", "not_found", "invalid_operations", "apply_failed", "proposal_stale"].includes(aiError.code);
+    if (sameRevision && row && (terminal || recoverable)) {
+      const failure = { code: aiError.code, message: recoverable ? "Applicazione non riuscita: nessuna missione salvata. La bozza resta disponibile: puoi riprovare." : aiError.message };
       await pool.query(`insert into the_plan.ai_operations(proposal_id,proposal_revision,proposal_hash,environment,confirmation_key,status,error)
         values ($1,$2,$3,$4,$5,'failed',$6) on conflict do nothing`, [row.id, row.revision, row.hash, environment, confirm.confirmationKey, JSON.stringify(failure)]).catch(() => undefined);
-      await pool.query("update the_plan.ai_proposals set status='failed',error=$2,decided_at=now(),updated_at=now() where id=$1 and status='awaiting_confirmation'", [row.id, JSON.stringify(failure)]).catch(() => undefined);
+      await pool.query(`update the_plan.ai_proposals set ${terminal ? "status='failed',decided_at=now()," : ""}error=$2,updated_at=now() where id=$1 and status='awaiting_confirmation'`, [row.id, JSON.stringify(failure)]).catch(() => undefined);
+      if (recoverable) throw new AiError("apply_failed", failure.message, { httpStatus: 503 });
     }
     throw aiError;
   }
@@ -504,20 +569,125 @@ export async function editProposal(pool: Pool, environment: AiEnvironment, id: s
   if (!value || typeof value.revision !== "number") throw new AiError("invalid_revision", "Indica la revisione che stai modificando.", { httpStatus: 400 });
   const current = await getProposal(pool, environment, id);
   if (current.kind !== "missions") throw new AiError("not_editable", "Le proposte di pianificazione si rigenerano, non si modificano.", { httpStatus: 409 });
-  if (!["draft", "awaiting_confirmation"].includes(current.status)) throw new AiError("not_editable", "Proposta non più modificabile.", { httpStatus: 409 });
-  if (current.revision !== value.revision) throw new AiError("proposal_changed", "La proposta è cambiata nel frattempo.", { httpStatus: 409 });
+  return (await reviseMissionProposal(pool, environment, id, { revision: value.revision, title: value.title, operations: value.operations })).proposal;
+}
+
+/**
+ * Sprint 08.4 · nuova revisione di una bozza di missioni (stesso ID): dal proprietario o da JARVIS in conversazione
+ * («unisci le ultime due»). Stesse garanzie della creazione: validazione, esecuzione di prova, impronta, revisione +1.
+ * La bozza deve essere ancora confermabile e alla revisione indicata; con `conversationId` deve appartenere a quella chat.
+ * Un contenuto identico non crea una nuova revisione.
+ */
+export async function reviseMissionProposal(pool: Pool, environment: AiEnvironment, id: string,
+  input: { revision: number; title?: unknown; rationale?: unknown; operations?: unknown },
+  scope: { conversationId?: string | null; runId?: string | null } = {}): Promise<{ proposal: AgentProposal; change: MissionDraftChange | null; unchanged: boolean; previewMs: number }> {
+  const current = await getProposal(pool, environment, id);
+  if (current.kind !== "missions") throw new AiError("not_editable", "Solo le bozze di missioni si modificano così.", { httpStatus: 409 });
+  if (scope.conversationId !== undefined && current.conversationId !== scope.conversationId) throw new AiError("invalid_arguments", "Bozza non trovata in questa conversazione.", { httpStatus: 404 });
+  if (!["draft", "awaiting_confirmation"].includes(current.status)) throw new AiError("not_editable", `Bozza non più modificabile (stato: ${current.status}).`, { httpStatus: 409 });
+  if (current.revision !== input.revision) throw new AiError("proposal_changed", `La bozza è cambiata nel frattempo: ora è alla revisione ${current.revision}.`, { httpStatus: 409, details: { currentRevision: current.revision } });
+  const started = performance.now();
   try {
-    const title = value.title === undefined ? current.title : titleSchema.parse(value.title, "title");
-    const parsed = value.operations === undefined ? current.operations! : missionOperationsSchema.parse(value.operations, "operations");
+    const title = input.title === undefined ? current.title : titleSchema.parse(input.title, "title");
+    const rationale = input.rationale === undefined ? current.rationale : rationaleSchema.parse(input.rationale, "rationale");
+    const parsed = input.operations === undefined ? current.operations! : missionOperationsSchema.parse(input.operations, "operations");
     const { operations, preview, conflicts } = await prepareMissionOperations(pool, parsed);
+    const hash = proposalHash({ kind: "missions", title, rationale, operations, planning: null });
+    if (hash === current.hash) return { proposal: current, change: null, unchanged: true, previewMs: Math.round(performance.now() - started) };
     await dryRun(pool, (db) => applyMissionOperations(db, operations));
-    const hash = proposalHash({ kind: "missions", title, rationale: current.rationale, operations, planning: null });
-    const { rows } = await pool.query<ProposalRow>(`update the_plan.ai_proposals set title=$3,operations=$4,preview=$5,conflicts=$6,hash=$7,revision=revision+1,
-      updated_at=now() where id=$1 and revision=$2 and status in ('draft','awaiting_confirmation') returning *`,
-    [id, current.revision, title, JSON.stringify(operations), JSON.stringify(preview), JSON.stringify(conflicts), hash]);
-    if (!rows[0]) throw new AiError("proposal_changed", "La proposta è cambiata nel frattempo.", { httpStatus: 409 });
-    return toProposal(rows[0]);
+    const { rows } = await pool.query<ProposalRow>(`update the_plan.ai_proposals set title=$3,rationale=$4,operations=$5,preview=$6,conflicts=$7,hash=$8,revision=revision+1,
+      error=null,run_id=coalesce($9::uuid,run_id),updated_at=now() where id=$1 and revision=$2 and status in ('draft','awaiting_confirmation') returning id`,
+    [id, current.revision, title, rationale, JSON.stringify(operations), JSON.stringify(preview), JSON.stringify(conflicts), hash, scope.runId ?? null]);
+    if (!rows[0]) throw new AiError("proposal_changed", "La bozza è cambiata nel frattempo.", { httpStatus: 409 });
+    const proposal = await getProposal(pool, environment, id);
+    return { proposal, change: { ...diffMissionOperations(current.operations ?? [], operations), fromRevision: current.revision, toRevision: proposal.revision }, unchanged: false, previewMs: Math.round(performance.now() - started) };
   } catch (error) { throw asAiError(error); }
+}
+
+type CreateOperation = Extract<MissionOperation, { op: "create" }>;
+const sameText = (a: string, b: string) => a.localeCompare(b, "it-IT", { sensitivity: "base" }) === 0;
+
+/**
+ * Sprint 08.4 · differenza leggibile fra due revisioni: missioni aggiunte, tolte, rinominate o modificate (campi, checklist,
+ * posizione, dipendenze). Le missioni si riconoscono per riferimento `$ref` e, se il riferimento cambia, per titolo.
+ */
+const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("it-IT");
+/** `to` riunisce `from` e `other` (per esempio «Realizzare il sito e verificare e pubblicare»). */
+export function mergedTitle(entry: { from: string; to: string }, other: string) {
+  const to = folded(entry.to);
+  return to.includes(folded(entry.from)) && to.includes(folded(other));
+}
+
+export function diffMissionOperations(previous: MissionOperation[], next: MissionOperation[]): Omit<MissionDraftChange, "fromRevision" | "toRevision"> {
+  const creates = (list: MissionOperation[]) => list.filter((op): op is CreateOperation => op.op === "create");
+  const before = creates(previous);
+  const after = creates(next);
+  const pairs: [CreateOperation, CreateOperation][] = [];
+  const left = new Set(before);
+  const right = new Set(after);
+  for (const op of after) {
+    const match = before.find((old) => left.has(old) && old.ref === op.ref) ?? null;
+    if (match) { pairs.push([match, op]); left.delete(match); right.delete(op); }
+  }
+  for (const op of [...right]) {
+    const match = [...left].find((old) => sameText(old.fields.title, op.fields.title));
+    if (match) { pairs.push([match, op]); left.delete(match); right.delete(op); }
+  }
+  const titleOf = (list: CreateOperation[], ref: string | undefined | null) => ref ? list.find((op) => op.ref === ref)?.fields.title ?? ref : null;
+  const extras = (list: MissionOperation[], all: CreateOperation[], ref: string) => {
+    const lines: string[] = [];
+    for (const op of list) {
+      if (op.op === "addDependency" && op.task === ref) lines.push(`dipende da ${titleOf(all, op.dependsOn) ?? op.dependsOn}`);
+      if (op.op === "addChecklist" && op.task === ref) lines.push(...op.items);
+    }
+    return lines.sort().join("|");
+  };
+  const renamed: { from: string; to: string }[] = [];
+  const changed: string[] = [];
+  for (const [old, op] of pairs) {
+    if (old.fields.title !== op.fields.title) renamed.push({ from: old.fields.title, to: op.fields.title });
+    const { title: _a, ...oldFields } = old.fields; const { title: _b, ...newFields } = op.fields;
+    void _a; void _b;
+    const parentBefore = old.parentRef ? titleOf(before, old.parentRef) : old.parentId ?? null;
+    const parentAfter = op.parentRef ? titleOf(after, op.parentRef) : op.parentId ?? null;
+    const differs = stable(oldFields) !== stable(newFields) || stable(old.checklist ?? []) !== stable(op.checklist ?? [])
+      || parentBefore !== parentAfter || Boolean(old.areaAssumed) !== Boolean(op.areaAssumed)
+      || extras(previous, before, old.ref) !== extras(next, after, op.ref);
+    if (differs) changed.push(op.fields.title);
+  }
+  const added = [...right].map((op) => op.fields.title);
+  const removed = [...left].map((op) => op.fields.title);
+  const quote = (list: string[]) => list.map((title) => `«${title}»`).join(", ");
+  // Una sotto-missione rinominata che contiene il titolo di una rimossa è un'unione: si dice così, in una frase.
+  const merges = renamed.map((entry) => ({ entry, with: removed.filter((title) => mergedTitle(entry, title)) })).filter((merge) => merge.with.length);
+  const mergedAway = new Set(merges.flatMap((merge) => merge.with));
+  const mergedInto = new Set(merges.map((merge) => merge.entry.to));
+  const left2 = removed.filter((title) => !mergedAway.has(title));
+  const renames = renamed.filter((entry) => !mergedInto.has(entry.to));
+  const changes = changed.filter((title) => !mergedInto.has(title) && !renames.some((entry) => entry.to === title));
+  const parts = [
+    ...merges.map((merge) => `Unite ${[merge.entry.from, ...merge.with].map((title) => `«${title}»`).join(" e ")}`),
+    left2.length ? `${left2.length === 1 ? "Rimossa" : "Rimosse"} ${quote(left2)}` : "",
+    added.length ? `${added.length === 1 ? "Aggiunta" : "Aggiunte"} ${quote(added)}` : "",
+    ...renames.map((entry) => `«${entry.from}» → «${entry.to}»${changed.includes(entry.to) ? ", con nuovi dettagli" : ""}`),
+    changes.length ? `${changes.length === 1 ? "Modificata" : "Modificate"} ${quote(changes)}` : "",
+  ].filter(Boolean);
+  if (!parts.length && stable(previous) !== stable(next)) parts.push("Modificati collegamenti o dettagli della bozza");
+  return { added, removed, renamed, changed, summary: parts.join(" · ") || "Nessuna modifica alle missioni" };
+}
+
+/**
+ * Sprint 08.4 · bozze di missioni di una conversazione da passare al modello (dati, non istruzioni): le confermabili e
+ * l'ultima non applicabile, per poterla rifare. Mai le bozze di altre conversazioni.
+ */
+export async function conversationMissionDrafts(db: Db, environment: AiEnvironment, conversationId: string) {
+  await expire(db, environment);
+  // Le bozze confermabili più quelle chiuse da poco (create col pulsante, scartate, non applicate): il modello sa che cosa
+  // esiste già e non ripropone un piano appena creato o scartato.
+  const { rows } = await db.query<ProposalRow>(`${proposalSelect} where p.environment=$1 and p.conversation_id=$2 and p.kind='missions'
+    and (p.status='awaiting_confirmation' or (p.status in ('failed','applied','rejected') and p.updated_at > now() - interval '1 day'))
+    order by (p.status='awaiting_confirmation') desc, p.updated_at desc limit 4`, [environment, conversationId]);
+  return rows.map(toProposal);
 }
 
 export type ProposalRefInput = ProposalRef;

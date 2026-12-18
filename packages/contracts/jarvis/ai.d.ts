@@ -157,6 +157,11 @@ export interface AiSendRequest {
   reasoningEffort?: AiReasoningEffort | null;
   /** Sprint 06.5 · JARVIS Strategic Advisor mode and perspectives for this message (same conversation engine). */
   strategic?: import("./agent.js").StrategicRunOptions;
+  /**
+   * Sprint 08.4 · bozze di missioni confermabili che la chat mostrava quando l'utente ha scritto (al massimo 5).
+   * Solo un nuovo messaggio scritto nel composer le porta: «crea le missioni» applica esattamente quella revisione.
+   */
+  shownDrafts?: import("./proposals.js").ShownMissionDraft[];
 }
 
 /**
@@ -179,6 +184,12 @@ export type AiStreamEvent =
 export interface AiRunTimings {
   acceptedMs: number;
   providerStartMs: number | null;
+  /** Sprint 08.4 · tempo trascorso nel provider (somma dei passaggi generativi), distinto dal resto. */
+  providerMs?: number | null;
+  /** Sprint 08.4 · validazione e anteprima delle bozze (esecuzione di prova con rollback). */
+  previewMs?: number | null;
+  /** Sprint 08.4 · applicazione sul database di una bozza confermata nella chat. */
+  applyMs?: number | null;
   firstDeltaMs: number | null;
   terminalMs: number;
 }
