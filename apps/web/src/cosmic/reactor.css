@@ -10,9 +10,12 @@
 }
 
 .command-center[data-command-open="true"] .reactor {
-  z-index: 8;
-  top: 11%;
-  width: 68px;
+  z-index: 4;
+  top: 4%;
+  width: 44px;
+  opacity: 0;
+  pointer-events: none;
+  transition: top 420ms ease, width 420ms ease, opacity 240ms ease;
 }
 
 .command-center[data-command-open="true"] .reactor-rings { opacity: 0.8; }

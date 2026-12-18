@@ -1,78 +1,143 @@
+import { Boxes, CalendarClock, Hexagon, LayoutGrid, Orbit, RotateCcw, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { projectionTitles } from "./Projections";
-import { missionProjectionId, strategicProjectionIds, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
+import { missionProjectionId, projectionStatus, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 
-const modules: { id: SystemProjectionId; label: string; symbol: string }[] = [
-  { id: "priorities", label: "Priorità", symbol: "◇" },
-  { id: "modules", label: "Moduli", symbol: "▦" },
-  { id: "jarvis", label: "Jarvis", symbol: "›_" },
-  { id: "timeline", label: "Timeline", symbol: "◷" },
+const pillars: { id: SystemProjectionId; label: string; Icon: LucideIcon }[] = [
+  { id: "priorities", label: "Missioni", Icon: Target },
+  { id: "timeline", label: "Timeline", Icon: CalendarClock },
+  { id: "jarvis", label: "JARVIS", Icon: Sparkles },
+  { id: "modules", label: "Moduli 3D", Icon: Boxes },
 ];
 
-export function CommandDock({ layout, onClose, onOpen, onReset, onCommand }: {
+/**
+ * Sprint 08.2 · Single unified floating glass dock at the bottom of the Open Reactor.
+ * Houses Universo return, the 4 core pillars, any open mission projection pills, Ordina auto-arrange, and Reset.
+ */
+export function CommandDock({
+  layout,
+  compact,
+  onClose,
+  onOpen,
+  onArrange,
+  onReset,
+}: {
   layout: WorkspaceLayout;
+  compact: boolean;
   onClose: () => void;
   onOpen: (id: ProjectionId) => void;
+  onArrange: () => void;
   onReset: () => void;
-  onCommand: () => void;
 }) {
   const missions = Object.entries(layout.missions);
-  return (<>
-    <nav className="cc-dock" aria-label="Comandi del centro operativo">
-      <div className="cc-dock__arc" aria-hidden="true" />
-      <button className="cc-dock__item" type="button" onClick={onClose}>
-        <span className="cc-dock__symbol" aria-hidden="true">⌂</span>
-        <span className="cc-dock__label">Home</span>
-      </button>
-      {modules.map(({ id, label, symbol }) => {
-        const { status } = layout.windows[id];
-        const title = projectionTitles[id];
-        const action = status === "open" ? "Porta in primo piano" : status === "minimized" ? "Ripristina" : "Apri";
-        const description = status === "open" ? "Aperta" : status === "minimized" ? "Minimizzata" : "Chiusa";
-        return (
+  const openCount = layout.order.filter((id) => projectionStatus(layout, id) === "open").length;
+
+  return (
+    <nav className="cc-dock" aria-label="Plancia operativa del Reattore">
+      <div className="cc-dock__bar">
+        <button
+          className="cc-dock__item cc-dock__item--universe"
+          type="button"
+          onClick={onClose}
+          aria-label="Torna all'Universo"
+          title="Torna all'Universo (ESC)"
+        >
+          <span className="cc-dock__icon" aria-hidden="true">
+            <Orbit size={17} strokeWidth={1.6} />
+          </span>
+          <span className="cc-dock__label">Universo</span>
+        </button>
+
+        <span className="cc-dock__sep" aria-hidden="true" />
+
+        <div className="cc-dock__group" role="group" aria-label="Pilastri del Reattore">
+          {pillars.map(({ id, label, Icon }) => {
+            const { status } = layout.windows[id];
+            const title = projectionTitles[id];
+            const action = status === "open" ? "Porta in primo piano" : status === "minimized" ? "Ripristina" : "Apri";
+            const stateDesc = status === "open" ? "Aperta" : status === "minimized" ? "Minimizzata" : "Chiusa";
+            return (
+              <button
+                key={id}
+                className="cc-dock__item"
+                type="button"
+                data-dock-module={id}
+                data-status={status}
+                onClick={() => onOpen(id)}
+                aria-label={`${action} ${title}`}
+                aria-current={layout.active === id ? "true" : undefined}
+                title={`${title} · ${stateDesc}`}
+              >
+                <span className="cc-dock__icon" aria-hidden="true">
+                  <Icon size={17} strokeWidth={1.6} />
+                </span>
+                <span className="cc-dock__label">{label}</span>
+                <span className="cc-dock__dot" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+
+        {missions.length > 0 && (
+          <>
+            <span className="cc-dock__sep cc-dock__sep--missions" aria-hidden="true" />
+            <div className="cc-dock__missions" role="group" aria-label="Missioni proiettate">
+              {missions.map(([taskId, win]) => {
+                const id = missionProjectionId(taskId);
+                const title = win.title || "Missione";
+                const minimized = win.status === "minimized";
+                return (
+                  <button
+                    key={taskId}
+                    type="button"
+                    className="cc-dock__mission-pill"
+                    data-dock-module={id}
+                    data-status={win.status}
+                    aria-current={layout.active === id ? "true" : undefined}
+                    aria-label={`${minimized ? "Ripristina" : "Porta in primo piano"} ${title}`}
+                    title={`${title} · ${minimized ? "Minimizzata" : "Aperta"}`}
+                    onClick={() => onOpen(id)}
+                  >
+                    <Hexagon size={12} strokeWidth={1.7} aria-hidden="true" />
+                    <span>{title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        <span className="cc-dock__sep cc-dock__sep--tools" aria-hidden="true" />
+
+        <div className="cc-dock__tools" role="group" aria-label="Disposizione plancia">
+          {!compact && (
+            <button
+              className="cc-dock__item cc-dock__item--tool"
+              type="button"
+              disabled={openCount === 0}
+              onClick={onArrange}
+              aria-label="Ordina automaticamente le tab aperte"
+              title="Ordina tab aperte"
+            >
+              <span className="cc-dock__icon" aria-hidden="true">
+                <LayoutGrid size={16} strokeWidth={1.6} />
+              </span>
+              <span className="cc-dock__label">Ordina</span>
+            </button>
+          )}
           <button
-            key={id}
-            className="cc-dock__item"
+            className="cc-dock__item cc-dock__item--tool"
             type="button"
-            data-dock-module={id}
-            data-status={status}
-            onClick={() => onOpen(id)}
-            aria-label={`${action} ${title}`}
-            aria-current={layout.active === id ? "true" : undefined}
-            title={`${title} · ${description}`}
+            onClick={onReset}
+            aria-label="Reset Workspace"
+            title="Ripristina plancia iniziale"
           >
-            <span className="cc-dock__symbol" aria-hidden="true">{symbol}</span>
-            <span className="cc-dock__label">{label}</span>
+            <span className="cc-dock__icon" aria-hidden="true">
+              <RotateCcw size={16} strokeWidth={1.6} />
+            </span>
+            <span className="cc-dock__label">Reset</span>
           </button>
-        );
-      })}
-      <button className="cc-dock__item" type="button" onClick={onReset} aria-label="Reset Workspace" title="Reset Workspace">
-        <span className="cc-dock__symbol" aria-hidden="true">↺</span>
-        <span className="cc-dock__label">Reset</span>
-      </button>
-      <button className="cc-dock__command" type="button" onClick={onCommand}>Comando locale ↗</button>
+        </div>
+      </div>
     </nav>
-    {/* Sprint 06.4 · the strategic surfaces are reachable from the dock, each one a projection. */}
-    <nav className="cc-strategy-dock" aria-label="Strategia">
-      <p className="cc-strategy-dock__title" aria-hidden="true">STRATEGIA</p>
-      {strategicProjectionIds.map((id) => {
-        const { status } = layout.windows[id];
-        return <button key={id} type="button" data-dock-module={id} data-status={status} aria-current={layout.active === id ? "true" : undefined}
-          aria-label={`${status === "open" ? "Porta in primo piano" : status === "minimized" ? "Ripristina" : "Apri"} ${projectionTitles[id]}`} onClick={() => onOpen(id)}>{projectionTitles[id]}</button>;
-      })}
-    </nav>
-    {/* Sprint 03.4.4 · missions open as projections: bring to the front, or restore when minimized. */}
-    {missions.length > 0 && <nav className="cc-mission-dock" aria-label="Missioni proiettate">
-      <p className="cc-mission-dock__title" aria-hidden="true">MISSIONI · {missions.length}</p>
-      <ul>{missions.map(([taskId, window]) => {
-        const id = missionProjectionId(taskId);
-        const title = window.title || "Missione";
-        const minimized = window.status === "minimized";
-        return <li key={taskId}><button type="button" className="cc-mission-dock__item" data-dock-module={id} data-status={window.status}
-          aria-current={layout.active === id ? "true" : undefined} aria-label={`${minimized ? "Ripristina" : "Porta in primo piano"} ${title}`}
-          title={`${title} · ${minimized ? "Minimizzata" : "Aperta"}`} onClick={() => onOpen(id)}>
-          <span className="cc-mission-dock__symbol" aria-hidden="true">◈</span><span className="cc-mission-dock__label">{title}</span>
-        </button></li>;
-      })}</ul>
-    </nav>}
-  </>);
+  );
 }

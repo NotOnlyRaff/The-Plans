@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clampProjectionRect, createWorkspaceLayout, projectionRect, workspaceReducer } from "../../src/cosmic/command/workspaceLayout";
+import {
+  clampProjectionRect,
+  computeArrangedRects,
+  createWorkspaceLayout,
+  projectionRect,
+  workspaceReducer,
+} from "../../src/cosmic/command/workspaceLayout";
 import { loadWorkspaceLayout, saveWorkspaceLayout } from "../../src/cosmic/command/workspaceStorage";
 
 const viewport = { width: 1440, height: 900 };
@@ -13,8 +19,19 @@ function memoryStorage() {
 }
 
 describe("workspace olografico", () => {
-  it("apre quattro moduli e chiude quello attivo recuperando il precedente", () => {
-    const modules = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "modules" });
+  it("parte con una sola tab Missioni ampia e centrata e apre i 4 pilastri", () => {
+    const initial = createWorkspaceLayout();
+    expect(initial.order).toEqual(["priorities"]);
+    expect(initial.active).toBe("priorities");
+    expect(initial.windows.priorities.status).toBe("open");
+    expect(initial.windows.timeline.status).toBe("closed");
+
+    const initRect = projectionRect(initial, "priorities", viewport);
+    expect(initRect.width).toBeGreaterThanOrEqual(viewport.width * 0.56);
+    expect(initRect.width).toBeLessThanOrEqual(viewport.width * 0.70);
+
+    const withTimeline = workspaceReducer(initial, { type: "open", id: "timeline" });
+    const modules = workspaceReducer(withTimeline, { type: "open", id: "modules" });
     const allOpen = workspaceReducer(modules, { type: "open", id: "jarvis" });
     expect(allOpen.order).toEqual(["priorities", "timeline", "modules", "jarvis"]);
     expect(allOpen.active).toBe("jarvis");
@@ -26,7 +43,8 @@ describe("workspace olografico", () => {
   });
 
   it("porta la proiezione selezionata sopra le altre e la recupera dal dock", () => {
-    const active = workspaceReducer(createWorkspaceLayout(), { type: "activate", id: "priorities" });
+    const twoOpen = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const active = workspaceReducer(twoOpen, { type: "activate", id: "priorities" });
     expect(active.order).toEqual(["timeline", "priorities"]);
     expect(active.active).toBe("priorities");
 
@@ -40,8 +58,42 @@ describe("workspace olografico", () => {
     expect(restored).toEqual(active);
   });
 
+  it("dispone automaticamente le tab aperte senza sovrapposizioni con l'azione arrange", () => {
+    // 1 tab → centrata e ampia
+    const oneArranged = workspaceReducer(createWorkspaceLayout(), { type: "arrange", viewport });
+    const r1 = projectionRect(oneArranged, "priorities", viewport);
+    expect(r1.width).toBeGreaterThanOrEqual(800);
+    expect(Math.abs((r1.x + r1.width / 2) - viewport.width / 2)).toBeLessThan(2);
+
+    // 2 tab → affiancate 50/50 senza sovrapposizioni, azzerando Focus
+    const twoFocused = workspaceReducer(
+      workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" }),
+      { type: "focus", id: "timeline" },
+    );
+    const twoArranged = workspaceReducer(twoFocused, { type: "arrange", viewport });
+    expect(twoArranged.focus).toBeNull();
+    const leftRect = projectionRect(twoArranged, "priorities", viewport);
+    const rightRect = projectionRect(twoArranged, "timeline", viewport);
+    expect(leftRect.x + leftRect.width).toBeLessThan(rightRect.x);
+    expect(Math.abs(leftRect.width - rightRect.width)).toBeLessThan(2);
+
+    // 3 tab → colonna primaria sinistra + due impilate a destra, nessuna sovrapposizione
+    const threeMap = computeArrangedRects(["priorities", "timeline", "jarvis"], viewport);
+    const a = threeMap.get("priorities")!;
+    const b = threeMap.get("timeline")!;
+    const c = threeMap.get("jarvis")!;
+    expect(a.x + a.width).toBeLessThan(b.x);
+    expect(b.y + b.height).toBeLessThan(c.y);
+
+    // 4 tab → griglia 2×2
+    const fourMap = computeArrangedRects(["priorities", "timeline", "jarvis", "modules"], viewport);
+    expect(fourMap.size).toBe(4);
+    expect(fourMap.get("priorities")!.x + fourMap.get("priorities")!.width).toBeLessThan(fourMap.get("timeline")!.x);
+    expect(fourMap.get("priorities")!.y + fourMap.get("priorities")!.height).toBeLessThan(fourMap.get("jarvis")!.y);
+  });
+
   it("mantiene la geometria di Overview al passaggio da e verso Focus", () => {
-    const layout = createWorkspaceLayout();
+    const layout = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
     const focused = workspaceReducer(layout, { type: "focus", id: "priorities" });
     expect(focused.active).toBe("priorities");
     expect(focused.focus).toBe("priorities");
@@ -62,7 +114,8 @@ describe("workspace olografico", () => {
   });
 
   it("mantiene la finestra raggiungibile dopo una riduzione del viewport", () => {
-    const layout = workspaceReducer(createWorkspaceLayout(), {
+    const withTimeline = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const layout = workspaceReducer(withTimeline, {
       type: "setRect",
       id: "timeline",
       rect: { x: 880, y: 470, width: 500, height: 305 },
@@ -84,7 +137,8 @@ describe("workspace olografico", () => {
   });
 
   it("ricorda geometria, minimizzazione, ordine e modulo attivo e persiste il reset", () => {
-    const moved = workspaceReducer(createWorkspaceLayout(), {
+    const withTimeline = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const moved = workspaceReducer(withTimeline, {
       type: "setRect",
       id: "timeline",
       rect: { x: 850, y: 270, width: 462, height: 375 },

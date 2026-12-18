@@ -26,7 +26,7 @@ export function CommandCenter({ active, route, selectedId, onSelect, areaStats, 
       <h1 className="sr-only" id={active ? "page-title" : undefined} tabIndex={-1}>Cosmic Command Center</h1>
       <Reactor active={active} expanded={expanded} onToggle={setOpen} stats={globalStats} dataStatus={dataStatus} />
       {active && !expanded && <OrbitalNavigation selectedId={selectedId} onSelect={onSelect} statistics={areaStats} dataStatus={dataStatus} />}
-      {active && <HolographicCenter open={expanded} route={route} onOpen={() => setExpanded(true)} onClose={() => setOpen(false)} />}
+      {active && <HolographicCenter open={expanded} route={route} globalStats={globalStats} areaStats={areaStats} onOpen={() => setExpanded(true)} onClose={() => setOpen(false)} />}
     </main>
   );
 }

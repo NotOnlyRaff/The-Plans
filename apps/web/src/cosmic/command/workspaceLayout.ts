@@ -42,6 +42,7 @@ export type WorkspaceLayout = {
 export type WorkspaceAction =
   | { type: "open" | "close" | "minimize" | "activate" | "focus"; id: ProjectionId }
   | { type: "overview" | "reset" }
+  | { type: "arrange"; viewport: Viewport }
   | { type: "setRect"; id: ProjectionId; rect: ProjectionRect; viewport: Viewport; mode?: RectMode }
   | { type: "openMission"; taskId: string; title?: string; origin: ProjectionOrigin | null }
   | { type: "missionTitle"; taskId: string; title: string };
@@ -92,13 +93,19 @@ function withWindow(layout: WorkspaceLayout, id: ProjectionId, change: { status?
   return { ...layout, windows: { ...layout.windows, [key]: { ...layout.windows[key], ...change } } };
 }
 
+/**
+ * Sprint 08.2 · Opens cleanly with a single spacious, centered Missioni tab.
+ * Timeline, JARVIS and Moduli 3D open on demand from the unified floating dock.
+ */
 export function createWorkspaceLayout(): WorkspaceLayout {
-  const windows = Object.fromEntries(projectionIds.map((id) => [id, { status: id === "priorities" || id === "timeline" ? "open" : "closed", rect: null }])) as WorkspaceLayout["windows"];
+  const windows = Object.fromEntries(
+    projectionIds.map((id) => [id, { status: id === "priorities" ? "open" : "closed", rect: null }]),
+  ) as WorkspaceLayout["windows"];
   return {
     windows,
     missions: {},
-    order: ["priorities", "timeline"],
-    active: null,
+    order: ["priorities"],
+    active: "priorities",
     focus: null,
   };
 }
@@ -138,31 +145,41 @@ export function clampProjectionRect(rect: ProjectionRect, viewport: Viewport, mo
 
 function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): ProjectionRect {
   const { width, height } = viewport;
-  if (id === "modules") return { x: width * 0.13, y: height * 0.12, width: width * 0.31, height: height * 0.43 };
-  if (id === "jarvis") return { x: width * 0.61, y: height * 0.48, width: width * 0.3, height: height * 0.4 };
+  const topSafe = clamp(height * 0.105, 72, 108);
+  const maxUsableH = Math.max(340, height - topSafe - 118);
+
+  if (id === "priorities") {
+    const panelWidth = clamp(width * 0.62, 560, 960);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.70, 440, 680));
+    return { x: (width - panelWidth) / 2, y: topSafe, width: panelWidth, height: panelHeight };
+  }
+  if (id === "timeline") {
+    const panelWidth = clamp(width * 0.56, 520, 880);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.68, 420, 650));
+    return { x: width - panelWidth - Math.max(24, width * 0.04), y: topSafe + 10, width: panelWidth, height: panelHeight };
+  }
+  if (id === "jarvis") {
+    const panelWidth = clamp(width * 0.45, 460, 680);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.66, 420, 630));
+    return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 18, width: panelWidth, height: panelHeight };
+  }
+  if (id === "modules") {
+    const panelWidth = clamp(width * 0.54, 500, 840);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 620));
+    return { x: Math.max(28, width * 0.05), y: topSafe + 14, width: panelWidth, height: panelHeight };
+  }
+
   const strategic = (strategicProjectionIds as readonly string[]).indexOf(id);
   if (strategic >= 0) {
     const step = 24 * (strategic % missionSlots);
-    const panelWidth = Math.min(Math.max(width * 0.5, 440), 900);
-    return { x: (width - panelWidth) / 2 + step, y: height * 0.1 + step, width: panelWidth, height: height * 0.7 };
-  }
-  if (missionTaskId(id) !== null) {
-    // Wide enough for the Architect modules, centred between Mission Control and Time Navigation, cascading.
-    const step = 28 * (slot % missionSlots);
-    const panelWidth = Math.min(Math.max(width * 0.42, 420), 760);
-    return { x: (width - panelWidth) / 2 + step, y: height * 0.1 + step, width: panelWidth, height: height * 0.68 };
+    const panelWidth = clamp(width * 0.54, 460, 900);
+    return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.7) };
   }
 
-  const narrow = width <= 1200;
-  const short = height <= 760;
-  const side = width * (narrow ? 0.03 : 0.05);
-  const panelWidth = width * (narrow ? 0.27 : 0.26);
-  return {
-    x: id === "priorities" ? side : width - side - panelWidth,
-    y: height * (short ? 0.24 : 0.26),
-    width: panelWidth,
-    height: short ? height * 0.53 : Math.max(340, height * 0.5),
-  };
+  // Mission detail projection: wide, centered, cascading so multiple projections never overlap identically.
+  const step = 28 * (slot % missionSlots);
+  const panelWidth = clamp(width * 0.46, 440, 780);
+  return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.68) };
 }
 
 export function projectionRect(layout: WorkspaceLayout, id: ProjectionId, viewport: Viewport) {
@@ -174,6 +191,66 @@ export function projectionRect(layout: WorkspaceLayout, id: ProjectionId, viewpo
     height: saved.height * viewport.height,
   } : defaultRect(id, viewport, layout.missions[missionTaskId(id) ?? ""]?.slot);
   return clampProjectionRect(rect, viewport);
+}
+
+/**
+ * Sprint 08.2 · Computes crisp, non-overlapping spatial grid coordinates for all open tabs.
+ * 1 tab: wide centered; 2 tabs: 50/50 side-by-side; 3 tabs: 1 primary left + 2 stacked right (or 3 cols); 4+: grid.
+ */
+export function computeArrangedRects(openIds: readonly ProjectionId[], viewport: Viewport): Map<ProjectionId, ProjectionRect> {
+  const map = new Map<ProjectionId, ProjectionRect>();
+  const count = openIds.length;
+  if (!count || viewport.width <= 0 || viewport.height <= 0) return map;
+
+  const padX = Math.max(22, viewport.width * 0.028);
+  const top = Math.max(72, viewport.height * 0.095);
+  const bottom = viewport.height - Math.max(114, viewport.height * 0.135);
+  const availW = Math.max(260, viewport.width - padX * 2);
+  const availH = Math.max(280, bottom - top);
+  const gap = 16;
+
+  if (count === 1) {
+    const w = Math.min(availW, clamp(availW * 0.68, 560, 980));
+    const rect = clampProjectionRect({ x: (viewport.width - w) / 2, y: top, width: w, height: availH }, viewport);
+    map.set(openIds[0]!, rect);
+    return map;
+  }
+
+  if (count === 2) {
+    const w = (availW - gap) / 2;
+    openIds.forEach((id, i) => {
+      const rect = clampProjectionRect({ x: padX + i * (w + gap), y: top, width: w, height: availH }, viewport);
+      map.set(id, rect);
+    });
+    return map;
+  }
+
+  if (count === 3 && availH >= 560) {
+    const leftW = Math.round((availW - gap) * 0.5);
+    const rightW = availW - gap - leftW;
+    const halfH = (availH - gap) / 2;
+    map.set(openIds[0]!, clampProjectionRect({ x: padX, y: top, width: leftW, height: availH }, viewport));
+    map.set(openIds[1]!, clampProjectionRect({ x: padX + leftW + gap, y: top, width: rightW, height: halfH }, viewport));
+    map.set(openIds[2]!, clampProjectionRect({ x: padX + leftW + gap, y: top + halfH + gap, width: rightW, height: halfH }, viewport));
+    return map;
+  }
+
+  const cols = count <= 4 ? 2 : 3;
+  const rows = Math.ceil(count / cols);
+  const cellW = (availW - gap * (cols - 1)) / cols;
+  const cellH = (availH - gap * (rows - 1)) / rows;
+  openIds.forEach((id, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const rect = clampProjectionRect({
+      x: padX + col * (cellW + gap),
+      y: top + row * (cellH + gap),
+      width: cellW,
+      height: cellH,
+    }, viewport);
+    map.set(id, rect);
+  });
+  return map;
 }
 
 function raise(layout: WorkspaceLayout, id: ProjectionId, focus: ProjectionId | null): WorkspaceLayout {
@@ -202,6 +279,24 @@ export function workspaceReducer(layout: WorkspaceLayout, action: WorkspaceActio
       return createWorkspaceLayout();
     case "overview":
       return layout.focus ? { ...layout, focus: null } : layout;
+    case "arrange": {
+      const { viewport } = action;
+      const openIds = layout.order.filter((id) => projectionStatus(layout, id) === "open");
+      if (!openIds.length || viewport.width <= 0 || viewport.height <= 0) return layout;
+      const arranged = computeArrangedRects(openIds, viewport);
+      let next: WorkspaceLayout = { ...layout, focus: null };
+      for (const [id, rect] of arranged.entries()) {
+        next = withWindow(next, id, {
+          rect: {
+            x: rect.x / viewport.width,
+            y: rect.y / viewport.height,
+            width: rect.width / viewport.width,
+            height: rect.height / viewport.height,
+          },
+        });
+      }
+      return next;
+    }
     case "open":
     case "focus": {
       const { id } = action;

@@ -1,8 +1,23 @@
 import { Calendar } from "../../temporal/Calendar";
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
+import {
+  ArrowUpRight,
+  Boxes,
+  CalendarClock,
+  Compass,
+  GripHorizontal,
+  Hexagon,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Sparkles,
+  Target,
+  X,
+} from "lucide-react";
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
 import { sectors } from "../sectors";
+import { worldForArea, worldHref } from "../../worlds/registry";
 import {
   buildMissionHierarchy,
   foldMissionText,
@@ -28,10 +43,10 @@ const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((modu
 export type TimePeriod = "day" | "week" | "month";
 
 export const projectionTitles = {
-  priorities: "Mission Control",
-  timeline: "Time Navigation",
-  modules: "System Modules",
-  jarvis: "Console Jarvis",
+  priorities: "Missioni",
+  timeline: "Timeline",
+  modules: "Moduli 3D",
+  jarvis: "JARVIS",
   horizon: "Life Horizon e Obiettivi",
   indicators: "Indicatori",
   seasons: "Stagioni strategiche",
@@ -42,18 +57,29 @@ export const projectionTitles = {
 } satisfies Record<SystemProjectionId, string>;
 
 const projectionLabels = {
-  priorities: { index: "01 / PRIORITIES", section: "Panoramica operativa", status: "Task Matrix collegata" },
-  timeline: { index: "02 / TEMPORAL ARRAY", section: "Orizzonte temporale", status: "Pianificazione locale · Europe/Rome" },
-  modules: { index: "03 / SYSTEM MODULES", section: "Directory di sistema" },
-  jarvis: { index: "04 / JARVIS", section: "Interfaccia di comando", status: "Comandi locali sempre attivi · AI facoltativa" },
-  horizon: { index: "S1 / HORIZON", section: "Visione e obiettivi", status: "Dati canonici · stessa fonte della Strategic Room" },
-  indicators: { index: "S2 / INDICATORS", section: "Misure di avanzamento e risultato", status: "Nessun punteggio universale" },
-  seasons: { index: "S3 / SEASONS", section: "Come vuoi vivere il periodo", status: "Attivare una stagione non modifica il piano" },
-  reviews: { index: "S4 / REVIEWS", section: "Revisione e segnali", status: "Condizioni valutate in locale · nulla si applica da solo" },
-  scenarios: { index: "S5 / SCENARIO LAB", section: "Simulazioni isolate", status: "Il piano reale non cambia" },
-  "decision-lab": { index: "S6 / DECISION LAB", section: "Dossier decisionali", status: "Decisioni e diario collegati" },
-  economic: { index: "S7 / ECONOMY", section: "Quadro economico", status: "Calcolo locale" },
+  priorities: { index: "MISSIONI", section: "Mission Control", status: "Sincronizzato con i 6 Mondi" },
+  timeline: { index: "TIMELINE", section: "Orizzonte temporale", status: "Europe/Rome" },
+  modules: { index: "MODULI 3D", section: "Radar dei 6 Mondi", status: "Fase 4 · Radar 3D interattivo" },
+  jarvis: { index: "JARVIS", section: "Assistente AI", status: "Controllo locale" },
+  horizon: { index: "HORIZON", section: "Visione e obiettivi" },
+  indicators: { index: "INDICATORS", section: "Indicatori" },
+  seasons: { index: "SEASONS", section: "Stagioni strategiche" },
+  reviews: { index: "REVIEWS", section: "Revisioni" },
+  scenarios: { index: "SCENARIOS", section: "Simulazioni isolate" },
+  "decision-lab": { index: "DECISION LAB", section: "Dossier decisionali" },
+  economic: { index: "ECONOMY", section: "Quadro economico" },
 } satisfies Record<SystemProjectionId, { index: string; section: string; status?: string }>;
+
+function ProjectionBadgeIcon({ id }: { id: ProjectionId }) {
+  if (missionTaskId(id) !== null) return <Hexagon size={15} strokeWidth={1.6} />;
+  switch (id) {
+    case "priorities": return <Target size={15} strokeWidth={1.6} />;
+    case "timeline": return <CalendarClock size={15} strokeWidth={1.6} />;
+    case "jarvis": return <Sparkles size={15} strokeWidth={1.6} />;
+    case "modules": return <Boxes size={15} strokeWidth={1.6} />;
+    default: return <Compass size={15} strokeWidth={1.6} />;
+  }
+}
 
 export type ProjectionMeta = { title: string; index: string; section: string; status?: string; closeLabel?: string };
 
@@ -109,95 +135,101 @@ export function ProjectionFrame({
   children,
 }: FrameProps) {
   const { title } = meta;
-  const labels = meta;
 
   return (
     <>
-      <div className="cc-projection__edge" aria-hidden="true" />
+      <div className="cc-projection__edge" aria-hidden="true">
+        <div className="cc-projection__specular" />
+        <span className="cc-corner cc-corner--tl" />
+        <span className="cc-corner cc-corner--tr" />
+        <span className="cc-corner cc-corner--bl" />
+        <span className="cc-corner cc-corner--br" />
+      </div>
       <div className="cc-projection__inner">
-        <div className="cc-projection__overline cc-projection__chrome">
+        <header className="cc-projection__header">
           {movable ? (
             <button
               type="button"
               className="cc-projection__grip"
               aria-label={`Sposta ${title}`}
               aria-keyshortcuts={arrowKeys}
-              title="Trascina o usa i tasti freccia"
+              title="Trascina o usa i tasti freccia per spostare"
               data-window-control="move"
               onPointerDown={onMoveStart}
               onKeyDown={onMoveKeyDown}
             >
-              <WindowGlyph name="move" />
-              <span>{labels.index}</span>
+              <GripHorizontal size={14} strokeWidth={1.6} className="cc-projection__grip-dots" aria-hidden="true" />
+              <span className="cc-projection__badge-icon" aria-hidden="true">
+                <ProjectionBadgeIcon id={id} />
+              </span>
+              <h2 id={`cc-${id}-title`} tabIndex={-1} className="cc-projection__title">{title}</h2>
+              {meta.section && meta.section !== title && (
+                <span className="cc-projection__subtitle">{meta.section}</span>
+              )}
             </button>
-          ) : <span className="cc-projection__index">{labels.index}</span>}
+          ) : (
+            <div className="cc-projection__grip cc-projection__grip--static">
+              <span className="cc-projection__badge-icon" aria-hidden="true">
+                <ProjectionBadgeIcon id={id} />
+              </span>
+              <h2 id={`cc-${id}-title`} tabIndex={-1} className="cc-projection__title">{title}</h2>
+              {meta.section && meta.section !== title && (
+                <span className="cc-projection__subtitle">{meta.section}</span>
+              )}
+            </div>
+          )}
+
           <div className="cc-projection__controls" role="group" aria-label={`Controlli ${title}`}>
             <button type="button" aria-label={`Minimizza ${title}`} title="Minimizza" onClick={onMinimize}>
-              <WindowGlyph name="minimize" />
+              <Minus size={14} strokeWidth={1.7} aria-hidden="true" />
             </button>
             <button
               type="button"
               className="cc-projection__focus"
               aria-label={maximized ? "Torna alla panoramica" : `Espandi ${title}`}
-              title={maximized ? "Torna alla panoramica" : "Modalità Focus"}
+              title={maximized ? "Esci da Focus" : "Espandi / Focus"}
               onClick={onToggleMaximize}
             >
-              <WindowGlyph name={maximized ? "restore" : "maximize"} />
+              {maximized
+                ? <Minimize2 size={13} strokeWidth={1.7} aria-hidden="true" />
+                : <Maximize2 size={13} strokeWidth={1.7} aria-hidden="true" />}
             </button>
-            <button type="button" aria-label={meta.closeLabel ?? `Chiudi ${title}`} title={meta.closeLabel ?? "Chiudi"} onClick={onClose}>
-              <WindowGlyph name="close" />
+            <button
+              type="button"
+              className="cc-projection__close"
+              aria-label={meta.closeLabel ?? `Chiudi ${title}`}
+              title={meta.closeLabel ?? "Chiudi"}
+              onClick={onClose}
+            >
+              <X size={14} strokeWidth={1.7} aria-hidden="true" />
             </button>
           </div>
-        </div>
-        <div className="cc-projection__heading">
-          <div>
-            <p>{labels.section}</p>
-            <h2 id={`cc-${id}-title`} tabIndex={-1}>{title}</h2>
-          </div>
-        </div>
-        <div className="cc-projection__rule" aria-hidden="true"><span /></div>
+        </header>
+
+        <div className="cc-projection__rule" data-active={active} aria-hidden="true" />
+
         <div className="cc-projection__body">
           {children}
         </div>
-        {labels.status && (
-          <div className="cc-projection__footer">
-            <span>{labels.status}</span>
-            <span className="cc-projection__signal" data-active={active} aria-hidden="true">◈</span>
-          </div>
-        )}
       </div>
+
       {movable && (
         <button
           type="button"
           className="cc-projection__resize"
           aria-label={`Ridimensiona ${title}`}
           aria-keyshortcuts={arrowKeys}
-          title="Trascina o usa i tasti freccia"
+          title="Trascina o usa i tasti freccia per ridimensionare"
           data-window-control="resize"
           onPointerDown={onResizeStart}
           onKeyDown={onResizeKeyDown}
         >
-          <WindowGlyph name="resize" />
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M10.5 4.5 4.5 10.5M10.5 8.5 8.5 10.5" />
+          </svg>
         </button>
       )}
     </>
-  );
-}
-
-const glyphPaths = {
-  move: "M5 5h1m4 0h1m4 0h1M5 10h1m4 0h1m4 0h1M5 15h1m4 0h1m4 0h1",
-  minimize: "M4 13h12",
-  maximize: "M6 5H5v10h10V5Z",
-  restore: "M4 8h9v8H4Zm3-3h9v8h-2",
-  close: "m5 5 10 10M15 5 5 15",
-  resize: "M6 15h9V6m-5 9 5-5m-8 2 5-5",
-};
-
-function WindowGlyph({ name }: { name: keyof typeof glyphPaths }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
-      <path d={glyphPaths[name]} />
-    </svg>
   );
 }
 
@@ -205,6 +237,7 @@ type ProjectionContentProps = {
   focused?: boolean;
   id: ProjectionId;
   period: TimePeriod;
+  areaStats?: Record<string, AreaTaskStats>;
   onPeriod: (period: TimePeriod) => void;
   onOpen: (id: SystemProjectionId) => void;
   onCommand: () => void;
@@ -213,13 +246,13 @@ type ProjectionContentProps = {
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, focused, onOpen, onCommand, onOpenMission, onMissionTitle }: ProjectionContentProps) {
+export function ProjectionContent({ id, focused, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
   if (taskId !== null) return <MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} />;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Calendar compact={!focused} onOpenMission={onOpenMission} />;
-    case "modules": return <SystemModules onOpen={onOpen} />;
+    case "modules": return <SpatialModulesPreview areaStats={areaStats} />;
     case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
@@ -720,24 +753,99 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
   );
 }
 
-const availableModules = ["priorities", "timeline", "jarvis", "horizon", "indicators", "seasons", "reviews", "scenarios", "decision-lab", "economic"] as const;
+/**
+ * Sprint 08.2 · Spatial Radar HUD Preview of the 6 Personal Worlds (ready for Three.js 3D interactive radar in Phase 4).
+ */
+function SpatialModulesPreview({ areaStats }: { areaStats?: Record<string, AreaTaskStats> }) {
+  const liveStats = useMissionData<Record<string, AreaTaskStats>>(areaStats ? null : "/areas/stats");
+  const stats = areaStats ?? liveStats.data;
 
-function SystemModules({ onOpen }: { onOpen: ProjectionContentProps["onOpen"] }) {
+  const radarNodes = sectors.map((sector, index) => {
+    const angle = ((index * 60) - 90) * (Math.PI / 180);
+    const rx = 50 + Math.cos(angle) * 36;
+    const ry = 50 + Math.sin(angle) * 34;
+    const world = worldForArea(sector.id);
+    const meta = worldAreaMeta[sector.id];
+    const counts = stats?.[sector.id];
+    return {
+      sector,
+      world,
+      meta,
+      counts,
+      rx,
+      ry,
+      href: world ? worldHref(world.id) : `#/settori/${sector.id}`,
+    };
+  });
+
   return (
-    <ul className="cc-module-list" aria-label="Proiezioni disponibili">
-      {availableModules.map((id) => (
-        <li key={id}>
-          <button type="button" className="cc-module-list__entry" onClick={() => onOpen(id)}>
-            <span>{projectionTitles[id]}</span>
-            <span className="cc-module-list__action">Apri <span aria-hidden="true">↗</span></span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="cc-radar">
+      <div className="cc-radar__head">
+        <div>
+          <p className="cc-radar__eyebrow">RADAR SPAZIALE · 6 PERSONAL WORLDS</p>
+          <p className="cc-radar__desc">Stato in tempo reale dei mondi del sistema. Nella Fase 4 questa tela ospiterà il radar 3D interattivo Three.js.</p>
+        </div>
+        <span className="cc-radar__pill">3D READY</span>
+      </div>
+
+      <div className="cc-radar__canvas" aria-hidden="true">
+        <svg viewBox="0 0 260 120" preserveAspectRatio="xMidYMid meet">
+          <ellipse cx="130" cy="60" rx="108" ry="44" className="cc-radar__ring" />
+          <ellipse cx="130" cy="60" rx="72" ry="29" className="cc-radar__ring cc-radar__ring--dashed" />
+          <ellipse cx="130" cy="60" rx="34" ry="14" className="cc-radar__ring" />
+          <line x1="16" y1="60" x2="244" y2="60" className="cc-radar__axis" />
+          <line x1="130" y1="10" x2="130" y2="110" className="cc-radar__axis" />
+          <circle cx="130" cy="60" r="5" className="cc-radar__core" />
+          {radarNodes.map(({ sector, meta, rx, ry }) => {
+            const x = 130 + ((rx - 50) / 36) * 92;
+            const y = 60 + ((ry - 50) / 34) * 38;
+            const color = meta?.accent ?? sector.accent;
+            return (
+              <g key={sector.id}>
+                <line x1="130" y1="60" x2={x} y2={y} stroke={color} strokeOpacity="0.26" strokeWidth="1" />
+                <circle cx={x} cy={y} r="4.2" fill={color} />
+                <circle cx={x} cy={y} r="8" fill={color} fillOpacity="0.16" />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <ul className="cc-radar__grid" aria-label="I sei Personal Worlds">
+        {radarNodes.map(({ sector, world, meta, counts, href }) => {
+          const accent = meta?.accent ?? sector.accent;
+          const pending = counts?.pendingTasks ?? 0;
+          const completed = counts?.completedTasks ?? 0;
+          return (
+            <li key={sector.id}>
+              <a className="cc-radar__card" href={href} style={{ "--node-accent": accent } as React.CSSProperties}>
+                <span className="cc-radar__card-top">
+                  <span className="cc-radar__world">
+                    <i aria-hidden="true" />
+                    <strong>{world?.codename ?? meta?.world ?? sector.title}</strong>
+                  </span>
+                  <ArrowUpRight size={14} strokeWidth={1.6} aria-hidden="true" />
+                </span>
+                <span className="cc-radar__sector">{sector.title}</span>
+                <span className="cc-radar__metrics">
+                  <span><b>{stats ? pending : "—"}</b> attive</span>
+                  <span><b>{stats ? completed : "—"}</b> completate</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="cc-radar__links">
+        <a href="#/tasks">Task Matrix <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" /></a>
+        <a href="#/strategy">Strategic Room <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" /></a>
+      </div>
+    </div>
   );
 }
 
-/** Sprint 05.1 · la proiezione ospita JARVIS AI; la console circolare resta il campo dei comandi locali. */
+/** Sprint 05.1 · la proiezione ospita JARVIS AI. */
 function JarvisSurface({ onCommand, onOpenMission }: { onCommand: ProjectionContentProps["onCommand"]; onOpenMission: ProjectionContentProps["onOpenMission"] }) {
-  return <Suspense fallback={<p role="status">Apertura console JARVIS…</p>}><JarvisAiPanel onCommand={onCommand} onOpenMission={onOpenMission} /></Suspense>;
+  return <Suspense fallback={<p role="status">Apertura JARVIS…</p>}><JarvisAiPanel onCommand={onCommand} onOpenMission={onOpenMission} /></Suspense>;
 }

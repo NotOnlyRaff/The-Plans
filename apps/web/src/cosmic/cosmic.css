@@ -29,6 +29,19 @@
   min-height: 5.25rem;
   border: 0;
   pointer-events: none;
+  transition: opacity 220ms ease, visibility 0s;
+}
+
+/* Sprint 08.2 · when the Open Reactor Spatial HUD is expanded, hide the outer home header so the HUD Top Strip owns the top edge cleanly. */
+.site-shell[data-home="true"]:has(.command-center[data-command-open="true"]) .site-header {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.site-shell[data-home="true"]:has(.command-center[data-command-open="true"]) .site-header a,
+.site-shell[data-home="true"]:has(.command-center[data-command-open="true"]) .site-header .graphics-quality {
+  pointer-events: none;
 }
 
 .site-header a, .graphics-quality { pointer-events: auto; }
