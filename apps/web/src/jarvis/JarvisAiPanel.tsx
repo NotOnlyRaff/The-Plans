@@ -34,7 +34,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
  * Sprint 05.1 · JARVIS nella proiezione «Console Jarvis»: collegamento account, scelta connessione e modello,
  * chat in streaming, cronologia, consumi e impostazioni essenziali. La console circolare resta per i comandi locali.
  */
-export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpenMission: (taskId: string) => void }) {
+export function JarvisAiPanel({ onOpenMission, drafts }: { drafts: Map<string,string>; onOpenMission: (taskId: string) => void }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -58,7 +58,6 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
   const follow = useRef(true);
   const sending = useRef(false);
   const navigation = useRef(0);
-  const drafts = useRef(new Map<string,string>());
   const abortRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
 
@@ -72,10 +71,16 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
 
   useEffect(() => {
     let live = true;
-    aiRequest<AiStatusResponse>("/ai/status").then((next) => { if (live) setStatus(next); }, (error) => { if (live) setStatusError(errorText(error)); });
+    aiRequest<AiStatusResponse>("/ai/status").then((next) => {
+      if (!live) return;
+      // The draft map outlives the panel: restore the active connection's draft together with the first status.
+      const id = next.connections.find((connection) => connection.active)?.id;
+      if (id && drafts.has(id)) setDraft((value) => value || drafts.get(id) || "");
+      setStatus(next);
+    }, (error) => { if (live) setStatusError(errorText(error)); });
     aiRequest<AiConversationSummary[]>("/ai/conversations").then((next) => { if (live) setConversations(next); }, () => undefined);
-    return () => { live = false; navigation.current++; abortRef.current?.abort(); };
-  }, []);
+    return () => { live = false; abortRef.current?.abort(); };
+  }, [drafts]);
 
   const active = useMemo(() => status?.connections.find((connection) => connection.active) ?? null, [status]);
   const generating = Boolean(streaming) || Boolean(conversation?.generating);
@@ -90,14 +95,20 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
     if (!status || generating) return;
     const previous = owner.current;
     owner.current = activeId ?? null;
-    if (previous === undefined || previous === owner.current) return;
+    if (previous === owner.current) {
+      if (activeId) {
+        if (draft) drafts.set(activeId, draft);
+        else drafts.delete(activeId);
+      }
+      return;
+    }
+    if (previous === undefined) return;
     navigation.current++;
-    if (previous) drafts.current.set(previous, draft);
     setConversation(null); setTargetMessageId(null); setStrategic(null);
     setConversationQuery(""); setNotice(undefined); setAgentEvents([]);
-    setDraft(activeId ? drafts.current.get(activeId) ?? "" : "");
+    setDraft(activeId ? drafts.get(activeId) ?? "" : "");
     follow.current=true; setAway(false);
-  }, [status, generating, activeId, draft]);
+  }, [status, generating, activeId, draft, drafts]);
   useEffect(() => {
     if (!activeId || activeStatus !== "connected") return;
     let live = true;
@@ -191,7 +202,7 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
   }
 
   async function sendText(content: string, existing: AiConversation | null) {
-    if (!content || sending.current || generating || switching || !active || !active.modes[mode].model) return;
+    if (!content || existing?.messages.some(m=>m.role==="assistant" && m.connectionId!==activeId) || sending.current || generating || switching || !active || !active.modes[mode].model) return;
     sending.current = true;
     setTargetMessageId(null);
     follow.current=true; setAway(false);
@@ -203,6 +214,7 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
     const ticket = ++navigation.current;
     const controller = new AbortController();
     abortRef.current = controller;
+    drafts.delete(active.id);
     setStreaming({ conversationId, text: "" });
     setAgentEvents([]);
     setDraft("");
@@ -216,7 +228,7 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
           partial += streamEvent.text;
           setStreaming((current) => current && { ...current, text: current.text + streamEvent.text });
         } else if (streamEvent.type === "error") {
-          if (streamEvent.code !== "cancelled") { setNotice(streamEvent.text); setDraft(previous => previous || content); }
+          if (streamEvent.code !== "cancelled") { setNotice(active.provider === "mock" ? "Simulazione · " + streamEvent.text : streamEvent.text); setDraft(previous => previous || content); }
         } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
           if (streamEvent.type === "activity" && streamEvent.status === "denied") {
             setNotice("Permesso mancante. Controlla lettura e condivisione in Strumenti → Autorizzazioni.");
@@ -226,7 +238,7 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
         }
       }, controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) { setNotice(errorText(error)); setDraft(previous=>previous || content); }
+      if (!controller.signal.aborted) { setNotice((active.provider === "mock" ? "Simulazione · " : "") + errorText(error)); setDraft(previous=>previous || content); }
     } finally {
       abortRef.current = null;
       if (ticket === navigation.current) {
@@ -374,7 +386,7 @@ export function JarvisAiPanel({ onOpenMission }: { onCommand: () => void; onOpen
               </ol>
               {away && <button type="button" className="jv-latest" onClick={()=>{follow.current=true;setAway(false);if(threadRef.current)threadRef.current.scrollTop=threadRef.current.scrollHeight;}}>↓ Ultima risposta</button>}
               {mismatch && <p role="alert">Chat di un’altra connessione. Apri una nuova chat per continuare.</p>}
-              <AgentExperience conversationId={conversation?.id ?? null} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />
+              {conversation && !mismatch && <AgentExperience key={conversation.id} conversationId={conversation.id} events={agentEvents} refreshKey={proposalRefreshKey} onOpenMission={onOpenMission} />}
               <form className="jv-ai__composer" onSubmit={(event) => void send(event)}>
                 <label className="sr-only" htmlFor="jarvis-ai-input">Messaggio per JARVIS</label>
                 <textarea id="jarvis-ai-input" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} maxLength={20000}

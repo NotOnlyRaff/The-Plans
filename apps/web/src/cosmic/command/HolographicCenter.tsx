@@ -9,7 +9,7 @@ import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge"
 import "./plancia.css";
 import { CommandDock } from "./CommandDock";
 import { OrbitalField } from "./OrbitalField";
-import { ProjectionContent, ProjectionFrame, projectionMeta, type TimePeriod } from "./Projections";
+import { ProjectionContent, ProjectionFrame, projectionMeta } from "./Projections";
 import { useProjectionGestures } from "./useProjectionGestures";
 import {
   allProjectionIds,
@@ -69,7 +69,7 @@ export function HolographicCenter({
   areaStats?: Record<string, AreaTaskStats>;
 }) {
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
-  const [period, setPeriod] = useState<TimePeriod>("week");
+  const [chatDrafts] = useState(() => new Map<string,string>());
   const [viewport, setViewport] = useState<Viewport>(() => ({
     width: window.innerWidth, height: window.innerHeight,
   }));
@@ -80,6 +80,26 @@ export function HolographicCenter({
   const compact = viewport.width <= 850;
   const ids = allProjectionIds(layout);
   const visibleMobile = layout.focus ?? layout.active ?? ids.find((id) => projectionStatus(layout, id) === "open");
+
+  useEffect(() => {
+    const scene=sceneRef.current;
+    const screen=window.visualViewport;
+    if (!scene || !screen || !open || !compact) return;
+    function fit() {
+      if (!screen || !scene) return;
+      const keyboard = screen.scale === 1 && screen.height < window.innerHeight - 80;
+      scene.style.height = keyboard ? screen.height+"px" : "";
+      scene.style.top = keyboard ? screen.offsetTop+"px" : "";
+    }
+    fit();
+    screen.addEventListener("resize", fit);
+    screen.addEventListener("scroll", fit);
+    return () => {
+      screen.removeEventListener("resize", fit);
+      screen.removeEventListener("scroll", fit);
+      scene.style.height = ""; scene.style.top = "";
+    };
+  },[open,compact]);
 
   const gestures = useProjectionGestures({
     getViewport: () => viewport,
@@ -114,6 +134,8 @@ export function HolographicCenter({
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role='listbox']")) return;
       if (event.target instanceof Element) {
         if (event.target.closest(".mic-pill-wrap[data-open='true']")) return;
+        const menu = event.target.closest("details[open]");
+        if (menu instanceof HTMLDetailsElement) { menu.open=false; menu.querySelector("summary")?.focus(); return; }
 
       }
       event.preventDefault();
@@ -127,7 +149,10 @@ export function HolographicCenter({
   }, [open, layout.focus, gestures, onClose]);
 
   function focusAfterUpdate(selector: string) {
-    requestAnimationFrame(() => sceneRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const target = sceneRef.current?.querySelector<HTMLElement>(selector);
+      if (target && !target.contains(document.activeElement)) target.focus({ preventScroll: true });
+    });
   }
 
   function openProjection(id: ProjectionId, mode: "open" | "focus" = "open", moveFocus = true) {
@@ -197,7 +222,7 @@ export function HolographicCenter({
     el.style.setProperty("--pointer-y", `${py.toFixed(1)}%`);
   }
 
-  const openTabs = ids.filter((id) => projectionStatus(layout, id) === "open");
+  const openTabs = open ? ids.filter((id) => projectionStatus(layout, id) === "open") : [];
   const openCount = openTabs.length;
 
   return (
@@ -325,12 +350,9 @@ export function HolographicCenter({
                 >
                   <ProjectionContent
                     id={id}
-                    focused={maximized}
-                    period={period}
+                    chatDrafts={chatDrafts}
                     areaStats={areaStats}
-                    onPeriod={setPeriod}
                     onOpen={openProjection}
-                    onCommand={() => openProjection("jarvis", "open", true)}
                     onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id })}
                     onMissionTitle={titleMission}
                     onDismiss={() => dismissProjection(id, "close")}

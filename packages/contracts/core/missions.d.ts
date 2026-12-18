@@ -31,6 +31,8 @@ export interface TaskSummary {
   goalId: string | null;
   topicId: string | null;
   parentId: string | null;
+  /** Contextual list only, when an active step can appear without its parent. */
+  parentTitle?: string | null;
   status: TaskStatus;
   priority: TaskPriority;
   importance: number | null;

@@ -35,6 +35,25 @@ describe("Mission Properties · PostgreSQL isolato", () => {
     }
 
     try {
+      // Only the explicit active query includes completed steps. Count direct children before filtering.
+      const parent = await make("Percorso");
+      const step = await make("Passo", {parentId:parent.id});
+      const nested = await make("Dettaglio", {parentId:step.id,areaId:"musica"});
+      const cancelled = await make("Annullata", {parentId:parent.id});
+      const removed = await make("Cestinata", {parentId:parent.id});
+      await ok("DELETE", "/tasks/"+removed.id+"?scope=only");
+      await ok("PATCH", "/tasks/"+cancelled.id, {status:"CANCELLED",version:cancelled.version});
+      for (const t of [nested,step]) await ok("PATCH", "/tasks/"+t.id, {status:"COMPLETED",version:t.version});
+      const path = "/tasks?areaId=lavoro&q="+suite;
+      const read = async (tail:string) => (await call("GET",path+tail)).json() as Task[];
+      expect((await read("&active=true")).map(t=>t.id)).toEqual([parent.id]);
+      expect((await read("&includeCompletedSubtasks=true")).map(t=>t.id)).not.toContain(nested.id);
+      const context = "&active=true&includeCompletedSubtasks=true";
+      const all = await read(context);
+      expect(all.map(t=>t.id).sort()).toEqual([nested.id,step.id,parent.id].sort());
+      expect(all.find(t=>t.id===parent.id)).toMatchObject({childCount:1,completedChildren:1,status:"TODO"});
+      expect(all.find(t=>t.id===step.id)).toMatchObject({parentTitle:parent.title});
+      expect([...(await read(context+"&limit=2")), ...(await read(context+"&offset=2"))]).toEqual(all);
       const root = await make("Radice");
       const child = await make("Sottotask", { parentId: root.id });
       const leafA = await make("Foglia A", { parentId: child.id });

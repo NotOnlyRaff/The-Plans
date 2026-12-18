@@ -4,7 +4,8 @@ import { sectors } from "../sectors";
 import { mutateMission } from "../../missions/missionClient";
 
 export function QuickMission({ scope }: { scope: string }) {
-  const [area, setArea] = useState(scope === "none" || scope === "all" ? "" : scope);
+  const [selection, select] = useState<{scope: string; area: string}>();
+  const area = selection?.scope === scope ? selection.area : scope === "none" || scope === "all" ? "" : scope;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
@@ -25,7 +26,7 @@ export function QuickMission({ scope }: { scope: string }) {
     } finally { pending.current = false; setBusy(false); }
   }}>
     <input required name="title" readOnly={busy} maxLength={200} aria-label="Nuova missione" placeholder="Nuova missione" />
-    <select aria-label="Mondo della nuova missione" value={area} onChange={event => setArea(event.target.value)} disabled={busy}>
+    <select aria-label="Mondo della nuova missione" value={area} onChange={event => select({ scope, area: event.target.value })} disabled={busy}>
       <option value="">Senza area</option>{sectors.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
     </select>
     <button type="submit" disabled={busy} aria-label="Crea missione"><Plus size={18}/>{busy ? "Attendi" : "Crea"}</button>

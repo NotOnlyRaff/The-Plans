@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import coreTexture from "../assets/reactor-core.jpg";
-import { Pause, Play, SkipForward, BookOpen } from "lucide-react";
+import { Pause, Play, SkipForward, BookOpen, Pin, PinOff } from "lucide-react";
 import { ReactorHud } from "./ReactorHud";
 import { PrincipleDialog } from "./ReactorPanels";
 import { dayPreview } from "./preview";
@@ -28,7 +28,7 @@ export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { act
   const items = dayPreview(calendar.data, today);
   const view = mode === "today" && calendar.data && !items.length ? "active" : mode;
   const [manualPlay, setManualPlay] = useState(false);
-  const frozen = paused || locked || (reducedMotion && !manualPlay);
+  const frozen = paused || (locked && view === "principle") || (reducedMotion && !manualPlay);
   const [cycle, setCycle] = useState(0);
   const length = Math.max(7000, readingTime(quote?.text ?? "") - 2000);
   useEffect(() => {
@@ -38,8 +38,11 @@ export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { act
   }, []);
   useEffect(() => {
     if (!visible) return;
-    const id = window.setInterval(() => setToday(romeDate()), 30000);
-    return () => window.clearInterval(id);
+    // Refresh as soon as the Reactor becomes visible again, then every 30 s.
+    const tick = () => setToday(romeDate());
+    const first = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 30000);
+    return () => { window.clearTimeout(first); window.clearInterval(id); };
   }, [visible]);
   useEffect(() => {
     if (!visible || frozen || reading || calendar.loading) return;
@@ -86,15 +89,16 @@ export function Reactor({ active, expanded, onToggle, stats, dataStatus }: { act
                 {view === "today" ? calendar.error ? <p>Calendario non disponibile</p> : calendar.loading ? <p>Caricamento…</p> :
                   <ul>{items.slice(0,3).map(i => <li key={i.key}>{i.at && <time>{clock(i.at)}</time>}{i.title}</li>)}</ul> :
                   dataStatus === "error" || preview.error ? <p>Missioni non disponibili</p> : !stats || preview.loading ? <p>Caricamento…</p> :
-                  <><strong>{stats.totalActive}</strong>{stats.totalActive ? <ul aria-label="Per importanza e priorità">{preview.data?.map(t => <li key={t.id}>{t.title}</li>)}</ul> : <p>Nessuna missione attiva</p>}</>}
+                  <><strong>{stats.totalActive}</strong>{stats.totalActive ? <ul aria-label="Per importanza e priorità">{preview.data?.slice(0,3).map(t => <li key={t.id}>{t.title}</li>)}</ul> : <p>Nessuna missione attiva</p>}</>}
               </>}
             </div>
             <div className="core-controls">
               <button type="button" aria-label={frozen ? "Riprendi rotazione" : "Pausa rotazione"} onClick={() => {
-                if (locked) toggleLock();
+                if (locked && view === "principle") toggleLock();
                 setManualPlay(frozen); setPaused(!frozen);
               }}>{frozen ? <Play/> : <Pause/>}</button>
               {view === "principle" && <button type="button" aria-label="Leggi principio e fonte" onClick={() => {dialogRef.current?.showModal();setReading(true);}}><BookOpen/></button>}
+              {view === "principle" && <button type="button" aria-label={locked?"Sblocca frase":"Fissa frase"} aria-pressed={locked} onClick={toggleLock}>{locked?<PinOff/>:<Pin/>}</button>}
               <button aria-label="Vista successiva" type="button" onClick={next}><SkipForward/></button>
             </div>
           </>}

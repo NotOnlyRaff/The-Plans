@@ -16,3 +16,8 @@
 .dossier .dos-step button,.dossier .dos-info button { text-align:left; background:transparent; border:0; color:#bef2ff; padding:4px; justify-content:start; overflow-wrap:anywhere }
 .dossier footer button:first-child { color:#ffb5a8 }
 .dossier [role=alert] { color:#ffcab7 }
+
+.dossier .architect-conflict{border-left:3px solid #ffd18f;padding:12px;background:#ffb4500c}
+.dossier .architect-conflict div{display:flex;gap:8px;flex-wrap:wrap}
+.dossier .architect-conflict h2{font-size:1.04rem}
+.dos-step button{overflow-wrap:anywhere;min-width:0}

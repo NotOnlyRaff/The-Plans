@@ -150,7 +150,7 @@ export function buildMissionHierarchy({
       children.push(buildNode(child, depth + 1, nextAncestry));
     }
     const orphanedParent = Boolean(task.parentId && !effectiveMap.has(task.parentId));
-    const parentTitle = orphanedParent && task.parentId ? (allMap.get(task.parentId)?.title ?? null) : null;
+    const parentTitle = orphanedParent && task.parentId ? (allMap.get(task.parentId)?.title ?? task.parentTitle ?? null) : null;
     return {
       task,
       depth,

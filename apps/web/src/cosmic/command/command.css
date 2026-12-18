@@ -279,7 +279,7 @@
 /* Active or Focused tab comes forward onto the crisp Z plane at 0deg (100% legible) */
 .cc-projection[data-active="true"] .cc-projection__surface,
 .cc-projection[data-focused="true"] .cc-projection__surface {
-  transform: translate3d(0, 0, 24px) scale(1) rotateY(0deg);
+  transform: none;
   opacity: 1;
 }
 

@@ -42,7 +42,7 @@ export default function Modules({areaStats}:{areaStats?:Record<string,AreaTaskSt
     <div className="orbit-map__launch">
       <div aria-live="polite">
         <strong>{current.title}</strong>
-        <span>{!counts ? remote.error ? "Dati non disponibili" : "Caricamento…" : counts.pendingTasks+" attive · "+counts.completedTasks+" completate"}</span>
+        <span>{!counts ? remote.error ? "Dati non disponibili" : "Caricamento…" : counts.pendingTasks+(counts.pendingTasks===1?" attiva · ":" attive · ")+counts.completedTasks+(counts.completedTasks===1?" completata":" completate")}</span>
       </div>
       <a href={href}>Apri {world?.codename ?? current.title} <ArrowUpRight size={15}/></a>
     </div>

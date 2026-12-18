@@ -1,3 +1,4 @@
+import { clock, printDay, romeDate } from "../../temporal/dates";
 import { QuickMission } from "./QuickMission";
 
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode } from "react";
@@ -17,7 +18,6 @@ import {
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
 import { sectors } from "../sectors";
-const Modules = lazy(() => import("./Modules"));
 import {
   buildMissionHierarchy, progressOf,
   foldMissionText,
@@ -34,6 +34,7 @@ import {
 } from "../../missions/MissionInlineControls";
 import { mutateMission, readPages, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { originLabel } from "../../missions/navigationContext";
+const Modules = lazy(() => import("./Modules"));
 const Timeline = lazy(() => import("./Timeline"));
 const MissionProjection = lazy(() => import("./MissionProjection").then(m => ({ default: m.MissionProjection })));
 import "./projection-content.css";
@@ -41,7 +42,6 @@ import "./projection-content.css";
 const StrategicProjection = lazy(() => import("./StrategicProjection").then((module) => ({ default: module.StrategicProjection })));
 const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
 
-export type TimePeriod = "day" | "week" | "month";
 
 export const projectionTitles = {
   priorities: "Missioni",
@@ -235,27 +235,24 @@ export function ProjectionFrame({
 }
 
 type ProjectionContentProps = {
-  focused?: boolean;
+  chatDrafts: Map<string,string>;
   id: ProjectionId;
-  period: TimePeriod;
   areaStats?: Record<string, AreaTaskStats>;
-  onPeriod: (period: TimePeriod) => void;
   onOpen: (id: SystemProjectionId) => void;
-  onCommand: () => void;
   /** Opens a mission as a projection; the projection showing the link is its origin. */
   onOpenMission: (taskId: string) => void;
   onDismiss: () => void;
   onMissionTitle: (taskId: string, title: string) => void;
 };
 
-export function ProjectionContent({ id, areaStats, onOpen, onCommand, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
+export function ProjectionContent({ id, areaStats, onOpen, chatDrafts, onOpenMission, onMissionTitle, onDismiss }: ProjectionContentProps) {
   const taskId = missionTaskId(id);
   if (taskId !== null) return <Suspense fallback={<p>Apertura dossier…</p>}><MissionProjection taskId={taskId} onOpenMission={onOpenMission} onTitle={onMissionTitle} onDismiss={onDismiss} /></Suspense>;
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
     case "modules": return <Suspense fallback={<p role="status">Apertura mondi…</p>}><Modules areaStats={areaStats} /></Suspense>;
-    case "jarvis": return <JarvisSurface onCommand={onCommand} onOpenMission={onOpenMission} />;
+    case "jarvis": return <Suspense fallback={<p role="status">Apertura JARVIS…</p>}><JarvisAiPanel drafts={chatDrafts} onOpenMission={onOpenMission} /></Suspense>;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
 }
@@ -516,7 +513,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
         className={`cc-mission__branch ${node.depth > 0 ? "cc-mission__branch--child" : ""}`}
         data-depth={visualDepth}
       >
-        <div data-progress={progress?.percent} style={progress && !done ? { "--lit": `${progress.percent}%`, "--power": 0.18 + progress.percent / 160 } as React.CSSProperties : undefined} className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
+        <div data-task={task.id} data-progress={progress?.percent} style={progress && !done ? { "--lit": `${progress.percent}%`, "--power": 0.18 + progress.percent / 160 } as React.CSSProperties : undefined} className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
           <div className="cc-mission__task-head">
             <div className="cc-mission__task-lead">
               {hasVisibleChildren ? (
@@ -608,9 +605,9 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
               compact
               onChange={(next) => void handlePriorityChange(task, next)}
             />
-            {task.dueOn && (
+            {(task.dueOn || task.dueAt) && (
               <span className={`cc-mission__task-tag ${task.overdue ? "cc-mission__task-tag--overdue" : ""}`}>
-                {task.dueOn}
+                {task.dueAt ? printDay(romeDate(new Date(task.dueAt))) + " · " + clock(task.dueAt) : printDay(task.dueOn!)}
               </span>
             )}
           </div>
@@ -660,7 +657,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   return (
     <div className="cc-mission">
-      <QuickMission key={scope} scope={scope} />
+      <QuickMission scope={scope} />
       {(stats.error || areaStats.error) && <p role="alert">{stats.error || areaStats.error}</p>}
       <div className="cc-mission__filters" role="group" aria-label="Filtra per mondo">
         <button type="button" className="cc-mission__chip" aria-pressed={scope === "all"} onClick={() => selectScope("all")}>
@@ -724,9 +721,4 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
       <a className="cc-mission__note" href="#/tasks">Apri Task Matrix ↗</a>
     </div>
   );
-}
-
-/** Sprint 05.1 · la proiezione ospita JARVIS AI. */
-function JarvisSurface({ onCommand, onOpenMission }: { onCommand: ProjectionContentProps["onCommand"]; onOpenMission: ProjectionContentProps["onOpenMission"] }) {
-  return <Suspense fallback={<p role="status">Apertura JARVIS…</p>}><JarvisAiPanel onCommand={onCommand} onOpenMission={onOpenMission} /></Suspense>;
 }

@@ -58,3 +58,15 @@
  .cc-scene .cc-mission__expand-spacer { display:none }
  .cc-scene .cc-mission__task-head { gap:4px }
 }
+
+.cc-scene .cc-mission__task-tag{font-variant-numeric:tabular-nums;color:#bad7eb}
+.cc-scene .cc-mission__task-tag--overdue{color:#ffb89a}
+@media(pointer:coarse){
+ .cc-scene .cc-projection__controls button{width:39px;height:40px}
+ .cc-scene .cc-mission__check {width:29px;height:29px}
+ .cc-scene .cc-mission__add-child,.cc-scene .cc-mission__chip{min-height:37px}
+ .cc-scene :is(input,textarea,select){font-size:16px}
+}
+
+.cc-scene[data-open=false] *,.cc-scene[data-open=false] *::before,.cc-scene[data-open=false] *::after{animation-play-state:paused!important}
+@media(max-width:850px){.cc-scene .cc-dock__item{touch-action:manipulation}}

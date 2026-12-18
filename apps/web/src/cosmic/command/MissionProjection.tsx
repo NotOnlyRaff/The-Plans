@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TaskDetail, TaskInput, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
 import { Check, Plus, Trash2 } from "lucide-react";
+import { changedFields } from "../../missions/conflict";
+import { ConflictPanel } from "../../missions/ConflictPanel";
 import { discardDraft, useDraftForm } from "../../missions/draftGuard";
 import { descendantIdsOf, MISSION_PRIORITY_LABELS, MISSION_STATUS_LABELS, progressOf } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
@@ -89,7 +91,11 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
       if (e instanceof RequestError && e.details.code === "VERSION") {
         setConflict(await missionRequest<TaskDetail>(path).catch(() => undefined));
       }
-      if (e instanceof RequestError && e.details.code === "OPEN_DEPENDENCIES") setReason(true);
+      if (e instanceof RequestError && e.details.code === "OPEN_DEPENDENCIES") {
+        setReason(true);
+        setConflict(undefined);
+        requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>("[name=reason]")?.focus());
+      }
       setError(e instanceof Error ? e.message : "Salvataggio non riuscito.");
       return false;
     }
@@ -168,10 +174,18 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
     </details>
     <a href={"#/task/"+task.id}>Editor completo · risorse, dipendenze e ricorrenze ↗</a>
     {reason && <label>Motivazione per completare con dipendenze aperte<input required name="reason"/></label>}
-    {conflict && <section role="alert">Versione {conflict.version} salvata altrove · {conflict.title}. La tua bozza è conservata.
-      <button type="button" onClick={()=>{override.current=conflict.version;form.current?.requestSubmit();}}>Applica le mie modifiche</button>
-      <button type="button" onClick={()=>{discardDraft(form.current);reset(false);window.dispatchEvent(new Event("the-plan:data-change"));}}>Ricarica e scarta la bozza</button>
-    </section>}
+    {conflict && <ConflictPanel title={"Versione "+conflict.version+" salvata altrove"} busy={busy}
+      fields={changedFields(task, conflict, {
+        Titolo:t=>t.title, Descrizione:t=>t.description, Appunti:t=>t.notes, Stato:t=>t.status, Priorità:t=>t.priority,
+        Mondo:t=>[t.areaId,...t.otherAreaIds], Padre:t=>t.parentId, Scadenza:t=>[t.dueOn,t.dueAt],
+        Pianificazione:t=>[t.scheduledOn,t.startsAt,t.endsAt], Durata:t=>t.estimatedMinutes, Etichette:t=>t.tags, Link:t=>t.links
+      })}
+      overwriteLabel="Applica le mie modifiche"
+      onOverwrite={()=>{override.current=conflict.version;form.current?.requestSubmit();override.current=undefined;}}
+      onDiscard={()=>{discardDraft(form.current);reset(false);window.dispatchEvent(new Event("the-plan:data-change"));}}
+      onContinue={()=>{setConflict(undefined);setError("");}}>
+      <p>La tua bozza è conservata. Titolo salvato · {conflict.title}</p>
+    </ConflictPanel>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={busy} onClick={()=>setTrash(!trash)}><Trash2 size={15}/> Cestino</button>
       <button type="submit" className="cc-action" disabled={busy || !!conflict}>Salva</button></footer>

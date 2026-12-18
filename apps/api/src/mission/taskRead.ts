@@ -91,7 +91,10 @@ export async function listTasks(db: Queryable, filter: Record<string, unknown> =
       where c.deleted_at is null and c.status='COMPLETED' and b.depth<12
   )` : "";
   const result = await db.query<TaskSummary>(`with recursive membership as (${areaMembership})${branch}
-    select ${taskColumns} from the_plan.tasks t where ${context ? "t.id in (select id from branch)" : predicate}
+    select ${taskColumns}${context ? ', parent.title as "parentTitle"' : ''}
+    from the_plan.tasks t
+    ${context ? "left join the_plan.tasks parent on parent.id=t.parent_id and parent.deleted_at is null and parent.status<>'CANCELLED'" : ""}
+    where ${context ? "t.id in (select id from branch)" : predicate}
     order by ${ordering},t.id limit ${bind(limit)} offset ${bind(offset)}`, args);
   return result.rows;
 }

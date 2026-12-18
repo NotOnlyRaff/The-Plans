@@ -30,10 +30,14 @@
 .jv-pulse { width:54px; aspect-ratio:1; border-radius:50%; border:1px solid #79ddfa; box-shadow:inset 4px 3px 13px #51e4ef90,0 0 26px #7cbdf149; background:radial-gradient(circle,#fff 2%,#6fe8ed 4%,#21648b 15%,#0d1d35 46%,#56cef5 49%,transparent 51%) }
 .jv-ai .jv-toggle { display:none }
 .jv-ai .jv-ai__alert { max-height:23%; overflow:auto }
-@container panel (max-width:620px) {
+@container panel (max-width:535px) {
  .jv-ai .jv-ai__workspace { grid-template-columns:minmax(0,1fr) }
  .jv-ai .jv-toggle { display:block; font-size:.8rem }
  .jv-ai .jv-side[data-visible=false],.jv-side[data-visible=true]+.jv-ai__thread { display:none }
  .jv-side { border:0 }
  .jv-ai .jv-ai__state { font-size:.76rem }
 }
+.jv-ai .jv-side :is(select,input){width:100%;min-width:0;max-width:100%}
+.jv-ai .jv-side .jv-ai__history{max-height:none}
+.jv-ai .jv-ai__thread .jv-ai__title{flex-wrap:wrap}
+.jv-side .jv-ai__controls>button {font-size:13px}

@@ -25,3 +25,8 @@
 .cc-time :is(button,a):hover{background-color:#86dfff16}
 .cc-time :focus-visible{outline:2px solid #8cecff;outline-offset:-2px}
 @container(max-width:425px){.cc-time :is(button,a){padding-inline:6px;min-height:44px}.cc-time__row button+button{padding-left:14px}.cc-time .cc-time__row{grid-template-columns:90px minmax(0,1fr)}.cc-time__row button:first-child{font-size:12px}.cc-time input{width:100%}}
+
+.cc-scene .temporal-editor .temporal-inline{display:flex;align-items:center;justify-content:flex-start;gap:10px}
+.cc-scene .temporal-editor input[type=checkbox]{width:21px;min-height:21px;height:21px;flex:none;accent-color:#7be3d3}
+.cc-scene .temporal-editor footer button[type=submit]{border:1px solid #78e6dd94;color:#aefff9;background:#123d4c;border-radius:10px}
+.cc-scene .temporal-editor h2{overflow-wrap:anywhere;min-width:0}
