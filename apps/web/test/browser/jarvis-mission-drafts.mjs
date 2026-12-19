@@ -52,13 +52,14 @@ async function acceptance({ page, waitFor, cdp, capture, press, viewport }) {
   async function openChat({ writable = true } = {}) {
     await page("document.querySelector('.reactor-toggle')?.click()");
     await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Reattore non aperto");
+    // Sprint 09.0 · Consolle continua: la chat è la superficie permanente, il Dock la riporta davanti ai moduli.
     await page("document.querySelector('[data-dock-module=chat]').click()");
-    await waitFor(`document.querySelector('[data-projection=chat]')?.dataset.active === 'true' && !!document.querySelector(${q(writable ? "#jarvis-ai-input:not([disabled])" : "#jarvis-ai-input")})`, "Chat non aperta");
+    await waitFor(`document.querySelector('.cc-scene')?.dataset.chatFront === 'true' && !!document.querySelector(${q(writable ? "#jarvis-ai-input:not([disabled])" : "#jarvis-ai-input")})`, "Chat non aperta");
   }
 
   async function newChat() {
-    await waitFor("!!document.querySelector('.jv-chat__new:not([disabled])')", "«Nuova chat» non disponibile");
-    await page("document.querySelector('.jv-chat__new').click()");
+    await waitFor("!!document.querySelector('.jv-b-strip__new:not([disabled])')", "«Nuova chat» non disponibile");
+    await page("document.querySelector('.jv-b-strip__new').click()");
     await waitFor("document.querySelector('.jv-chat__title')?.textContent === 'Nuova chat' || !document.querySelector('.jv-ai__message')", "Nuova chat non aperta");
     await delay(300);
   }
@@ -68,7 +69,7 @@ async function acceptance({ page, waitFor, cdp, capture, press, viewport }) {
     const before = await page("document.querySelectorAll('.jv-ai__message[data-role=assistant]').length");
     await page(setValue("#jarvis-ai-input", text));
     const started = Date.now();
-    await page("document.querySelector('.jv-ai__composer').requestSubmit()");
+    await page("document.querySelector('.jv-b-composer').requestSubmit()");
     if (!wait) return null;
     await waitFor(`document.querySelectorAll('.jv-ai__message[data-role=assistant]').length > ${before} && !document.querySelector('.jv-chat__stop') && !document.querySelector('.jv-ai__message[aria-busy=true]')`, "Risposta non completata: " + text);
     const totalMs = Date.now() - started;
@@ -325,8 +326,12 @@ async function acceptance({ page, waitFor, cdp, capture, press, viewport }) {
   await send("Creami un piano per preparare la maratona " + suite, { wait: false });
   await waitFor("!!document.querySelector('.jv-chat__stop')", "Risposta non partita");
   const chatF = await waitFor("sessionStorage.getItem('the-plan:jarvis:open-conversation')", "Conversazione F sconosciuta");
-  await page(`(() => { const s = document.querySelector('.jv-chat__field--account select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${q(second.body.id)}); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(`document.querySelector('.jv-chat__field--account select')?.value === ${q(second.body.id)}`, "Account non cambiato");
+  // selettore account accanto al composer (Consolle B)
+  await page("document.querySelector('.jv-b-account-btn').click()");
+  await waitFor("!!document.querySelector('#jarvis-account-popover')", "Selettore account non aperto");
+  await page(`[...document.querySelectorAll('.jv-b-popover__option')].find((b) => b.textContent.includes(${q("Altro account " + suite)})).click()`);
+  await waitFor(`document.querySelector('.jv-b-account-btn')?.textContent.includes(${q("Altro account " + suite)})`, "Account non cambiato");
+  await page("document.querySelector('#jarvis-account-popover') && document.querySelector('.jv-b-account-btn').click()");
   // la risposta prosegue nella sua chat: si può scrivere con l'altro account quando termina
   await waitFor("!!document.querySelector('.jv-ai__elsewhere')", "La risposta in corso nell'altra chat non è segnalata");
   await waitFor("!document.querySelector('.jv-ai__elsewhere')", "Risposta F non conclusa");

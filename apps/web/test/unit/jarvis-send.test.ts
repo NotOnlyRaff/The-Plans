@@ -4,7 +4,7 @@ import {
   connectionName, connectionNextStep, createDeltaBuffer, findAcceptedSend, mergeConversation, readiness, streamMessage, UncertainSend, upsertMessages,
 } from "../../src/jarvis/aiClient";
 import { RequestError } from "../../src/missions/missionClient";
-import { parseBlocks, parseInline } from "../../src/jarvis/RichText";
+import { parseBlocks, parseEmphasis, parseInline, parseParagraph } from "../../src/jarvis/RichText";
 
 /** Sprint 08 · client JARVIS: esiti dell'invio, ripresa, raggruppamento dei delta, prontezza e resa sicura. */
 const connection: AiConnection = {
@@ -155,6 +155,27 @@ describe("JARVIS · resa sicura", () => {
     expect(parseInline("Vedi https://example.com/a.")).toEqual([{ kind: "text", text: "Vedi " }, { kind: "link", href: "https://example.com/a", text: "https://example.com/a" }, { kind: "text", text: "." }]);
     expect(parseInline("javascript:alert(1) e data:text/html,x").every((part) => part.kind === "text")).toBe(true);
     expect(parseInline("(https://it.wikipedia.org/wiki/Roma_(città))").find((part) => part.kind === "link")?.href).toBe("https://it.wikipedia.org/wiki/Roma_(città)");
+  });
+
+  // Sprint 09.0 · le risposte reali usano titoli, elenchi e grassetto: resi come struttura, mai come HTML del modello.
+  it("riconosce titoli, elenchi puntati e numerati e lascia il resto come testo", () => {
+    expect(parseParagraph("### Piano\nEcco i passi:\n- uno\n- due\n3. tre\n4. quattro\nFine")).toEqual([
+      { kind: "heading", text: "Piano" },
+      { kind: "paragraph", text: "Ecco i passi:" },
+      { kind: "list", ordered: false, start: 1, items: ["uno", "due"] },
+      { kind: "list", ordered: true, start: 3, items: ["tre", "quattro"] },
+      { kind: "paragraph", text: "Fine" },
+    ]);
+    expect(parseParagraph("Una riga\nseconda riga")).toEqual([{ kind: "paragraph", text: "Una riga\nseconda riga" }]);
+    expect(parseParagraph("-trattino senza spazio")).toEqual([{ kind: "paragraph", text: "-trattino senza spazio" }]);
+  });
+
+  it("il grassetto resta testo: nessun tag e i link passano comunque dal filtro http(s)", () => {
+    expect(parseEmphasis("Prima **importante** poi")).toEqual([{ strong: false, text: "Prima " }, { strong: true, text: "importante" }, { strong: false, text: " poi" }]);
+    expect(parseEmphasis("2 ** 3 e ** niente")).toEqual([{ strong: false, text: "2 ** 3 e ** niente" }]);
+    const [, bold] = parseEmphasis("Apri **<img src=x onerror=alert(1)> javascript:alert(1)**");
+    expect(bold).toEqual({ strong: true, text: "<img src=x onerror=alert(1)> javascript:alert(1)" });
+    expect(parseInline(bold!.text).every((part) => part.kind === "text")).toBe(true);
   });
 });
 

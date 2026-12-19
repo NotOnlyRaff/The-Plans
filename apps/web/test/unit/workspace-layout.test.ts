@@ -213,6 +213,31 @@ describe("workspace olografico (Direction B · JARVIS permanente)", () => {
     expect(loaded.windows.priorities).toEqual({ status: "open", rect: savedMissionsRect });
   });
 
+  // Sprint 09.0 · conversione stabile: dopo il primo caricamento il layout salvato non contiene più la chat e un secondo
+  // caricamento dà lo stesso risultato, con due moduli dalle geometrie distinte e Focus sulla vecchia chat azzerato.
+  it("un vecchio layout con chat in Focus e due moduli si converte una volta sola e resta stabile", () => {
+    const storage = memoryStorage();
+    const base = createWorkspaceLayout();
+    const missionsRect = { x: 0.05, y: 0.1, width: 0.35, height: 0.5 };
+    const timelineRect = { x: 0.5, y: 0.15, width: 0.4, height: 0.45 };
+    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: {
+      ...base,
+      windows: { ...base.windows, priorities: { status: "open", rect: missionsRect }, timeline: { status: "open", rect: timelineRect },
+        jarvis: { status: "minimized", rect: null }, chat: { status: "open", rect: { x: 0.3, y: 0.1, width: 0.4, height: 0.6 } } },
+      order: ["priorities", "timeline", "jarvis", "chat"], active: "chat", focus: "chat",
+    } }));
+    const first = loadWorkspaceLayout(storage);
+    expect(first).toMatchObject({ order: ["priorities", "timeline", "jarvis"], active: "timeline", focus: null });
+    expect(first.windows.chat).toEqual({ status: "closed", rect: null });
+    expect(first.windows.priorities.rect).toEqual(missionsRect);
+    expect(first.windows.timeline.rect).toEqual(timelineRect);
+    saveWorkspaceLayout(first, storage);
+    expect(loadWorkspaceLayout(storage)).toEqual(first);
+    const entered = workspaceReducer(first, { type: "enterChat" });
+    expect(entered).toMatchObject({ active: null, focus: null, order: [] });
+    expect(entered.windows.timeline.rect).toEqual(timelineRect);
+  });
+
   it("activateChat porta avanti la chat preservando i moduli montati; enterChat riporta alla chat conservando le geometrie salvate", () => {
     const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
     const moved = workspaceReducer(withMissions, {
