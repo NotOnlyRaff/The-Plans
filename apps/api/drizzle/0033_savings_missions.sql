@@ -58,7 +58,7 @@ $$;
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER savings_ledger_contribution AFTER INSERT OR UPDATE ON the_plan.savings_contributions
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION the_plan.check_savings_ledger();--> statement-breakpoint
-CREATE CONSTRAINT TRIGGER savings_ledger_position AFTER UPDATE ON the_plan.economic_positions
+CREATE CONSTRAINT TRIGGER savings_ledger_position AFTER INSERT OR UPDATE ON the_plan.economic_positions
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION the_plan.check_savings_ledger();--> statement-breakpoint
 CREATE FUNCTION the_plan.check_savings_source() RETURNS trigger
 LANGUAGE plpgsql AS $$

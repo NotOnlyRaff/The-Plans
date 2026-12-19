@@ -1,3 +1,4 @@
+import type { SavingsGlance } from "../strategy/savings.js";
 import type { TaskPriority, TaskStatus } from "./missions.js";
 
 /**
@@ -44,6 +45,8 @@ export interface FocusLead {
   inProgress: boolean;
   reason: FocusReason;
   progress: FocusProgress | null;
+  /** Sprint 09.5.B · cifra raccolta dalla missione che spiega il posto: distinta dai passi, mai usata per l'ordine. */
+  savings?: SavingsGlance;
   /** Antenati fra la principale e il passo, esclusi entrambi. */
   path: { id: string; title: string }[];
 }
@@ -61,6 +64,8 @@ export interface FocusMission {
   lead: FocusLead;
   nextStep: { taskId: string; title: string } | null;
   progress: FocusProgress | null;
+  /** Sprint 09.5.B · cifra raccolta dalla principale, accanto ai passi e mai fusa con loro. */
+  savings?: SavingsGlance;
   openSteps: number;
   /** Passi mostrati aprendo il ramo: quelli della seduta di oggi per una serie, altrimenti le figlie dirette non annullate. */
   stepCount: number;

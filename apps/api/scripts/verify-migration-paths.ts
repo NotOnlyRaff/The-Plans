@@ -141,6 +141,28 @@ for (const [label, lastIdx] of [["H · aggiornamento da 0018", 18], ["I · aggio
   if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query(`drop database if exists ${name}`); await root.end(); }
 }
 
+// Sprint 09.5.B · aggiornamento da 0032: i risparmi inseriti a mano conservano valore e versione, senza registro né missione,
+// e dopo l'aggiornamento il registro rifiuta un saldo che non corrisponde ai versamenti.
+await withDb("audit_mig_32", async (pool) => {
+  await migrateTo(pool, folderUpTo(32));
+  await pool.query(`insert into the_plan.economic_positions(title,kind,cents,target_cents,date_precision,version) values ('Risparmio sintetico','savings',42500,100000,'exact',3),('Risparmio senza saldo','savings',null,null,'exact',1)`);
+  await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('test','read.economy','*',true)");
+  await migrateTo(pool, full);
+  const problems: string[] = [];
+  const kept = (await pool.query("select title,cents::int,version,opening_cents,task_id from the_plan.economic_positions order by title")).rows;
+  if (JSON.stringify(kept) !== JSON.stringify([
+    { title: "Risparmio senza saldo", cents: null, version: 1, opening_cents: null, task_id: null },
+    { title: "Risparmio sintetico", cents: 42500, version: 3, opening_cents: null, task_id: null },
+  ])) problems.push("risparmio preesistente modificato");
+  if (!(await pool.query("select 1 from the_plan.ai_agent_permissions where permission='read.economy' and granted")).rowCount) problems.push("permesso perso");
+  await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('test','propose.economy','*',false)");
+  const refused = await pool.query("update the_plan.economic_positions set opening_cents=100 where title='Risparmio sintetico'").then(() => false, (error: { code?: string }) => error.code === "23514");
+  if (!refused) problems.push("saldo incoerente accettato");
+  const same = (await signature(pool)) === reference;
+  results["P · aggiornamento da 0032"] = `${same ? "schema identico all'installazione completa" : "SCHEMA DIVERSO"}; dati: ${problems.length ? problems.join(", ") : "conservati (risparmi manuali, permessi); registro protetto"}`;
+});
+if (!keep) { const root = new pg.Pool({ connectionString: admin }); await root.query("drop database if exists audit_mig_32"); await root.end(); }
+
 await withDb("audit_mig_0011", async (pool) => {
   await migrateTo(pool, folderUpTo(11));
   await pool.query("insert into the_plan.ai_agent_permissions(environment,permission,connection_scope,granted) values ('personal','read.missions','*',true),('personal','read.calendar','*',false)");

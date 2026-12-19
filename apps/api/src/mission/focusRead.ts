@@ -1,4 +1,5 @@
-import type { FocusBranch, FocusOverview, FocusPage, RecurrenceRule } from "@the-plan/contracts";
+import type { FocusBranch, FocusMission, FocusOverview, FocusPage, RecurrenceRule } from "@the-plan/contracts";
+import { savingsGlances } from "../savings/store.js";
 import { MissionError, type Queryable } from "./db.js";
 import { createFocus, type FocusPlan, type FocusSession, type FocusTask } from "./focus.js";
 import { recurrenceRange, romeDate, type OccurrenceException, type RuleSegment } from "./recurrence.js";
@@ -109,13 +110,25 @@ async function loadFocus(db: Queryable, now: Date, withText: boolean) {
   return { today, ...createFocus({ today, tasks: rows, plans: plans.rows, seriesIds, sessionsToday, nextSessions }) };
 }
 
+/** Sprint 09.5.B · aggiunge la cifra raccolta dopo l'ordinamento: gli euro non cambiano mai il posto di una missione. */
+async function withSavings(db: Queryable, missions: readonly FocusMission[]) {
+  const glances = await savingsGlances(db, [...new Set(missions.flatMap((mission) => [mission.id, mission.lead.taskId]))]);
+  for (const mission of missions) {
+    const own = glances.get(mission.id), lead = glances.get(mission.lead.taskId);
+    if (own) mission.savings = own;
+    if (lead) mission.lead.savings = lead;
+  }
+}
+
 export async function focusPage(db: Queryable, options: { now?: Date; areaId?: string | null; q?: string; limit: number; offset: number }): Promise<FocusPage> {
   const q = options.q?.trim() ?? "";
   const { today, read } = await loadFocus(db, options.now ?? new Date(), Boolean(q));
   const { counts, missions } = read({ areaId: options.areaId, q });
+  const items = missions.slice(options.offset, options.offset + options.limit);
+  await withSavings(db, items);
   return {
     today, timezone: "Europe/Rome", scope: { areaId: options.areaId ?? null, q }, counts,
-    items: missions.slice(options.offset, options.offset + options.limit), offset: options.offset,
+    items, offset: options.offset,
     hasMore: missions.length > options.offset + options.limit,
   };
 }
@@ -129,11 +142,11 @@ export async function focusBranch(db: Queryable, id: string, now = new Date()): 
 export async function focusOverview(db: Queryable, options: { now?: Date; top?: number } = {}): Promise<FocusOverview> {
   const { today, read } = await loadFocus(db, options.now ?? new Date(), false);
   const all = read();
-  return {
-    today, timezone: "Europe/Rome", counts: all.counts, top: all.missions.slice(0, options.top ?? 3),
-    worlds: Object.fromEntries([...areaIds, "none"].map((areaId) => {
-      const { counts, missions } = read({ areaId });
-      return [areaId, { counts, top: missions[0] ?? null }];
-    })),
-  };
+  const top = all.missions.slice(0, options.top ?? 3);
+  const worlds = Object.fromEntries([...areaIds, "none"].map((areaId) => {
+    const { counts, missions } = read({ areaId });
+    return [areaId, { counts, top: missions[0] ?? null }];
+  }));
+  await withSavings(db, [...top, ...Object.values(worlds).flatMap((world) => world.top ?? [])]);
+  return { today, timezone: "Europe/Rome", counts: all.counts, top, worlds };
 }
