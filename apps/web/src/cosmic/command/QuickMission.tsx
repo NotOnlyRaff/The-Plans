@@ -7,18 +7,25 @@ import { mutateMission } from "../../missions/missionClient";
 export interface QuickMissionProps {
   id: string;
   open: boolean;
+  /** Mondo in cui nasce la missione: quello filtrato nell'elenco, oppure nessuno. */
+  areaId?: string | null;
+  areaLabel?: string;
   onClose: () => void;
   onOpenMission: (taskId: string) => void;
+  /** Porta alla riga appena creata, anche quando l'ordine la mette oltre la prima pagina. */
+  onShow?: (taskId: string) => void;
   onCreated?: (task: TaskSummary) => void;
   onDraftChange?: (hasDraft: boolean) => void;
   searchQuery?: string;
   onClearSearch?: () => void;
+  /** L'elenco mostra un altro mondo rispetto a quello della missione creata. */
+  isHiddenByWorld?: (areaId: string | null) => boolean;
 }
 
-export function buildQuickMissionPayload(rawTitle: string): { title: string; areaId: null } | null {
+export function buildQuickMissionPayload(rawTitle: string, areaId: string | null = null): { title: string; areaId: string | null } | null {
   const title = rawTitle.trim();
   if (!title) return null;
-  return { title, areaId: null };
+  return { title, areaId };
 }
 
 export function isCreatedHiddenBySearch(createdTitle: string, searchQuery: string): boolean {
@@ -30,17 +37,21 @@ export function isCreatedHiddenBySearch(createdTitle: string, searchQuery: strin
 export function QuickMission({
   id,
   open,
+  areaId = null,
+  areaLabel,
   onClose,
   onOpenMission,
+  onShow,
   onCreated,
   onDraftChange,
   searchQuery = "",
   onClearSearch,
+  isHiddenByWorld,
 }: QuickMissionProps) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [created, setCreated] = useState<{ id: string; title: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; title: string; areaId: string | null } | null>(null);
   const pendingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = `${id}-error`;
@@ -71,7 +82,7 @@ export function QuickMission({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pendingRef.current) return;
-    const payload = buildQuickMissionPayload(draft);
+    const payload = buildQuickMissionPayload(draft, areaId);
     if (!payload) {
       setError("Scrivi un titolo per creare la missione.");
       inputRef.current?.focus({ preventScroll: true });
@@ -84,7 +95,7 @@ export function QuickMission({
       const task = await mutateMission<TaskSummary>("/tasks", "POST", payload);
       setDraft("");
       onDraftChange?.(false);
-      setCreated({ id: task.id, title: task.title });
+      setCreated({ id: task.id, title: task.title, areaId: task.areaId });
       onCreated?.(task);
       requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     } catch (reason) {
@@ -104,6 +115,8 @@ export function QuickMission({
   }
 
   const hiddenBySearch = Boolean(created && isCreatedHiddenBySearch(created.title, searchQuery));
+  const hiddenByWorld = Boolean(created && isHiddenByWorld?.(created.areaId));
+  const hidden = hiddenBySearch || hiddenByWorld;
   const hasDraft = draft.trim().length > 0;
 
   if (!open && !created) return null;
@@ -161,17 +174,17 @@ export function QuickMission({
             <p id={errorId} className="cc-composer__error" role="alert">
               {error}
             </p>
-          ) : hasDraft ? (
+          ) : hasDraft || areaLabel ? (
             <div className="cc-composer__draft-note">
-              <span>Invio crea senza area · Esc conserva la bozza</span>
-              <button
+              <span>{areaLabel ? `Nasce in ${areaLabel}, il mondo filtrato` : "Invio crea senza mondo"}{hasDraft && " · Esc conserva la bozza"}</span>
+              {hasDraft && <button
                 type="button"
                 className="cc-composer__discard"
                 disabled={busy}
                 onClick={handleDiscard}
               >
                 Scarta
-              </button>
+              </button>}
             </div>
           ) : null}
         </form>
@@ -183,8 +196,8 @@ export function QuickMission({
             <Check size={14} strokeWidth={2.2} className="cc-created-bar__icon" aria-hidden="true" />
             <span className="cc-created-bar__text">
               Creata <strong>«{created.title}»</strong>
-              {hiddenBySearch && (
-                <span className="cc-created-bar__hidden"> · nascosta dalla ricerca attiva</span>
+              {hidden && (
+                <span className="cc-created-bar__hidden"> · {hiddenBySearch ? "nascosta dalla ricerca attiva" : "nascosta dal mondo filtrato"}</span>
               )}
             </span>
           </div>
@@ -200,7 +213,10 @@ export function QuickMission({
               <span>Apri Dossier</span>
               <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
             </button>
-            {hiddenBySearch && onClearSearch && (
+            {!hidden && onShow && (
+              <button type="button" className="cc-created-bar__clear" onClick={() => onShow(created.id)}>Mostra nell’elenco</button>
+            )}
+            {hidden && onClearSearch && (
               <button
                 type="button"
                 className="cc-created-bar__clear"

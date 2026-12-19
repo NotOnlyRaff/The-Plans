@@ -6,14 +6,14 @@ let order = 0;
 function task(id: string, input: Partial<FocusTask> = {}): FocusTask {
   order += 1;
   return {
-    id, parentId: null, title: id, status: "TODO", priority: "MEDIUM", sortOrder: 0,
+    id, parentId: null, title: id, status: "TODO", priority: "MEDIUM", sortOrder: 0, version: 1,
     createdAt: `2026-11-01T00:00:00.${String(order).padStart(6, "0")}`, dueDate: null, dueTime: null, areaIds: [], ...input,
   };
 }
-const read = (tasks: FocusTask[], extra: Partial<FocusInput> = {}) => createFocus({ today, tasks, ...extra });
+const read = (tasks: FocusTask[], extra: Partial<FocusInput> = {}) => createFocus({ today, tasks, ...extra }).read;
 const ids = (result: ReturnType<ReturnType<typeof read>>) => result.missions.map((mission) => mission.id);
 const session = (taskId: string, steps: [string, boolean][] = [], input = {}) => ({
-  taskId, key: today, originalDate: today, date: today, time: null, rescheduled: false,
+  taskId, key: today, originalDate: today, date: today, time: null, rescheduled: false, version: 3,
   steps: steps.map(([id, completed]) => ({ id, title: id, completed })), ...input,
 });
 
@@ -161,6 +161,26 @@ describe("Sprint 09.2 · missioni in primo piano", () => {
       { seriesIds: ["serie"], plans: [plan("serie", "2026-12-14"), plan("passo", "2026-12-14")] })();
     expect(missions[0]).toMatchObject({ id: "serie", band: "other", lead: { taskId: "serie", reason: { kind: "undated" } } });
     expect(counts).toEqual({ main: 1, openSteps: 0, mainToday: 0 });
+  });
+
+  it("il ramo aperto conserva l'ordine manuale, i completati al loro posto e i livelli", () => {
+    const { branch } = createFocus({ today, tasks: [
+      task("padre"), task("terzo", { parentId: "padre", sortOrder: 30, dueDate: today }), task("primo", { parentId: "padre", sortOrder: 10 }),
+      task("secondo", { parentId: "padre", sortOrder: 20, status: "COMPLETED" }), task("nipote", { parentId: "primo" }), task("annullato", { parentId: "padre", status: "CANCELLED" }),
+    ] });
+    const result = branch("padre")!;
+    expect(result).toMatchObject({ of: "steps", session: null });
+    expect(result.steps.map((step) => [step.id, step.depth, step.status])).toEqual([["primo", 1, "TODO"], ["nipote", 2, "TODO"], ["secondo", 1, "COMPLETED"], ["terzo", 1, "TODO"]]);
+    expect(result.steps[3]!.reason.kind).toBe("due-today");
+    expect(branch("primo")).toBeNull();
+  });
+
+  it("il ramo di una serie mostra la seduta di oggi; senza seduta è solo struttura", () => {
+    const tasks = [task("serie"), task("a", { parentId: "serie" }), task("b", { parentId: "serie" })];
+    const live = createFocus({ today, tasks, seriesIds: ["serie"], sessionsToday: [session("serie", [["b", true], ["a", false]])] }).branch("serie")!;
+    expect(live).toMatchObject({ of: "session", session: { key: today, version: 3 } });
+    expect(live.steps.map((step) => [step.id, step.status])).toEqual([["b", "COMPLETED"], ["a", "TODO"]]);
+    expect(createFocus({ today, tasks, seriesIds: ["serie"] }).branch("serie")).toMatchObject({ of: "template", session: null, steps: [{ id: "a" }, { id: "b" }] });
   });
 
   it("un ciclo non perde missioni", () => {

@@ -23,6 +23,8 @@ import "./mission-recurrence.css";
 
 interface MissionRecurrencePanelProps {
   task: TaskDetail;
+  /** Seduta da mostrare subito; un nuovo `tick` la ripropone anche a Dossier già aperto. */
+  occurrence?: { key: string; tick: number };
   onNotice?: (message: string) => void;
 }
 
@@ -46,7 +48,7 @@ function defaultSelectedKey(occurrences: RecurrenceOccurrence[], today: string):
   return occurrences[occurrences.length - 1]!.key;
 }
 
-export function MissionRecurrencePanel({ task, onNotice }: MissionRecurrencePanelProps) {
+export function MissionRecurrencePanel({ task, occurrence, onNotice }: MissionRecurrencePanelProps) {
   const today = romeDate(new Date());
   const ruleRes = useMissionData<RecurrenceRuleState>(`/tasks/${task.id}/recurrence`);
   const activeRule = ruleRes.data?.rule ?? null;
@@ -61,7 +63,13 @@ export function MissionRecurrencePanel({ task, onNotice }: MissionRecurrencePane
 
   const [tab, setTab] = useState<PanelTab>("session");
   const [configuringNew, setConfiguringNew] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(occurrence?.key ?? null);
+  const [shownTick, setShownTick] = useState(occurrence?.tick);
+  if (occurrence && occurrence.tick !== shownTick) {
+    setShownTick(occurrence.tick);
+    setSelectedKey(occurrence.key);
+    setTab("session");
+  }
   const [openedFromHistory, setOpenedFromHistory] = useState(false);
   const historyListRef = useRef<HTMLDivElement>(null);
   const savedHistoryScroll = useRef(0);

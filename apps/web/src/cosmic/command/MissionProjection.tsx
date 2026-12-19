@@ -16,6 +16,7 @@ import "./dossier.css";
 
 interface Props {
   taskId: string;
+  occurrence?: { key: string; tick: number };
   onTitle: (id: string, title: string) => void;
   onOpenMission: (id: string) => void;
   onDismiss: () => void;
@@ -63,7 +64,7 @@ function draftPatch(form: HTMLFormElement, task: TaskDetail, version: number) {
   return patch;
 }
 
-function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDismiss }: Props & {
+function Editor({ occurrence, task, current, dirty, saved, mark, reset, onOpenMission, onDismiss }: Props & {
   task: TaskDetail; current: TaskDetail; dirty: boolean; saved: boolean; mark: () => void; reset: (saved: boolean) => void;
 }) {
   const path = "/tasks/" + task.id;
@@ -165,7 +166,7 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
     {current.completedAt && <small>Data di completamento · {formatCivilDate(romeDate(new Date(current.completedAt)), { weekday: "short", year: true })}</small>}
     {(task.startsAt || task.dueAt) && <small>Modificando la data rimuovi il relativo orario. Per cambiare l’ora usa l’editor completo.</small>}
     {current.nextScheduledDate && !current.hasRecurrence && <small>Prossimo blocco in calendario · {current.nextScheduledDate}</small>}
-    <MissionRecurrencePanel task={current} />
+    <MissionRecurrencePanel task={current} occurrence={occurrence} />
     <MissionStepsList task={current} areaId={task.areaId} recurring={Boolean(current.hasRecurrence)} onOpenMission={onOpenMission} />
     <label>Descrizione<textarea name="description" rows={3} defaultValue={task.description}/></label>
     <label>Appunti<textarea name="notes" rows={3} defaultValue={task.notes}/></label>

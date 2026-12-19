@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { FocusOverview, FocusPage, TaskSummary } from "@the-plan/contracts";
+import type { FocusBranch, FocusOverview, FocusPage, TaskSummary } from "@the-plan/contracts";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
@@ -45,6 +45,16 @@ describe.skipIf(!url)("Sprint 09.2 · missioni in primo piano su PostgreSQL", ()
       expect(world).toEqual({ counts: filtered.counts, top: filtered.items[0] ?? null });
     }
     expect(home.worlds.musica!.counts.main + home.worlds.rap!.counts.main).toBe(4);
+  });
+
+  it("il ramo aperto legge la seduta di oggi per le serie e l'ordine manuale per le altre", async () => {
+    const legs = await call("GET", `/missions/focus/${ids.legs}/steps`) as FocusBranch;
+    expect(legs).toMatchObject({ of: "session", session: { key: today } });
+    expect(legs.steps.map((step) => step.status)).toEqual(["COMPLETED", "COMPLETED", "TODO", "TODO", "TODO", "TODO", "TODO"]);
+    const portfolio = await call("GET", `/missions/focus/${ids.portfolio}/steps`) as FocusBranch;
+    expect(portfolio.steps.map((step) => step.id)).toEqual([1, 2, 3, 4].map((step) => ids[`portfolio.${step}`]));
+    expect(portfolio.steps[0]!.status).toBe("COMPLETED");
+    expect((await app.inject({ url: `/missions/focus/${ids["portfolio.3"]}/steps` })).statusCode).toBe(404);
   });
 
   it("la ricerca che trova solo una figlia restituisce il ramo", async () => {

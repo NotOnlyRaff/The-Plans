@@ -16,6 +16,7 @@ describe("Reattore · Testata Missioni semplificata e QuickMission", () => {
       title: "Chiamare studio dentistico",
       areaId: null,
     });
+    expect(buildQuickMissionPayload("Squat", "allenamento-fisico")).toEqual({ title: "Squat", areaId: "allenamento-fisico" });
   });
 
   it("rileva quando una ricerca attiva nasconde la missione appena creata (insensibile ad accenti e maiuscole)", () => {
@@ -50,7 +51,14 @@ describe("Reattore · Testata Missioni semplificata e QuickMission", () => {
     expect(openHtml).not.toContain("Senza area");
   });
 
-  it("MissionContent espone una testata essenziale (conteggio, ricerca, + Nuova missione) senza filtri per mondo", () => {
+  it("con un mondo filtrato il composer dice dove nasce la missione", () => {
+    const html = renderToStaticMarkup(createElement(QuickMission, {
+      id: "qm-test", open: true, areaId: "allenamento-fisico", areaLabel: "THE BODY", onClose: () => {}, onOpenMission: () => {},
+    }));
+    expect(html).toContain("Nasce in THE BODY, il mondo filtrato");
+  });
+
+  it("il pannello ha conteggio, ricerca, un solo controllo del mondo e la creazione", () => {
     const html = renderToStaticMarkup(
       createElement(ProjectionContent, {
         id: "priorities",
@@ -62,12 +70,13 @@ describe("Reattore · Testata Missioni semplificata e QuickMission", () => {
       }),
     );
 
-    expect(html).toContain("Missioni attive");
+    expect(html).toContain("Missioni principali");
     expect(html).toContain("Cerca missione");
     expect(html).toContain("Nuova missione");
-    expect(html).not.toContain("Tutti i mondi");
-    expect(html).not.toContain("Filtra per mondo");
-    expect(html).not.toContain("<select");
+    expect(html.match(/<select/g)).toHaveLength(1);
+    expect(html.match(/<option/g)).toHaveLength(8);
+    expect(html).toContain("Tutti i mondi");
+    expect(html).toContain("Senza mondo");
     expect(html).not.toContain("#/mission/new");
   });
 });

@@ -7,10 +7,10 @@ import { Icon } from "../Icon";
 import { sectors, sectorHref } from "../sectors";
 import "./modules.css";
 
-export default function Modules({areaStats}:{areaStats?:Record<string,AreaTaskStats>}) {
+export default function Modules() {
   const [index, select] = useState(0);
-  const remote = useMissionData<Record<string,AreaTaskStats>>(areaStats ? null : "/areas/stats");
-  const stats = areaStats ?? remote.data;
+  const remote = useMissionData<Record<string,AreaTaskStats>>("/areas/stats");
+  const stats = remote.data;
   const current = sectors[index]!;
   const world = worldForArea(current.id);
   const counts = stats?.[current.id];

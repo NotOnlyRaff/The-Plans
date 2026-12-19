@@ -1,5 +1,5 @@
-import type { FocusOverview, FocusPage, RecurrenceRule } from "@the-plan/contracts";
-import type { Queryable } from "./db.js";
+import type { FocusBranch, FocusOverview, FocusPage, RecurrenceRule } from "@the-plan/contracts";
+import { MissionError, type Queryable } from "./db.js";
 import { createFocus, type FocusPlan, type FocusSession, type FocusTask } from "./focus.js";
 import { recurrenceRange, romeDate, type OccurrenceException, type RuleSegment } from "./recurrence.js";
 import { listOccurrences } from "./recurrenceRoutes.js";
@@ -46,7 +46,7 @@ async function loadFocus(db: Queryable, now: Date, withText: boolean) {
       select id from up
       union select c.id from branch b join the_plan.tasks c on c.parent_id=b.id where c.deleted_at is null
     ), worlds as (select m.id,array_agg(distinct m.area_id order by m.area_id) as areas from membership m where m.area_id is not null group by m.id)
-    select t.id,t.parent_id as "parentId",t.title,t.status,t.priority,t.sort_order as "sortOrder",
+    select t.id,t.parent_id as "parentId",t.title,t.status,t.priority,t.sort_order as "sortOrder",t.version,
       to_char(t.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') as "createdAt",
       (t.created_at at time zone 'Europe/Rome')::date::text as "createdDate",
       coalesce(t.due_on,(t.due_at at time zone 'Europe/Rome')::date)::text as "dueDate",
@@ -64,7 +64,7 @@ async function loadFocus(db: Queryable, now: Date, withText: boolean) {
 
   const seriesIds = rows.filter((task) => task.hasRecurrence && task.status !== "COMPLETED" && task.status !== "CANCELLED").map((task) => task.id);
   const sessionsToday: FocusSession[] = [];
-  const nextSessions: Omit<FocusSession, "steps">[] = [];
+  const nextSessions: Omit<FocusSession, "steps" | "version">[] = [];
   if (seriesIds.length) {
     const until = addDays(today, nextSessionDays);
     recurrenceRange(today, until);
@@ -99,14 +99,14 @@ async function loadFocus(db: Queryable, now: Date, withText: boolean) {
         if (occurrence.status !== "pending" || occurrence.scheduledDate !== today) continue;
         sessionsToday.push({
           taskId, key: occurrence.key, originalDate: occurrence.originalDate, date: today, time: occurrence.scheduledTime,
-          rescheduled: Boolean(occurrence.isRescheduled), steps: (occurrence.steps ?? []).map(({ id, title, completed }) => ({ id, title, completed })),
+          rescheduled: Boolean(occurrence.isRescheduled), version: occurrence.version, steps: (occurrence.steps ?? []).map(({ id, title, completed }) => ({ id, title, completed })),
         });
       }
       const next = listOccurrences(rulesOf, changes, addDays(today, 1), until, now).find((occurrence) => occurrence.status === "pending" && occurrence.scheduledDate && occurrence.scheduledDate > today);
       if (next) nextSessions.push({ taskId, key: next.key, originalDate: next.originalDate, date: next.scheduledDate!, time: next.scheduledTime, rescheduled: Boolean(next.isRescheduled) });
     }
   }
-  return { today, read: createFocus({ today, tasks: rows, plans: plans.rows, seriesIds, sessionsToday, nextSessions }) };
+  return { today, ...createFocus({ today, tasks: rows, plans: plans.rows, seriesIds, sessionsToday, nextSessions }) };
 }
 
 export async function focusPage(db: Queryable, options: { now?: Date; areaId?: string | null; q?: string; limit: number; offset: number }): Promise<FocusPage> {
@@ -118,6 +118,12 @@ export async function focusPage(db: Queryable, options: { now?: Date; areaId?: s
     items: missions.slice(options.offset, options.offset + options.limit), offset: options.offset,
     hasMore: missions.length > options.offset + options.limit,
   };
+}
+
+export async function focusBranch(db: Queryable, id: string, now = new Date()): Promise<FocusBranch> {
+  const branch = (await loadFocus(db, now, false)).branch(id);
+  if (!branch) throw new MissionError(404, "Questa missione non è più tra quelle attive.");
+  return branch;
 }
 
 export async function focusOverview(db: Queryable, options: { now?: Date; top?: number } = {}): Promise<FocusOverview> {

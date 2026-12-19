@@ -2,7 +2,7 @@ import { createSseParser } from "../../src/jarvis/aiClient";
 import { calendarItems } from "../../src/temporal/calendarItems";
 import { describe, expect, it } from "vitest";
 import type { CalendarRange, TaskSummary } from "@the-plan/contracts";
-import { dayPreview } from "../../src/cosmic/preview";
+import { dayCommitments } from "../../src/cosmic/preview";
 import { activeBranches, progressOf } from "../../src/missions/missionHierarchy";
 
 describe("Reattore · contesto operativo", () => {
@@ -36,8 +36,17 @@ describe("Reattore · contesto operativo", () => {
     expect(progressOf({childCount:300,completedChildren:299})?.percent).toBe(99);
     expect(progressOf({childCount:0,completedChildren:0})).toBeNull();
   });
-  it("deduplica blocco e scadenza senza perdere una scadenza senza orario", () => {
-    const range = {blocks:[{taskId:"a",taskTitle:"A",startsAt:"2026-03-29T08:30:00Z"}],deadlines:[{id:"b",title:"B",dueAt:null},{id:"a",title:"A",dueAt:null}],occurrences:[],events:[]} as unknown as CalendarRange;
-    expect(dayPreview(range,"2026-03-29").map(i=>i.key)).toEqual(["a","b"]);
+  it("tiene gli impegni di oggi ancora aperti, senza ripetere le missioni già ordinate", () => {
+    const range = {
+      blocks:[{taskId:"a",taskTitle:"A",startsAt:"2026-03-29T08:30:00Z"}],deadlines:[{id:"b",title:"B",dueAt:null}],occurrences:[],
+      events:[
+        {id:"sera",title:"Cena",startsAt:"2026-03-29T18:00:00Z",endsAt:"2026-03-29T20:00:00Z"},
+        {id:"mattina",title:"Riunione finita",startsAt:"2026-03-29T07:00:00Z",endsAt:"2026-03-29T08:00:00Z"},
+        {id:"giorno",title:"Compleanno",allDay:true,date:"2026-03-29"},
+        {id:"annullato",title:"Annullato",status:"CANCELLED",allDay:true,date:"2026-03-29"},
+      ],
+    } as unknown as CalendarRange;
+    expect(dayCommitments(range,Date.parse("2026-03-29T09:00:00Z")).map(i=>[i.key,i.at])).toEqual([["giorno",null],["sera","2026-03-29T18:00:00Z"]]);
+    expect(dayCommitments(undefined,0)).toEqual([]);
   });
 });

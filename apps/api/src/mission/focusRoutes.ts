@@ -2,8 +2,8 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { dbTransaction } from "../db/database.js";
 import { missionFailure } from "./db.js";
-import { focusOverview, focusPage } from "./focusRead.js";
-import { areaIds, choice, dateValue, intValue, stringValue } from "./validation.js";
+import { focusBranch, focusOverview, focusPage } from "./focusRead.js";
+import { areaIds, choice, dateValue, intValue, stringValue, uuidValue } from "./validation.js";
 
 type Query = Record<string, unknown>;
 
@@ -22,6 +22,13 @@ export function registerFocusRoutes(app: FastifyInstance, pool: Pool) {
         offset: intValue(Number(query.offset ?? 0), "offset", 0, Number.MAX_SAFE_INTEGER),
       };
       return await dbTransaction(pool, (db) => focusPage(db, options), { readOnly: true });
+    } catch (error) { return missionFailure(reply, error); }
+  });
+  app.get<{ Params: { id: string }; Querystring: Query }>("/missions/focus/:id/steps", async ({ params, query }, reply) => {
+    try {
+      const id = uuidValue(params.id);
+      const now = asOf(query.asOf);
+      return await dbTransaction(pool, (db) => focusBranch(db, id, now), { readOnly: true });
     } catch (error) { return missionFailure(reply, error); }
   });
   app.get<{ Querystring: Query }>("/missions/overview", async ({ query }, reply) => {

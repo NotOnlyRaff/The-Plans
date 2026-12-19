@@ -1,5 +1,5 @@
 import type {
-  FocusCounts, FocusLead, FocusMission, FocusProgress, FocusReason, FocusReasonKind, TaskPriority, TaskStatus,
+  FocusBranch, FocusCounts, FocusLead, FocusMission, FocusProgress, FocusReason, FocusReasonKind, TaskPriority, TaskStatus,
 } from "@the-plan/contracts";
 
 /**
@@ -19,6 +19,7 @@ export interface FocusTask {
   status: TaskStatus;
   priority: TaskPriority;
   sortOrder: number;
+  version: number;
   /** ISO: confrontabile come testo. */
   createdAt: string;
   dueDate: string | null;
@@ -35,6 +36,7 @@ export interface FocusSession {
   date: string;
   time: string | null;
   rescheduled: boolean;
+  version: number;
   steps: readonly { id: string; title: string; completed: boolean }[];
 }
 
@@ -48,7 +50,7 @@ export interface FocusInput {
   seriesIds?: readonly string[];
   /** Soltanto sedute ancora da svolgere con data effettiva oggi. */
   sessionsToday?: readonly FocusSession[];
-  nextSessions?: readonly Omit<FocusSession, "steps">[];
+  nextSessions?: readonly Omit<FocusSession, "steps" | "version">[];
 }
 
 export interface FocusScope { areaId?: string | null; q?: string }
@@ -203,17 +205,45 @@ export function createFocus(input: FocusInput) {
     return {
       createdAt: root.createdAt,
       mission: {
-        id: root.id, title: root.title, status: root.status, priority: root.priority, areaIds: [...root.areaIds],
+        id: root.id, title: root.title, status: root.status, priority: root.priority, version: root.version, areaIds: [...root.areaIds],
         isSeries: series.has(root.id), band: todayKinds.has(lead.reason.kind) ? "today" : "other", lead,
         nextStep: next && { taskId: next.id, title: next.title }, progress: progressOf(root), openSteps,
+        stepCount: sessions.get(root.id)?.steps.length ?? (children.get(root.id) ?? []).filter((child) => child.status !== "CANCELLED").length,
         contextOnly: !inArea(nodes[0]!),
         matches: nodes.filter((node) => matched.has(node.task.id) && inArea(node)).map(({ task }) => ({ taskId: task.id, title: task.title })),
       },
     };
   }
 
+  /** I passi di una principale, nell'ordine manuale. Le date usano lo stesso vocabolario dell'elenco. */
+  function branch(id: string): FocusBranch | null {
+    const found = branches.find((entry) => entry.root.id === id);
+    if (!found) return null;
+    const session = sessions.get(id);
+    const row = (task: FocusTask, depth: number, inSeries: boolean) => ({
+      id: task.id, parentId: task.parentId, depth, title: task.title, status: task.status, priority: task.priority,
+      version: task.version, reason: reasonOf(task, inSeries).reason, isSeries: series.has(task.id),
+    });
+    if (session) {
+      return {
+        id, of: "session", session: { key: session.key, version: session.version, originalDate: session.originalDate },
+        steps: session.steps.map((step) => {
+          const task = byId.get(step.id);
+          return {
+            id: step.id, parentId: id, depth: 1, title: step.title, status: step.completed ? "COMPLETED" : "TODO",
+            priority: task?.priority ?? "MEDIUM", version: task?.version ?? 1, isSeries: false,
+            reason: task ? reasonOf(task, true).reason : { kind: "undated", date: null, time: null },
+          };
+        }),
+      };
+    }
+    const template = series.has(id);
+    const nodes = found.nodes.slice(1).filter((node) => node.task.status !== "CANCELLED" && (template ? node.ancestors.length === 1 : !node.template));
+    return { id, of: template ? "template" : "steps", session: null, steps: nodes.map((node) => row(node.task, node.ancestors.length, template)) };
+  }
+
   /** Tutte le principali dell'ambito, già ordinate: la pagina si taglia soltanto dopo. */
-  return function read(scope: FocusScope = {}): { counts: FocusCounts; missions: FocusMission[] } {
+  function read(scope: FocusScope = {}): { counts: FocusCounts; missions: FocusMission[] } {
     const phrase = foldFocusText((scope.q ?? "").trim());
     const ranked = branches.map((branch) => rankBranch(branch, scope.areaId ?? null, phrase)).filter((entry) => entry !== null)
       .sort((a, b) => compareRelevance(a.mission.lead, b.mission.lead) || text(a.createdAt, b.createdAt) || text(a.mission.id, b.mission.id));
@@ -226,5 +256,6 @@ export function createFocus(input: FocusInput) {
         mainToday: missions.filter((mission) => mission.band === "today").length,
       },
     };
-  };
+  }
+  return { read, branch };
 }

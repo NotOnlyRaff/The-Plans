@@ -13,7 +13,8 @@ import { TaskMatrix } from "./missions/TaskMatrix";
 import { MissionArchitectNew, TaskDetail } from "./missions/TaskDetail";
 import { announceServiceRecovery, useMissionData } from "./missions/missionClient";
 import { enterInitialRoute, enterRoute } from "./missions/navigationContext";
-import type { AreaTaskStats, EnvironmentResponse, GlobalTaskStats } from "@the-plan/contracts";
+import { useRomeToday } from "./missions/useFocus";
+import type { EnvironmentResponse, FocusOverview } from "@the-plan/contracts";
 import "./cosmic/cosmic.css";
 
 const WorldHost = lazy(() => import("./worlds/WorldHost").then((module) => ({ default: module.WorldHost })));
@@ -32,8 +33,9 @@ export function App() {
   // Sprint 07 · Personal Worlds: `#/mondo/<id>/…`, resolved by the world registry (src/worlds).
   const isWorld = route.startsWith("#/mondo/");
   const isHome = !sector && !isStatus && !isStrategic && !isMatrix && !isCalendar && !isNewMission && !taskId && !isWorld;
-  const areaStats = useMissionData<Record<string, AreaTaskStats>>(isHome ? "/areas/stats" : null);
-  const globalStats = useMissionData<GlobalTaskStats>(isHome ? "/tasks/stats" : null);
+  // Sprint 09.2 · una sola lettura per Home, sei mondi e barra del Reattore: stesso ordine e stessi conteggi.
+  const today = useRomeToday();
+  const focus = useMissionData<FocusOverview>(isHome ? `/missions/overview?asOf=${today}` : null);
   const [selectedId, setSelectedId] = useState<string>();
   const { quality, applyQuality } = useGraphicsQuality();
   // Sprint 05.8 · the API is the only source of the environment (personal, demo, test, isolated live test).
@@ -52,7 +54,7 @@ export function App() {
     }
   }, [route]);
 
-  const isDegraded = Boolean(environment.error || areaStats.error || globalStats.error || environment.data?.databaseState && environment.data.databaseState !== "ready");
+  const isDegraded = Boolean(environment.error || focus.error || environment.data?.databaseState && environment.data.databaseState !== "ready");
   const [serviceDiag, setServiceDiag] = useState<SystemDiagnostics | null>(null);
 
   useEffect(() => {
@@ -117,8 +119,7 @@ export function App() {
         </div>
       </header>
       <CommandCenter active={isHome} route={route} selectedId={selectedId} onSelect={setSelectedId}
-        areaStats={areaStats.data} globalStats={globalStats.data}
-        dataStatus={areaStats.error || globalStats.error ? "error" : areaStats.loading || globalStats.loading ? "loading" : "ready"} />
+        today={today} focus={focus} />
       {isWorld && <Suspense fallback={<p role="status">Apertura del mondo…</p>}><WorldHost route={route} /></Suspense>}
       {isStrategic && <Suspense fallback={<p role="status">Apertura stanza strategica…</p>}><StrategicRoom key={route} route={route} /></Suspense>}
       {isCalendar ? <main className="mission-page temporal-page"><h1 id="page-title" tabIndex={-1}>Temporal Command</h1><Calendar key={new URLSearchParams(route.split("?")[1]).get("task")??"all"} taskId={new URLSearchParams(route.split("?")[1]).get("task")??undefined} /></main> : sector ? <SectorPage sector={sector} route={route} /> : isStatus ? <SystemStatusPage /> : isMatrix ? <TaskMatrix key={route} route={route} /> : isNewMission ? <MissionArchitectNew key={route}

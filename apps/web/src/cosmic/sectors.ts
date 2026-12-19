@@ -2,12 +2,6 @@ import type { IconName } from "./Icon";
 
 export type OrbitPoint = readonly [x: number, y: number];
 
-export interface SectorTaskStats {
-  pendingTasks: number;
-  completedTasks: number;
-  highPriorityTasks?: number;
-}
-
 export interface Sector {
   id: string;
   title: string;

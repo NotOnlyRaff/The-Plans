@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
-import type { AreaTaskStats, GlobalTaskStats } from "@the-plan/contracts";
+import type { FocusCounts } from "@the-plan/contracts";
+import { mainMissions } from "../../missions/focusLabels";
+import type { PanelReturn } from "./MissionsPanel";
 import { leaveEditor } from "../../missions/draftGuard";
 import { projectionRouteTask, returnFromProjection, takeProjectionRequest } from "../../missions/navigationContext";
 import { replaceRoute } from "../../missions/useGuardedRoute";
@@ -9,7 +11,7 @@ import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge"
 import "./plancia.css";
 import { CommandDock } from "./CommandDock";
 import { OrbitalField } from "./OrbitalField";
-import { ProjectionContent, ProjectionFrame, projectionMeta, type JarvisSlots } from "./Projections";
+import { ProjectionContent, ProjectionFrame, projectionMeta, type JarvisSlots, type OccurrenceRequest } from "./Projections";
 import { useProjectionGestures } from "./useProjectionGestures";
 import {
   allProjectionIds,
@@ -62,17 +64,17 @@ export function HolographicCenter({
   onOpen,
   onClose,
   route,
-  globalStats,
-  areaStats,
+  counts,
 }: {
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
   route: string;
-  globalStats?: GlobalTaskStats;
-  areaStats?: Record<string, AreaTaskStats>;
+  counts?: FocusCounts;
 }) {
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
+  const [occurrences, setOccurrences] = useState<Record<string, OccurrenceRequest>>({});
+  const [panelReturn, setPanelReturn] = useState<PanelReturn | null>(null);
   const [chatDrafts] = useState(() => new Map<string, string>());
   const [jarvisTargets, setJarvisTargets] = useState<{ chat: HTMLElement | null; connections: HTMLElement | null }>({ chat: null, connections: null });
   const bindChatSlot = useCallback((element: HTMLElement | null) => {
@@ -275,7 +277,11 @@ export function HolographicCenter({
         const draftBtn = taskId ? sceneRef.current?.querySelector<HTMLElement>(`.jv-draft [data-task-id="${taskId}"]`) : null;
         requestChatFocus(draftBtn ? `.jv-draft [data-task-id="${taskId}"]` : "#jarvis-ai-input");
       }
-      else if (origin?.kind === "projection" && projectionStatus(layout, origin.id) !== "closed") openProjection(origin.id);
+      else if (origin?.kind === "projection" && projectionStatus(layout, origin.id) !== "closed") {
+        openProjection(origin.id);
+        // Sprint 09.2 · l'elenco riprende dalla riga da cui era partito il Dossier.
+        if (origin.id === "priorities" && taskId) setPanelReturn((value) => ({ taskId, tick: (value?.tick ?? 0) + 1 }));
+      }
       else focusAfterUpdate(type === "minimize" || taskId === null ? `[data-dock-module="${id}"]` : `[data-dock-module="chat"]`);
     }, projection ?? document);
   }
@@ -348,10 +354,10 @@ export function HolographicCenter({
             <span className="cc-topbar__orb" aria-hidden="true" />
             <span className="cc-topbar__brand">THE PLAN</span>
           </button>
-          {globalStats && (
-            <span className="cc-topbar__stat" aria-label={`${globalStats.totalActive} missioni attive`}>
+          {counts && (
+            <span className="cc-topbar__stat">
               <i aria-hidden="true" />
-              {globalStats.totalActive} {globalStats.totalActive === 1 ? "missione attiva" : "missioni attive"}
+              {mainMissions(counts.main)}
             </span>
           )}
         </div>
@@ -443,9 +449,13 @@ export function HolographicCenter({
                   <ProjectionContent
                     id={id}
                     jarvisSlots={jarvisSlots}
-                    areaStats={areaStats}
+                    occurrence={mission ? occurrences[missionTaskId(id)!] : undefined}
+                    panelReturn={panelReturn}
                     onOpen={openProjection}
-                    onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id })}
+                    onOpenMission={(taskId, occurrenceKey) => {
+                      if (occurrenceKey) setOccurrences((value) => ({ ...value, [taskId]: { key: occurrenceKey, tick: (value[taskId]?.tick ?? 0) + 1 } }));
+                      openMission(taskId, { kind: "projection", id });
+                    }}
                     onMissionTitle={titleMission}
                     onDismiss={() => dismissProjection(id, "close")}
                   />

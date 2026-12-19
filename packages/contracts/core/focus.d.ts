@@ -54,6 +54,7 @@ export interface FocusMission {
   /** Valori salvati sulla principale: la promozione non li cambia mai. */
   status: TaskStatus;
   priority: TaskPriority;
+  version: number;
   areaIds: string[];
   isSeries: boolean;
   band: "today" | "other";
@@ -61,10 +62,38 @@ export interface FocusMission {
   nextStep: { taskId: string; title: string } | null;
   progress: FocusProgress | null;
   openSteps: number;
+  /** Passi mostrati aprendo il ramo: quelli della seduta di oggi per una serie, altrimenti le figlie dirette non annullate. */
+  stepCount: number;
   /** La principale è fuori dal mondo richiesto: compare solo come contesto del passo. */
   contextOnly: boolean;
   /** Missioni trovate dalla ricerca dentro il ramo (vuoto senza ricerca). */
   matches: { taskId: string; title: string }[];
+}
+
+/** Una riga del ramo aperto, nell'ordine manuale del 09.1: i passi completati restano al loro posto. */
+export interface FocusStep {
+  id: string;
+  parentId: string | null;
+  /** 1 per le figlie dirette della principale. */
+  depth: number;
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  version: number;
+  reason: FocusReason;
+  /** Una serie dentro il ramo si gestisce dal suo Dossier, seduta per seduta. */
+  isSeries: boolean;
+}
+
+export interface FocusBranch {
+  id: string;
+  /**
+   * "steps": missioni figlie. "session": passi della seduta di oggi, spuntabili solo lì.
+   * "template": struttura di una serie senza seduta oggi, in sola lettura.
+   */
+  of: "steps" | "session" | "template";
+  session: { key: string; version: number; originalDate: string | null } | null;
+  steps: FocusStep[];
 }
 
 /** Tutti i numeri usano lo stesso ambito e gli stessi filtri. */

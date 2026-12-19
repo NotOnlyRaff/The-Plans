@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
+import type { FocusOverview } from "@the-plan/contracts";
 import { placeSatelliteExpansion } from "./satelliteGeometry";
 import { sectorHref, sectors } from "./sectors";
 import { worldForArea, worldHref } from "../worlds/registry";
-import type { Sector, SectorTaskStats } from "./sectors";
-import type { TaskSummary } from "@the-plan/contracts";
-import { useMissionData } from "../missions/missionClient";
+import type { Sector } from "./sectors";
+import type { FocusLoad } from "./CommandCenter";
+import { useCompactHome } from "./useCompactHome";
+import { focusSentence, focusStep, mainMissions, reasonLabel } from "../missions/focusLabels";
+
+const entryHref = (sector: Sector) => {
+  const world = worldForArea(sector.id);
+  return world ? worldHref(world.id) : sectorHref(sector);
+};
+const entryTitle = (sector: Sector) => worldForArea(sector.id)?.title ?? sector.title;
 
 type Mode = "mouse" | "keyboard" | "touch";
 type Expansion = { id: string; mode: Mode; placement: ReturnType<typeof placeSatelliteExpansion> };
@@ -31,12 +39,12 @@ function measure(node: Element, scene: HTMLElement) {
   });
 }
 
-export function OrbitalNavigation({ selectedId, onSelect, statistics, dataStatus }: {
+export function OrbitalNavigation({ selectedId, onSelect, focus }: {
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-  statistics?: Readonly<Record<string, SectorTaskStats | undefined>>;
-  dataStatus: "loading" | "error" | "ready";
+  focus: FocusLoad;
 }) {
+  const compact = useCompactHome();
   const [expansion, setExpansion] = useState<Expansion>();
   const nav = useRef<HTMLElement>(null);
   const dismissed = useRef<string | undefined>(undefined);
@@ -64,7 +72,8 @@ export function OrbitalNavigation({ selectedId, onSelect, statistics, dataStatus
     }
 
     function outside(event: PointerEvent) {
-      if (event.target instanceof Node && !node?.contains(event.target)) setExpansion(undefined);
+      if (!(event.target instanceof Element) || node?.contains(event.target) || event.target.closest(".focus-card--world")) return;
+      setExpansion(undefined);
     }
 
     resize.observe(scene);
@@ -100,6 +109,8 @@ export function OrbitalNavigation({ selectedId, onSelect, statistics, dataStatus
     } else close();
   }
 
+  const activeSector = sectors.find((sector) => sector.id === activeId);
+
   return (
     <nav className="orbital-navigation" aria-label="Settori" ref={nav}>
       {sectors.map((sector, index) => (
@@ -110,31 +121,55 @@ export function OrbitalNavigation({ selectedId, onSelect, statistics, dataStatus
           expanded={activeId === sector.id}
           placement={activeId === sector.id ? expansion?.placement : undefined}
           selected={selectedId === sector.id}
-          stats={statistics?.[sector.id]}
-          dataStatus={dataStatus}
+          compact={compact}
+          focus={focus}
           onOpen={(mode, link) => open(sector.id, mode, link)}
           onLeave={(mode) => leave(sector.id, mode)}
           onSelect={() => onSelect(sector.id)}
         />
       ))}
+      {compact && activeSector && <WorldCard sector={activeSector} focus={focus} onSelect={() => onSelect(activeSector.id)} />}
     </nav>
   );
 }
 
-function Satellite({ sector, index, expanded, placement, selected, stats, dataStatus, onOpen, onLeave, onSelect }: {
+type WorldFocus = FocusOverview["worlds"][string];
+
+/** Una riga sola quando manca il dato: attesa, errore e vuoto reale non si confondono. */
+function worldNote(focus: FocusLoad, world: WorldFocus | undefined) {
+  if (!world) return focus.error ? "Dati non disponibili" : "Caricamento…";
+  return world.counts.main ? mainMissions(world.counts.main) : "Nessuna missione attiva";
+}
+
+/** Telefono: la sfera resta un pianeta e l'anteprima si legge nella scheda in basso. */
+function WorldCard({ sector, focus, onSelect }: { sector: Sector; focus: FocusLoad; onSelect: () => void }) {
+  const world = focus.data?.worlds[sector.id];
+  return (
+    <aside className="focus-card focus-card--world" aria-label={entryTitle(sector)} style={{ "--sector-accent": sector.accent } as CSSProperties}>
+      <span className="focus-card__head"><span className="focus-card__world">{entryTitle(sector)}</span>
+        <span className="focus-card__note" role="status">{worldNote(focus, world)}</span></span>
+      {world?.top && <><b className="focus-card__title">{world.top.title}</b><span>{focusSentence(world.top, focus.data?.today)}</span></>}
+      <a className="focus-card__go" href={entryHref(sector)} onClick={onSelect}>Entra nel mondo</a>
+    </aside>
+  );
+}
+
+function Satellite({ sector, index, expanded, placement, selected, compact, focus, onOpen, onLeave, onSelect }: {
   sector: Sector;
   index: number;
   expanded: boolean;
   placement: Expansion["placement"] | undefined;
   selected: boolean;
-  stats: SectorTaskStats | undefined;
-  dataStatus: "loading" | "error" | "ready";
+  compact: boolean;
+  focus: FocusLoad;
   onOpen: (mode: Mode, link: HTMLAnchorElement) => void;
   onLeave: (mode: Mode) => void;
   onSelect: () => void;
 }) {
   const pointer = useRef({ type: "", confirms: false });
-  const preview = useMissionData<TaskSummary[]>(expanded ? `/areas/${sector.id}/preview` : null);
+  const world = focus.data?.worlds[sector.id];
+  const top = world?.top;
+  const step = top && focusStep(top);
   const [x, y] = sector.orbit.wide;
   const [compactX, compactY] = sector.orbit.compact;
   const style = {
@@ -145,9 +180,9 @@ function Satellite({ sector, index, expanded, placement, selected, stats, dataSt
     "--compact-orbit-y": `${compactY}%`,
     "--node-delay": `${-4.1 * index}s`,
     "--node-period": `${12.4 + (index * 2.7) % 8}s`,
-    "--sphere-diameter": placement ? `${placement.diameter}px` : undefined,
-    "--sphere-x": placement ? `${placement.offsetX}px` : undefined,
-    "--sphere-y": placement ? `${placement.offsetY}px` : undefined,
+    "--sphere-diameter": placement && !compact ? `${placement.diameter}px` : undefined,
+    "--sphere-x": placement && !compact ? `${placement.offsetX}px` : undefined,
+    "--sphere-y": placement && !compact ? `${placement.offsetY}px` : undefined,
   } as CSSProperties;
   const statsId = `satellite-stats-${sector.id}`;
 
@@ -166,12 +201,12 @@ function Satellite({ sector, index, expanded, placement, selected, stats, dataSt
   }
 
   return (
-    <div className="satellite" data-sector={sector.id} data-selected={selected} data-expanded={expanded} style={style}>
+    <div className="satellite" data-sector={sector.id} data-selected={selected} data-expanded={expanded && !compact} data-chosen={expanded && compact} data-tight={Boolean(placement && placement.diameter < 200)} style={style}>
       <a
         className="satellite__link"
         // Sprint 07 · a sphere with a specialised world opens it; the area page stays one link away inside the world.
-        href={worldForArea(sector.id) ? worldHref(worldForArea(sector.id)!.id) : sectorHref(sector)}
-        aria-label={`Apri ${worldForArea(sector.id)?.title ?? sector.title}`}
+        href={entryHref(sector)}
+        aria-label={`Apri ${entryTitle(sector)}`}
         aria-expanded={expanded}
         aria-describedby={expanded ? statsId : undefined}
         onPointerEnter={(event) => {
@@ -196,19 +231,15 @@ function Satellite({ sector, index, expanded, placement, selected, stats, dataSt
         <span className="satellite__core">
           <span className="satellite__surface" aria-hidden="true" />
           <span className="satellite__content" aria-hidden={!expanded}>
-            <span className="satellite__title">{sector.title}</span>
-            <span className="satellite__stats" id={statsId}>
-              {dataStatus === "error" ? "Dati non disponibili" : dataStatus === "loading" ? "Caricamento…" : stats
-                ? <><span><b>{stats.pendingTasks}</b> Da fare</span>
-                    <span><b>{stats.completedTasks}</b> Completati</span>
-                    {stats.highPriorityTasks !== undefined && <span><b>{stats.highPriorityTasks}</b> Priorità alta</span>}</>
-                : "Dati non disponibili"}
+            <span className="satellite__title">{entryTitle(sector)}</span>
+            <span className="satellite__preview" id={statsId}>
+              <span className="satellite__count">{worldNote(focus, world)}</span>
+              {top && <>
+                <span className="satellite__mission">{top.title}</span>
+                <span className="satellite__why">{reasonLabel(top.lead.reason, focus.data?.today)}{step && <span className="satellite__step">{top.lead.isStep ? ": " : " · "}{step.title}</span>}</span>
+              </>}
             </span>
-            <span className="satellite__preview">
-              {preview.loading ? "Caricamento attività…" : preview.error ? "Anteprima non disponibile" :
-                preview.data?.length ? preview.data.map((task) => <span key={task.id}>{task.title}</span>) : "Nessuna attività"}
-            </span>
-            <span className="satellite__action">Apri area <span aria-hidden="true">↗</span></span>
+            <span className="satellite__action">Entra nel mondo</span>
           </span>
         </span>
       </a>
