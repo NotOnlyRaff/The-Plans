@@ -1,14 +1,18 @@
 import { useId, useState } from "react";
 import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
-import { leftOut, recordLinks, worldStatusLabels, worldTitle } from "./worldProposal";
+import type { MissionDraftChange } from "@the-plan/contracts/proposals";
+import { BodyDraftView } from "./BodyDraftView";
+import { ambiguousPrefix, leftOut, recordLinks, worldStatusLabels, worldTitle } from "./worldProposal";
 
 /**
  * Sprint 09.4 · E3 · proposta di un mondo (es. una sessione di THE BODY) nel flusso della chat, accanto alla risposta che la
  * introduce. Mostra che cosa verrà salvato (nomi degli esercizi), che cosa resta fuori (non trovati nel catalogo) e, dopo la
  * conferma, i collegamenti ai record creati davvero. Il pulsante è l'unica conferma: il testo della chat non lo è mai.
  */
-export function WorldProposalCard({ proposal, busy, locked, notice, onConfirm, onReject }: {
+export function WorldProposalCard({ proposal, change = null, busy, locked, notice, onConfirm, onReject }: {
   proposal: JarvisProposal;
+  /** Sprint 09.5.A · che cosa è cambiato rispetto alla revisione precedente (calcolato dal server). */
+  change?: MissionDraftChange | null;
   busy: boolean;
   /** Perché la conferma non è disponibile ora (risposta in corso, altra conferma in corso). */
   locked: string | null;
@@ -25,6 +29,8 @@ export function WorldProposalCard({ proposal, busy, locked, notice, onConfirm, o
   const missing = leftOut(proposal);
   const links = applied ? recordLinks(proposal) : [];
   const [head, ...rest] = proposal.preview;
+  const body = proposal.world?.body ?? null;
+  const shownChange = change && change.toRevision === proposal.revision && proposal.status === "awaiting_confirmation" ? change : null;
   const blocked = busy || Boolean(locked) || proposal.conflicts.length > 0;
   const titleId = `${id}-title`;
 
@@ -37,18 +43,21 @@ export function WorldProposalCard({ proposal, busy, locked, notice, onConfirm, o
       </header>
       <h4 id={titleId} className="jv-draft__title">{proposal.title}</h4>
       {proposal.rationale && <p className="jv-draft__result">{proposal.rationale}</p>}
+      {shownChange && <p className="jv-draft__change" role="status"><strong>Aggiornata</strong> · {shownChange.summary}</p>}
+      {body ? <BodyDraftView body={body} headingId={titleId} /> : <>
       {head && <p className="jv-world__lead">{head.text}</p>}
       {rest.length > 0 && <ul className="jv-world__lines" aria-label="Che cosa verrà salvato">
         {rest.map((line, index) => <li key={index}>{line.text}</li>)}
       </ul>}
-      {missing.notFound.length > 0 && <div className="jv-world__missing" role="note">
+      </>}
+      {!body && missing.notFound.length > 0 && <div className="jv-world__missing" role="note">
         <p>Non trovati nel catalogo</p>
         <ul>{missing.notFound.map((name) => <li key={name}>{name}</li>)}</ul>
         <small>Non sono nella bozza: puoi aggiungerli al catalogo di {world} e poi chiedere di nuovo.</small>
       </div>}
-      {missing.other.length > 0 && <div className="jv-world__missing" role="note">
+      {(body ? missing.other.filter((item) => !item.startsWith(ambiguousPrefix)) : missing.other).length > 0 && <div className="jv-world__missing" role="note">
         <p>Non incluso</p>
-        <ul>{missing.other.map((item) => <li key={item}>{item}</li>)}</ul>
+        <ul>{(body ? missing.other.filter((item) => !item.startsWith(ambiguousPrefix)) : missing.other).map((item) => <li key={item}>{item}</li>)}</ul>
       </div>}
 
       {proposal.conflicts.map((conflict, index) => <p key={index} className="jv-ai__warning">{conflict}</p>)}

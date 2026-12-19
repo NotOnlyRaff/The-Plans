@@ -86,8 +86,9 @@ const toSummary = (r: ProgramRow): BodyProgramSummary => ({ id: r.id, title: r.t
 
 const programSelect = `select p.*, (select count(*)::int from the_plan.body_sessions s where s.program_id=p.id) as sessions from the_plan.body_programs p`;
 
-export async function listPrograms(db: Queryable, archived: boolean) {
-  return (await db.query<ProgramRow>(`${programSelect} where ($1 or p.archived_at is null) order by p.updated_at desc`, [archived])).rows.map(toSummary);
+/** Sprint 09.5.A · con `taskId` solo le schede collegate a quella missione (Dossier della missione). */
+export async function listPrograms(db: Queryable, archived: boolean, taskId: string | null = null) {
+  return (await db.query<ProgramRow>(`${programSelect} where ($1 or p.archived_at is null) and ($2::uuid is null or p.task_id=$2) order by p.updated_at desc`, [archived, taskId])).rows.map(toSummary);
 }
 
 export async function programDetail(db: Queryable, id: string, versionNumber?: number): Promise<BodyProgram> {

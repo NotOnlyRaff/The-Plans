@@ -38,6 +38,8 @@ export interface ToolOutput {
   categories?: AgentDataCategory[];
   /** Sprint 08.4 · revisione di una bozza: differenza rispetto alla revisione precedente. */
   change?: import("@the-plan/contracts/proposals").MissionDraftChange | null;
+  /** Sprint 09.5.A · la bozza lascia una scelta aperta (es. esercizi ambigui o mancanti): il modello la riceve e lo dice. */
+  followUp?: boolean;
   /** Sprint 08.4 · tempo di validazione e anteprima (esecuzione di prova). */
   previewMs?: number;
 }
@@ -407,6 +409,7 @@ const capabilities: Record<string, string> = {
   "proposals.planning": "preparare proposte di pianificazione",
   "proposals.strategy": "preparare proposte strategiche",
   "proposals.body": "preparare schede e sessioni di THE BODY",
+  "proposals.body.revise": "preparare schede e sessioni di THE BODY",
   "proposals.academy": "preparare proposte per THE ACADEMY",
   "proposals.briefcase": "preparare missioni di THE BRIEFCASE",
   "proposals.break": "preparare pratica e sessioni di THE BREAK",

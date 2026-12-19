@@ -20,3 +20,8 @@ button:enabled { cursor: pointer; }
 }
 
 h1[tabindex="-1"]:focus { outline: none; }
+
+/* Sprint 09.5.A · scheda THE BODY ↔ missione: un richiamo breve nel Dossier e nella scheda, mai un secondo editor. */
+.linked-program { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; padding: 8px 12px; border: 1px solid #f08a6c55; border-left: 3px solid #f08a6c; border-radius: 10px; background: #f08a6c14; font-size: .88rem; }
+.linked-program span { color: #f7d2c4; font-size: .76rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.linked-program a { color: inherit; overflow-wrap: anywhere; }

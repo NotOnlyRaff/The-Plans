@@ -41,7 +41,7 @@ export function registerBodyRoutes(app: FastifyInstance, pool: Pool) {
   write("PUT", "/exercises/:id/notes", async (db, r) => writeNotes(db, r.params.id!, text(objectValue(r.body).notes, "note", 20000)));
 
   // ── Programs (Workout Architect) ────────────────────────────────────────
-  get("/programs", async (r) => ({ items: await listPrograms(pool, r.query.archived === "true") }));
+  get("/programs", async (r) => ({ items: await listPrograms(pool, r.query.archived === "true", r.query.taskId ? uuidValue(r.query.taskId) : null) }));
   get("/programs/:id", async (r) => programDetail(pool, uuidValue(r.params.id), r.query.version ? Number(r.query.version) : undefined));
   get("/programs/:id/compare", async (r) => compareVersions(pool, uuidValue(r.params.id), Number(r.query.from), Number(r.query.to)));
   write("POST", "/programs", async (db, r) => ({ id: await createProgram(db, parseProgram(r.body)) }), 201);

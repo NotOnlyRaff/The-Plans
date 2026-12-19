@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import type { BodyAnatomy, BodyCoverageRow, BodyExercise, BodyExerciseSummary, BodyStructure, BodyStructureDetail, BodyStructureSummary } from "@the-plan/contracts/world-body";
 import { MissionError, type Queryable } from "../../mission/db.js";
 import { worldTransaction } from "../http.js";
+import { exerciseMatchesQuery, type MatchableExercise } from "./match.js";
 import { ancestors, catalogVersion, descendants, exercises, movements, sources, structures, type ExerciseEntry } from "./content/index.js";
 
 /** Advisory lock key of THE BODY structural writes (catalog sync). */
@@ -113,6 +114,13 @@ function toSummary(row: ExerciseRow): BodyExerciseSummary {
 
 const exerciseSelect = `select e.*, (select count(*)::int from the_plan.body_files f where f.owner_kind='exercise' and f.owner_id=e.id and f.deleted_at is null) as media from the_plan.body_exercises e`;
 
+/** Sprint 09.5.A · esercizi confrontabili per nome (catalogo e personali, archiviati esclusi). */
+export async function matchableExercises(db: Queryable): Promise<MatchableExercise[]> {
+  const { rows } = await db.query<{ id: string; name_it: string; name_en: string; origin: string; aliases: unknown }>(
+    "select id,name_it,name_en,origin,data->'aliases' as aliases from the_plan.body_exercises where archived_at is null order by name_it");
+  return rows.map((row) => ({ id: row.id, nameIt: row.name_it, nameEn: row.name_en, aliases: list(row.aliases), origin: row.origin }));
+}
+
 export interface ExerciseFilter { q?: string; structure?: string; pattern?: string; equipment?: string; purpose?: string; level?: string; origin?: string; archived?: boolean }
 
 export async function listExercises(db: Queryable, filter: ExerciseFilter): Promise<BodyExerciseSummary[]> {
@@ -127,10 +135,8 @@ export async function listExercises(db: Queryable, filter: ExerciseFilter): Prom
     if (filter.equipment && !list(row.data.equipment).includes(filter.equipment)) return false;
     if (filter.purpose && !list(row.data.purposes).includes(filter.purpose)) return false;
     if (family && ![...list(row.data.primary), ...list(row.data.secondary)].some((s) => family.has(s))) return false;
-    if (q) {
-      const text = [row.name_it, row.name_en, ...list(row.data.aliases)].join(" ").toLocaleLowerCase("it");
-      if (!text.includes(q)) return false;
-    }
+    // Sprint 09.5.A · parole in qualunque ordine, senza accenti, singolare o plurale («panca manubri», «affondo»).
+    if (q && !exerciseMatchesQuery(q, { id: row.id, nameIt: row.name_it, nameEn: row.name_en, aliases: list(row.data.aliases), origin: row.origin })) return false;
     return true;
   }).map(toSummary);
 }

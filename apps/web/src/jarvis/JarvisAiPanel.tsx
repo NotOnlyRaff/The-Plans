@@ -872,9 +872,14 @@ export function JarvisAiPanel({
 
   /** Sprint 08.4 · una bozza creata, aggiornata o applicata durante la risposta: scheda riletta dal server, mondi avvisati. */
   function onProposalEvent(conversationId: string, event: Extract<JarvisAgentEvent, { type: "proposal" }>) {
-    if (event.proposal.kind !== "missions") { void refreshProposals(conversationId); return; }
     const change = event.change;
     if (change) setDraftChanges((value) => ({ ...value, [event.proposal.id]: change }));
+    if (event.proposal.kind !== "missions") {
+      // Sprint 09.5.A · una bozza di un mondo corretta parlando: la scheda si aggiorna sul posto e dice cosa è cambiato.
+      if (change) setAnnouncement(`Bozza aggiornata: ${change.summary}`);
+      void refreshProposals(conversationId);
+      return;
+    }
     if (event.proposal.status === "applied") {
       announceMissionChange();
       setAnnouncement(`Missioni create e verificate dal server: «${event.proposal.title}».`);
@@ -1106,7 +1111,7 @@ export function JarvisAiPanel({
   const draftLock = mismatch ? "Questa chat appartiene a un altro account: per creare le missioni apri una nuova chat con l'account attuale."
     : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai crearla al termine della risposta." : null;
   const worldItem = (proposal: JarvisProposal) => <li key={`world-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
-    <WorldProposalCard proposal={proposal} busy={draftBusy === proposal.id}
+    <WorldProposalCard proposal={proposal} change={draftChanges[proposal.id] ?? null} busy={draftBusy === proposal.id}
       locked={mismatch ? "Questa chat appartiene a un altro account: apri una nuova chat con l'account attuale per salvare."
         : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai salvarla al termine della risposta."
         : draftBusy && draftBusy !== proposal.id ? "Salvataggio di un'altra bozza in corso." : null}

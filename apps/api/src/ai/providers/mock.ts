@@ -16,6 +16,8 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * Sprint 06.5 · #mock:strategy, #mock:economy, #mock:dossier <id>, #mock:strategic-propose <titolo>.
  * Sprint 09.4 · #mock:body (bozza di sessione THE BODY con esercizi del catalogo e uno non trovato) e
  * #mock:fake-done (risposta che dichiara una modifica senza alcuna azione: la chat deve dire che nulla è cambiato).
+ * Sprint 09.5.A · #mock:scheda [missione] (scheda settimanale con esercizi per nome: trovati, uno da scegliere, uno mancante;
+ * con «missione» anche la missione collegata) e #mock:scheda-rivedi (stessa bozza, nuova revisione).
  * Sprint 08.4 · progettazione in conversazione (`simulatedPlanner`): poche frasi naturali riconosciute per collaudare la chat
  * («creami un piano per un sito portfolio», «unisci le ultime due», «i contenuti sono già pronti»…). Legge le bozze SOLO dalle
  * istruzioni ricevute, come un modello reale; ogni risposta è etichettata «[Simulatore]».
@@ -63,7 +65,7 @@ export class MockProvider implements AiProvider {
     const scripted = this.script.shift() ?? (toolResult
       ? simulatedToolResult(last, request.input, request.instructions)
       : longPlan !== undefined ? withLongReading(longPlan)
-      : scriptedCommand(command, last) ?? (command ? undefined : simulatedPlanner(last, request.instructions)));
+      : scriptedCommand(command, last, request.instructions) ?? (command ? undefined : simulatedPlanner(last, request.instructions)));
     const words = scripted !== undefined
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
       : `Risposta simulata (mock) a: ${last.replace(/#mock:[a-z-]+/gu, "").trim() || "messaggio vuoto"}`.split(" ");
@@ -138,7 +140,7 @@ function json(status: number, body: unknown) {
 }
 
 /** Sprint 05.7 · azioni simulate per provare proposte e letture dall'interfaccia (solo simulatore, mai una AI reale). */
-function scriptedCommand(command: string, last: string): string | undefined {
+function scriptedCommand(command: string, last: string, instructions = ""): string | undefined {
   const text = last.replace(/#mock:[a-z-]+/gu, "").trim().slice(0, 80);
   const block = (tool: string, args: object) => `
 \`\`\`jarvis-action
@@ -191,7 +193,28 @@ ${JSON.stringify({ tool, args })}
       title: `Sessione simulata: ${title}`,
       rationale: "Azione del simulatore (#mock:body), nessuna AI reale.",
       operations: [{ op: "createSession", session: { title, exercises: [{ exerciseId: "bench-press" }, { exerciseId: "back-squat" }, { exerciseId: "barbell-row" }] } }],
-      unmatched: ["Hip thrust con elastico"],
+      unmatched: ["Salto con la corda"],
+    })}`;
+  }
+  // Sprint 09.5.A · scheda settimanale per nome: uno trovato per nome esatto, uno ambiguo («affondi»), uno mancante.
+  // «#mock:scheda missione» aggiunge la missione collegata; «#mock:scheda-rivedi» aggiorna la stessa bozza (4 serie, affondi scelti).
+  if (command === "scheda" || command === "scheda-rivedi") {
+    const revised = command === "scheda-rivedi";
+    const withMission = /\bmissione\b/iu.test(text);
+    const ex = (name: string, sets: number, repsMin: number, repsMax: number, restSeconds: number) => ({ name, prescription: { sets, repsMin, repsMax, restSeconds } });
+    const session = (key: string, title: string) => ({ key, title, blocks: [{ label: "Principale", kind: "main", exercises: [
+      ex("squat con bilanciere", revised ? 4 : 3, 6, 8, 120), ex(revised ? "affondi in camminata" : "affondi", 3, 10, 12, 90),
+      ex("leg curl seduto", 3, 10, 12, 60), ex("ponte glutei", 3, 12, 15, 60), ex("salto con la corda", 3, 60, 60, 45),
+    ] }] });
+    const program = { title: "Rinforzo arto inferiore", kind: "weekly", structure: { phases: [{ key: "base", label: "Base", weeks: [{ key: "s1", label: "Settimana tipo", days: [
+      { key: "lun", label: "Lunedì", weekday: 1, sessions: [session("a", "Gambe")] },
+      { key: "mer", label: "Mercoledì", weekday: 3, sessions: [session("b", "Gambe")] },
+      { key: "ven", label: "Venerdì", weekday: 5, sessions: [session("c", "Gambe")] },
+    ] }] }] } };
+    const startsOn = todayFromInstructions(instructions);
+    return `[Simulatore] ${revised ? "Aggiorno la scheda" : "Preparo la scheda"} di THE BODY: nulla verrà scritto senza la tua conferma.${block("proposals.body", {
+      title: "Rinforzo arto inferiore", rationale: "Azione del simulatore (#mock:scheda), nessuna AI reale.",
+      operations: [{ op: "createProgram", program, ...(withMission || revised ? { mission: { startsOn, maxOccurrences: 9 } } : {}) }],
     })}`;
   }
   if (command === "fake-done") return "[Simulatore] Ho aggiornato la missione e ho spostato la scadenza a venerdì.";
@@ -396,9 +419,11 @@ function simulatedToolResult(turn: string, input: StreamRequest["input"], instru
   // Sprint 09.4 · esito di proposals.body: la bozza è nella chat, oppure è mancato qualcosa (permesso, esercizi).
   if (turn.includes("[proposals.body · ")) {
     if (!turn.includes("[proposals.body · completed]")) return "[Simulatore] Non ho preparato la scheda: guarda il riquadro qui sotto per sapere che cosa manca.";
-    let unmatched: string[] = [];
-    try { unmatched = (JSON.parse(turn.split("\n")[2] ?? "") as { unmatched?: string[] }).unmatched ?? []; } catch { /* nessun dettaglio */ }
-    return `[Simulatore] La bozza della sessione è qui sotto: nulla è salvato finché non la confermi.${unmatched.length ? ` Non ho trovato nel catalogo: ${unmatched.join(", ")}.` : ""}`;
+    let result: { missing?: string[]; ambiguous?: { name: string; candidates: string[] }[]; change?: string } = {};
+    try { result = JSON.parse(turn.split("\n")[2] ?? "") as typeof result; } catch { /* nessun dettaglio */ }
+    const missing = result.missing ?? [];
+    const ambiguous = result.ambiguous ?? [];
+    return `[Simulatore] ${result.change ? `Bozza aggiornata: ${result.change}.` : "La bozza è qui sotto: nulla è salvato finché non la confermi."}${ambiguous.length ? ` Da scegliere: ${ambiguous.map((item) => `«${item.name}» (${item.candidates.join(" o ")})`).join(", ")}.` : ""}${missing.length ? ` Non ho trovato nel catalogo: ${missing.join(", ")}.` : ""}`;
   }
 
   // Follow-up for missions.get (used when updating an existing recurrence rule from a date onwards)

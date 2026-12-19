@@ -19,6 +19,8 @@ export interface WorldProposalPayload {
   operations: { op: string; [key: string]: unknown }[];
   /** Parts of the request that this world cannot apply, stated explicitly. */
   unsupported: string[];
+  /** Sprint 09.5.A · THE BODY: la scheda proposta in forma leggibile (giorni, prescrizioni, esiti dei nomi). Solo presentazione. */
+  body?: import("../worlds/world-body.js").BodyDraftView;
 }
 
 /** Chi ha costruito la proposta. Il modello non può approvarla, qualunque sia l'origine. */
