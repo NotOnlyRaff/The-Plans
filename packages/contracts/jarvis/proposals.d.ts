@@ -38,6 +38,7 @@ export interface ProposedMissionFields {
   priority?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   importance?: number | null;
   dueOn?: string | null;
+  scheduledOn?: string | null;
   estimatedMinutes?: number | null;
   status?: "TODO" | "IN_PROGRESS" | "WAITING" | "BLOCKED" | "COMPLETED" | "CANCELLED";
 }
@@ -64,7 +65,22 @@ export type MissionOperation =
     fields: ProposedMissionFields & { parentId?: string | null };
   }
   | { op: "addDependency"; task: string | ProposalRef; dependsOn: string | ProposalRef }
-  | { op: "addChecklist"; task: string | ProposalRef; items: string[] };
+  | { op: "addChecklist"; task: string | ProposalRef; items: string[] }
+  | {
+    op: "setRecurrence";
+    task: string | ProposalRef;
+    rule: import("../core/recurrence.js").RecurrenceRuleInput;
+    effectiveFrom?: string | null;
+    expectedVersion?: number | null;
+  }
+  | {
+    op: "patchOccurrence";
+    task: string;
+    occurrenceKey: string;
+    patch: import("../core/recurrence.js").OccurrencePatch;
+    expectedVersion?: number;
+    reschedule?: boolean;
+  };
 
 /**
  * Sprint 06.5 · strategic operations. Each one reuses the canonical write service of its entity and runs in the
@@ -127,7 +143,7 @@ export interface ProposalSourceRef {
 export interface ProposalPreviewLine {
   /** Operazione leggibile, già risolta: «Crea “Ripasso analisi” sotto “Esame”». */
   text: string;
-  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic" | "world";
+  entity: "task" | "dependency" | "checklist" | "schedule" | "recurrence" | "occurrence" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic" | "world";
   /** Sprint 06.5 · value before the change, when the entity exists. */
   before?: string | null;
   targetId: string | null;

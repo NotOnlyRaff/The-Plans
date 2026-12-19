@@ -345,6 +345,13 @@
 .jv-draft__facts { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: auto; color: var(--jv-soft, #a9c6d2); font-size: .8rem; }
 .jv-draft__title { margin: 0; color: #f2fbff; font-size: 1.06rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
 .jv-draft__result { margin: -2px 0 0; color: #cfe6ec; overflow-wrap: anywhere; }
+.jv-draft__recurrence { display: grid; gap: 6px; padding: 9px 11px; border-radius: 10px; border: 1px solid #7fc7d633; background: #0c2233aa; font-size: .84rem; }
+.jv-draft__rec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; color: #eef9fc; }
+.jv-draft__rec-count { padding: 1px 8px; border-radius: 999px; background: #14364a; color: #8be8e0; font-size: .76rem; font-weight: 600; }
+.jv-draft__rec-range { margin: 0; color: #b9d7e0; font-size: .8rem; line-height: 1.4; }
+.jv-draft__rec-range strong { color: #eef9fc; font-weight: 600; }
+.jv-draft__rec-dates { display: flex; flex-wrap: wrap; gap: 5px; }
+.jv-draft__rec-chip { padding: 2px 7px; border-radius: 6px; background: #123043; border: 1px solid #7fc7d626; color: #d8f2f7; font-size: .74rem; }
 .jv-draft__change { margin: 0; padding: 5px 10px; border-radius: 8px; background: #12324566; color: #d8f6fa; font-size: .86rem; overflow-wrap: anywhere; }
 .jv-draft__change strong { color: #8be8e0; font-weight: 600; }
 .jv-draft__note { margin: 0; color: var(--jv-soft, #a9c6d2); font-size: .84rem; }

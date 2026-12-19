@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { MissionError, missionFailure, missionTransaction, writeAudit, type Queryable } from "./db.js";
 import { areaStats, dependenciesToken, dependencyIssues, globalStats, listTasks, taskDetail } from "./taskRead.js";
-import { assertDependencyOutsideHierarchy, assertLiveTask, completeTaskBranch, createTask, createTaskRecord, toggleTrash, updateTask } from "./taskWrite.js";
+import { assertDependencyOutsideHierarchy, assertLiveTask, completeTaskBranch, createTask, createTaskRecord, reorderChildren, toggleTrash, updateTask } from "./taskWrite.js";
 import { areaIds, boolValue, choice, intValue, invalid, objectValue, stringValue, uuidValue } from "./validation.js";
 
 type Request = FastifyRequest<{ Params: { id: string; item: string }; Querystring: Record<string, unknown> }>;
@@ -90,6 +90,7 @@ export function registerTaskRoutes(app: FastifyInstance, pool: Pool) {
     return rows;
   });
   route("PATCH", "/tasks/:id", ({ params, body }) => updateTask(pool, uuidValue(params.id), body));
+  route("PUT", "/tasks/:id/children/order", ({ params, body }) => reorderChildren(pool, uuidValue(params.id), body));
   route("POST", "/tasks/:id/complete", ({ params, body }) => completeTaskBranch(pool, uuidValue(params.id), body));
   route("DELETE", "/tasks/:id", ({ params, query }) => toggleTrash(pool, uuidValue(params.id), true,
     query.scope === undefined ? undefined : choice(query.scope, ["only", "branch"] as const, "ambito")));

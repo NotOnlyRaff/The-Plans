@@ -1,6 +1,8 @@
+import type { RecurrencePreview, RecurrenceRule } from "@the-plan/contracts";
 import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import type { MissionDraftChange, MissionOperation, ProposedMissionFields } from "@the-plan/contracts/proposals";
 import { sectors } from "../cosmic/sectors";
+import { computeRecurrencePreview } from "../missions/recurrencePreview";
 import { worldForArea, worldHref } from "../worlds/registry";
 
 /**
@@ -13,6 +15,7 @@ export interface DraftNode {
   description: string | null;
   priority: NonNullable<ProposedMissionFields["priority"]> | null;
   estimatedMinutes: number | null;
+  scheduledOn: string | null;
   dueOn: string | null;
   areaId: string | null;
   areaAssumed: boolean;
@@ -21,6 +24,7 @@ export interface DraftNode {
   checklist: string[];
   /** Titoli delle missioni che bloccano questa (o «una missione esistente»). */
   after: string[];
+  recurrence: { rule: Partial<RecurrenceRule>; preview: RecurrencePreview | null; effectiveFrom: string | null } | null;
   children: DraftNode[];
 }
 
@@ -42,8 +46,9 @@ export function draftTree(proposal: Pick<JarvisProposal, "operations" | "preview
     const node: DraftNode = {
       ref: operation.ref, title: fields.title, description: fields.description?.trim() || null, priority: fields.priority ?? null,
       estimatedMinutes: typeof fields.estimatedMinutes === "number" && fields.estimatedMinutes > 0 ? fields.estimatedMinutes : null,
+      scheduledOn: fields.scheduledOn ?? null,
       dueOn: fields.dueOn ?? null, areaId: fields.areaId ?? null, areaAssumed: operation.areaAssumed === true,
-      existingParent: Boolean(operation.parentId), checklist: [...(operation.checklist ?? [])], after: [], children: [],
+      existingParent: Boolean(operation.parentId), checklist: [...(operation.checklist ?? [])], after: [], recurrence: null, children: [],
     };
     nodes.set(operation.ref, node);
     order.push({ node, parentRef: operation.parentRef ?? null });
@@ -56,7 +61,20 @@ export function draftTree(proposal: Pick<JarvisProposal, "operations" | "preview
   }
   let existing = false;
   for (const operation of operations) {
-    if (operation.op === "update") { existing = true; continue; }
+    if (operation.op === "update" || operation.op === "patchOccurrence") { existing = true; continue; }
+    if (operation.op === "setRecurrence") {
+      const node = nodes.get(operation.task);
+      if (node) {
+        node.recurrence = {
+          rule: operation.rule,
+          preview: computeRecurrencePreview(operation.rule, 16),
+          effectiveFrom: operation.effectiveFrom ?? null,
+        };
+      } else {
+        existing = true;
+      }
+      continue;
+    }
     if (operation.op === "addChecklist") {
       const node = nodes.get(operation.task);
       if (node) node.checklist.push(...operation.items); else existing = true;

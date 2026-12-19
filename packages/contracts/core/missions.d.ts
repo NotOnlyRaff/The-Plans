@@ -58,6 +58,8 @@ export interface TaskSummary {
   tags: string[];
   childCount: number;
   completedChildren: number;
+  /** Sprint 09.1 · true quando la missione ha una regola di ricorrenza attiva. */
+  hasRecurrence?: boolean;
 }
 
 export type TaskInput = Partial<Pick<TaskSummary, "description" | "notes" | "label" | "areaId" | "projectId" |
@@ -128,6 +130,27 @@ export interface TaskDetail extends TaskSummary {
   history: TaskHistory[];
   /** Sprint 03.4.3 · version token of the dependencies in both directions; sent back when changing them. */
   dependenciesToken: string;
+  /** Sprint 09.1 · optimistic order token of direct children for conflict-safe sibling reordering. */
+  childrenOrderToken?: string;
+}
+
+export interface ChildrenOrderMove {
+  taskId: string;
+  direction?: "up" | "down";
+  beforeId?: string | null;
+  afterId?: string | null;
+  toIndex?: number;
+}
+
+export interface ChildrenOrderRequest {
+  orderedIds?: string[];
+  move?: ChildrenOrderMove;
+  expectedOrderToken?: string;
+}
+
+export interface ChildrenOrderResult {
+  children: TaskSummary[];
+  childrenOrderToken: string;
 }
 
 /** Sprint 03.4.3 · response of PATCH /tasks/:id. */

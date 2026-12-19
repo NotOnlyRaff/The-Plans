@@ -3,6 +3,7 @@ import type { AgentProposal, ProposalSourceRef } from "@the-plan/contracts/propo
 import type { TaskSummary } from "@the-plan/contracts";
 import type { Pool, PoolClient } from "pg";
 import { freeSlots, occupiedSlots, planContext, plusDay } from "../../mission/planning.js";
+import { getRuleState } from "../../mission/recurrenceRoutes.js";
 import { listTasks, taskDetail } from "../../mission/taskRead.js";
 import { calendarRows } from "../../mission/temporalStore.js";
 import { areaStats } from "../../mission/taskRead.js";
@@ -83,9 +84,10 @@ const areaIds = ["universita", "lavoro", "musica", "rap", "allenamento-fisico", 
 export function compactTask(task: TaskSummary) {
   return {
     id: task.id, title: task.title, status: task.status, priority: task.priority, importance: task.importance, areaId: task.areaId,
-    parentId: task.parentId, projectId: task.projectId, goalId: task.goalId, dueOn: task.dueOn, dueAt: task.dueAt,
+    parentId: task.parentId, projectId: task.projectId, goalId: task.goalId, scheduledOn: task.nextScheduledDate, dueOn: task.dueOn, dueAt: task.dueAt,
     estimatedMinutes: task.estimatedMinutes, version: task.version, childCount: task.childCount, completedChildren: task.completedChildren,
     overdue: task.overdue, nextScheduledDate: task.nextScheduledDate, plannedSessionCount: task.plannedSessionCount,
+    hasRecurrence: Boolean(task.hasRecurrence),
   };
 }
 
@@ -100,7 +102,7 @@ const rangeDays = (from: string, to: string, max: number) => {
 
 const fmtSlot = (start: number, end: number) => ({ startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(), minutes: Math.round((end - start) / 60000) });
 
-const missionOperationsDoc = "[{op:create, ref:$a, fields:{title, description? (risultato atteso), areaId?, priority?, estimatedMinutes? (stima), dueOn? (solo scadenze dette dall'utente), notes?}, parentRef?:$padre|parentId?, checklist?:[testo], areaAssumed?:true se il mondo è un'ipotesi} | {op:update, id, expectedVersion, fields:{…, status?, parentId?}} | {op:addDependency, task:id|$ref, dependsOn:id|$ref} | {op:addChecklist, task:id|$ref, items:[testo]}] (max 25)";
+const missionOperationsDoc = "[{op:create, ref:$a, fields:{title, description?, areaId?, priority?, estimatedMinutes?, scheduledOn? (giorno pianificato AAAA-MM-GG), dueOn? (scadenza AAAA-MM-GG), notes?}, parentRef?:$padre|parentId?, checklist?:[testo], areaAssumed?:true} | {op:update, id, expectedVersion, fields:{…, status?, parentId?, scheduledOn?:AAAA-MM-GG|null, dueOn?:AAAA-MM-GG|null}} | {op:addDependency, task:id|$ref, dependsOn:id|$ref} | {op:addChecklist, task:id|$ref, items:[testo]} | {op:setRecurrence, task:id|$ref, rule:{kind:daily|weekly|monthly|weekly-target, anchorDate:AAAA-MM-GG, interval?, weekdays?:[1..7], timesPerWeek?, endDate?:AAAA-MM-GG|null, maxOccurrences?:int|null, time?:HH:MM|null}, effectiveFrom?:AAAA-MM-GG, expectedVersion?:int|null} | {op:patchOccurrence, task:uuid, occurrenceKey:AAAA-MM-GG, patch:{scheduledDate?:AAAA-MM-GG, status?:pending|completed|skipped, time?:HH:MM|null}, expectedVersion?:int, reschedule?:bool}] (max 25)";
 
 /** Sprint 08.4 · due elenchi di operazioni descrivono lo stesso piano se hanno una missione padre con lo stesso titolo. */
 function sharesRoot(a: import("@the-plan/contracts/proposals").MissionOperation[], b: import("@the-plan/contracts/proposals").MissionOperation[]) {
@@ -150,7 +152,12 @@ const tools: ToolDefinition<unknown>[] = [
     params: s.object({ id: s.uuid() }),
     parameters: { id: "uuid della missione" },
     async run({ pool, permissions }, args: { id: string }) {
-      const detail = await readOnly(pool, async (db) => taskDetail(serial(db), args.id)).catch((error: unknown) => {
+      const { detail, recurrence } = await readOnly(pool, async (db) => {
+        const sdb = serial(db);
+        const detail = await taskDetail(sdb, args.id);
+        const recurrence = await getRuleState(sdb, args.id);
+        return { detail, recurrence };
+      }).catch((error: unknown) => {
         if (error && typeof error === "object" && "status" in error && error.status === 404) throw new AiError("not_found", "Missione non trovata.", { httpStatus: 404 });
         throw error;
       });
@@ -159,7 +166,7 @@ const tools: ToolDefinition<unknown>[] = [
       return {
         data: {
           ...compactTask(detail), description: detail.description?.slice(0, 1500) ?? "", notes: detail.notes?.slice(0, 1500) ?? "",
-          otherAreaIds: detail.otherAreaIds, tags: detail.tags,
+          otherAreaIds: detail.otherAreaIds, tags: detail.tags, recurrence,
           children: detail.children.slice(0, 25).map(compactTask), childrenTruncated: detail.children.length > 25,
           checklist: detail.checklist.slice(0, 30).map((item) => ({ id: item.id, text: item.text, done: Boolean(item.completedAt) })),
           dependsOn: detail.blocking.map((item) => ({ id: item.id, title: item.title, status: item.status })),

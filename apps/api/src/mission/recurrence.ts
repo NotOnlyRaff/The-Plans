@@ -1,8 +1,11 @@
 import type {
   OccurrencePatch,
+  OccurrenceSessionState,
   OccurrenceStatus,
+  OccurrenceStepState,
   RecurrenceKind,
   RecurrenceOccurrence,
+  RecurrencePreview,
   RecurrenceRule,
 } from "@the-plan/contracts";
 
@@ -174,6 +177,12 @@ export interface OccurrenceSeed extends OccurrenceIdentity {
   originalTime: string | null;
 }
 
+export interface StepSnapshotItem {
+  id: string;
+  title: string;
+  sortOrder: number;
+}
+
 export interface OccurrenceException extends OccurrenceSeed {
   scheduledDate: string | null;
   scheduledTime: string | null;
@@ -182,6 +191,8 @@ export interface OccurrenceException extends OccurrenceSeed {
   completedAt: string | null;
   notes: string | null;
   version?: number;
+  stepSnapshot?: StepSnapshotItem[] | null;
+  rescheduledAt?: string | null;
 }
 
 const lastDay = dayNumber("9999-12-31");
@@ -321,7 +332,78 @@ export function romeDate(at: Date): string {
   return `${parts.year?.padStart(4, "0")}-${parts.month}-${parts.day}`;
 }
 
-export function occurrenceView(seed: OccurrenceSeed, override?: OccurrenceException, now = new Date()): RecurrenceOccurrence {
+const weekdayShort = ["", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+
+/** Sprint 09.1 · anteprima deterministica delle date generate da una regola (fino al termine o al limite). */
+export function previewRecurrence(rule: RecurrenceRule, maxPreviewDates = 60): RecurrencePreview {
+  const anchor = dayNumber(rule.anchorDate);
+  const boundedEnd = rule.endDate ? dayNumber(rule.endDate) : null;
+  const maxScanEnd = boundedEnd ?? (anchor + 365 * 2);
+  const dates: string[] = [];
+  let totalCount: number | null = null;
+  let lastDate: string | null = null;
+  let truncated = false;
+
+  if (rule.kind === "weekly-target") {
+    const target = rule.timesPerWeek ?? 1;
+    let count = 0;
+    for (let week = weekStart(anchor); week <= maxScanEnd; week += 7) {
+      const startDay = Math.max(week, anchor);
+      const endDay = boundedEnd ? Math.min(week + 6, boundedEnd) : week + 6;
+      for (let slot = 1; slot <= target; slot++) {
+        if (rule.maxOccurrences && count >= rule.maxOccurrences) {
+          totalCount = count;
+          break;
+        }
+        count++;
+        const label = dateKey(startDay);
+        if (dates.length < maxPreviewDates) dates.push(label);
+        else truncated = true;
+        lastDate = dateKey(endDay);
+      }
+      if (totalCount !== null) break;
+    }
+    if (totalCount === null && boundedEnd !== null) totalCount = count;
+    const summary = `${target} ${target === 1 ? "volta" : "volte"} a settimana`;
+    return { totalCount, firstDate: dates[0] ?? null, lastDate, dates, truncated, summary };
+  }
+
+  let count = 0;
+  for (let day = anchor; day <= maxScanEnd; day++) {
+    const ordinal = ordinalForDate(rule, anchor, day);
+    if (ordinal === 0) continue;
+    if (rule.maxOccurrences && ordinal > rule.maxOccurrences) break;
+    count++;
+    const iso = dateKey(day);
+    if (dates.length < maxPreviewDates) dates.push(iso);
+    else truncated = true;
+    lastDate = iso;
+    if (!boundedEnd && !rule.maxOccurrences && dates.length >= maxPreviewDates) {
+      truncated = true;
+      break;
+    }
+  }
+  if (boundedEnd !== null || rule.maxOccurrences !== null || rule.kind === "once") {
+    totalCount = count;
+  }
+
+  const summary = rule.kind === "once"
+    ? "Una sola volta"
+    : rule.kind === "daily"
+      ? (rule.interval === 1 ? "Ogni giorno" : `Ogni ${rule.interval} giorni`)
+      : rule.kind === "weekly"
+        ? `${rule.interval === 1 ? "Ogni settimana" : `Ogni ${rule.interval} settimane`} · ${rule.weekdays.map((d) => weekdayShort[d]).join(", ")}`
+        : (rule.interval === 1 ? "Ogni mese" : `Ogni ${rule.interval} mesi`);
+
+  return { totalCount, firstDate: dates[0] ?? null, lastDate: totalCount !== null ? lastDate : null, dates, truncated, summary };
+}
+
+export function occurrenceView(
+  seed: OccurrenceSeed,
+  override?: OccurrenceException,
+  now = new Date(),
+  stepDetails?: { steps: OccurrenceStepState[]; snapshotLocked: boolean },
+): RecurrenceOccurrence {
   // Identity comes from the rule that generates the occurrence today, so a series edit (for example a new time)
   // reaches occurrences that only carry a local change such as notes.
   const { key, kind, originalDate, windowStart, windowEnd, slot, originalTime } = seed;
@@ -333,20 +415,49 @@ export function occurrenceView(seed: OccurrenceSeed, override?: OccurrenceExcept
   const overdue = status === "pending" && (scheduledAt
     ? Date.parse(scheduledAt) < now.getTime()
     : !!compareDate && compareDate < romeDate(now));
+  const steps = stepDetails?.steps;
+  const stepCount = steps ? steps.length : undefined;
+  const completedStepCount = steps ? steps.filter((step) => step.completed).length : undefined;
+  const sessionState: OccurrenceSessionState = status === "completed"
+    ? "completed"
+    : status === "skipped"
+      ? "skipped"
+      : (completedStepCount ?? 0) > 0
+        ? "partial"
+        : overdue
+          ? "missed"
+          : "planned";
+  const isRescheduled = Boolean(originalDate && scheduledDate && scheduledDate !== originalDate);
+
   return {
     key, kind, originalDate, windowStart, windowEnd, slot, scheduledDate, scheduledTime, scheduledAt, status,
     completedAt: override?.completedAt ?? null,
     notes: override?.notes ?? null,
     overdue,
     version: override?.version ?? 0,
+    sessionState,
+    isRescheduled,
+    rescheduledAt: override?.rescheduledAt ?? null,
+    ...(steps !== undefined ? { stepCount, completedStepCount, steps, snapshotLocked: stepDetails?.snapshotLocked ?? false } : {}),
   };
 }
 
-export function applyOccurrencePatch(seed: OccurrenceSeed, patch: OccurrencePatch, prior?: OccurrenceException, now = new Date()): OccurrenceException {
+export function applyOccurrencePatch(
+  seed: OccurrenceSeed,
+  patch: OccurrencePatch,
+  prior?: OccurrenceException,
+  now = new Date(),
+  options?: { reschedule?: boolean; stepSnapshot?: StepSnapshotItem[] | null },
+): OccurrenceException {
   const status = patch.status ?? prior?.status ?? "pending";
   const changeTime = patch.scheduledTime !== undefined;
   const changeDate = patch.scheduledDate !== undefined;
-  const occurrence = {
+  const nextScheduledDate = changeDate ? patch.scheduledDate ?? null : prior?.scheduledDate ?? null;
+  const movedFromOriginal = Boolean(seed.originalDate && nextScheduledDate && nextScheduledDate !== seed.originalDate);
+  const rescheduledAt = changeDate
+    ? (movedFromOriginal ? (options?.reschedule ? now.toISOString() : prior?.rescheduledAt ?? now.toISOString()) : null)
+    : prior?.rescheduledAt ?? null;
+  const occurrence: OccurrenceException = {
     key: seed.key,
     kind: seed.kind,
     originalDate: seed.originalDate,
@@ -354,13 +465,15 @@ export function applyOccurrencePatch(seed: OccurrenceSeed, patch: OccurrencePatc
     windowStart: seed.windowStart,
     windowEnd: seed.windowEnd,
     slot: seed.slot,
-    scheduledDate: changeDate ? patch.scheduledDate ?? null : prior?.scheduledDate ?? null,
+    scheduledDate: nextScheduledDate,
     scheduledTime: changeTime ? patch.scheduledTime ?? null : prior?.scheduledTime ?? null,
     timeOverrideSet: changeTime || !!prior?.timeOverrideSet,
     status,
     completedAt: status === "completed" ? prior?.completedAt ?? now.toISOString() : null,
     notes: patch.notes !== undefined ? patch.notes : prior?.notes ?? null,
     version: prior?.version ?? 0,
+    stepSnapshot: prior?.stepSnapshot ?? options?.stepSnapshot ?? null,
+    rescheduledAt,
   };
   if (seed.kind === "weekly-target" && !occurrence.scheduledDate && occurrence.scheduledTime) {
     throw new RecurrenceValidationError("Per fissare un orario di una sessione serve una data.");

@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.8.5 · 19 dicembre 2026
+**Versione:** 1.8.6 · 19 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint del codice:** `dev` a `984660a`, dopo l’integrazione delle bozze di missioni in chat (PR #9, `3f944f9`) e il consolidamento di JARVIS e Missioni. Ultima migrazione canonica `0031_ai_reasoning_effort` (32 migrazioni).
-**Lavoro successivo:** concordare lo Sprint 09 pre-versione. Il piano operativo e le decisioni aperte sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09. Raffaele conferma il funzionamento della bozza di missioni; resta da rendere comprensibile e gestibile dalla chat il rapporto tra account, permessi, date e proposte dei mondi.
+**Checkpoint del codice:** `dev` su base `1c03793` (dopo PR #10 / Sprint 09.0), con consegna locale dello **Sprint 09.1** (missioni ricorrenti per seduta, date distinte, storico con snapshot passi, recupero esplicito `Ripianifica`, riordino sottomissioni tra sorelle e bozze ricorrenti/date in JARVIS). Ultima migrazione canonica `0032_recurrence_sessions` (33 migrazioni `0000`–`0032`).
+**Lavoro successivo:** Sprint 09.2 (ordinamento generale della Home e Reattore usando i campi canonici pronti da 09.1: `hasRecurrence`, `parentId`, `sortOrder`, `scheduledOn`, `dueOn`, `nextScheduledDate`, stato/progresso seduta). Il piano completo e lo stato delle fasi sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
