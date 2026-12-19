@@ -68,7 +68,7 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
     const segments=await getSegments(db,t.id,state),exceptions=await listExceptions(db,t.id,fromDay,lastDay);
     const hydration=options.sessions?{liveChildren:await listActiveChildSteps(db,t.id),
       storedStepsByKey:await listStoredStepsForKeys(db,t.id,[...new Set([...expandSeries(segments,fromDay,lastDay).map(s=>s.key),...exceptions.map(e=>e.key)])])}:undefined;
-    const seeds = listOccurrences(segments,exceptions,fromDay,lastDay,now,hydration).map(({steps:_steps,...entry})=>entry);
+    const seeds = listOccurrences(segments,exceptions,fromDay,lastDay,now,hydration).map(entry=>{const copy={...entry};delete copy.steps;return copy;});
     for (const entry of seeds) if (!(cancelled.has(t.id)&&entry.status==="pending"&&(entry.scheduledDate??entry.windowEnd!)>=today) && (entry.scheduledDate??entry.windowStart!)<untilDay) occurrences.push({...entry,taskId:t.id,taskTitle:t.title,areaId:t.area_id,estimatedMinutes:t.estimated_minutes});
   }
   const deadlines = await db.query(`with membership as (${membership}) select t.id,t.title,t.area_id as "areaId",

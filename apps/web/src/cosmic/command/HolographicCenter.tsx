@@ -201,6 +201,15 @@ export function HolographicCenter({
       if (gestures.finish(false)) return;
       if (layout.focus) { dispatch({ type: "overview" }); return; }
       if (layout.active) {
+        // Sprint 09.3 · un Dossier aperto dalla Timeline torna alla Timeline (giorno, settimana e scorrimento restano);
+        // dalle Missioni e dalla chat resta il ritorno alla chat delle Sprint 09.0/09.2.
+        const fromTask = missionTaskId(layout.active);
+        const origin = fromTask !== null ? layout.missions[fromTask]?.origin ?? null : null;
+        if (origin?.kind === "projection" && origin.id === "timeline" && projectionStatus(layout, origin.id) !== "closed") {
+          dispatch({ type: "open", id: origin.id });
+          requestAnimationFrame(() => sceneRef.current?.querySelector<HTMLElement>(`[data-projection="${origin.id}"]`)?.focus({ preventScroll: true }));
+          return;
+        }
         // Sprint 09.0 · il fuoco non resta nel modulo ormai inerte: su desktop torna nel composer, sul telefono sul
         // pulsante JARVIS del Dock (senza aprire la tastiera).
         dispatch({ type: "activateChat" });
@@ -211,7 +220,7 @@ export function HolographicCenter({
     }
     window.addEventListener("keydown", onWindowKeyDown);
     return () => window.removeEventListener("keydown", onWindowKeyDown);
-  }, [open, compact, layout.focus, layout.active, gestures, onClose, requestChatFocus]);
+  }, [open, compact, layout, gestures, onClose, requestChatFocus]);
 
   function focusAfterUpdate(selector: string) {
     requestAnimationFrame(() => {

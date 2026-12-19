@@ -70,7 +70,11 @@ export default function Timeline({ onOpenMission }: { onOpenMission: OpenMission
   const agendaRef = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
-  useEffect(() => { sessionStorage.setItem(storageKey, JSON.stringify(view)); }, [view]);
+  useEffect(() => {
+    let scroll = view.scroll;
+    try { scroll = (JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as View | null)?.scroll ?? scroll; } catch { /* stato illeggibile */ }
+    sessionStorage.setItem(storageKey, JSON.stringify({ ...view, scroll }));
+  }, [view]);
   // Mezzanotte: chi non sta consultando un altro periodo passa al nuovo giorno.
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -102,9 +106,24 @@ export default function Timeline({ onOpenMission }: { onOpenMission: OpenMission
   const scale = Math.max(8 * 60, ...loads.map((l) => l.occupiedMinutes + l.estimatedMinutes));
 
   // Ritorno da Dossier o editor: stessa posizione di lettura nell'agenda.
+  // Il punto di lettura è lo scorrimento della finestra del modulo che contiene la Timeline.
   const loaded = Boolean(week.data);
   const restoredScroll = useRef(view.scroll);
-  useEffect(() => { if (loaded && agendaRef.current) agendaRef.current.scrollTop = restoredScroll.current; }, [loaded]);
+  useEffect(() => {
+    let scroller: HTMLElement | null = agendaRef.current?.parentElement ?? null;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    if (!loaded || !scroller) return;
+    const target = scroller;
+    target.scrollTop = restoredScroll.current;
+    const save = () => {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as View | null;
+        if (saved) sessionStorage.setItem(storageKey, JSON.stringify({ ...saved, scroll: target.scrollTop }));
+      } catch { /* niente da conservare */ }
+    };
+    target.addEventListener("scroll", save, { passive: true });
+    return () => target.removeEventListener("scroll", save);
+  }, [loaded]);
 
   function move(days: number) { setView((v) => ({ ...v, start: plusDay(v.start, days), selected: plusDay(v.selected, days), deliberate: true })); }
   function goToday() { setView({ start: today, selected: today, deliberate: false, enteredOn: today, scroll: 0 }); }
@@ -175,7 +194,7 @@ export default function Timeline({ onOpenMission }: { onOpenMission: OpenMission
     </div>
     <p className="cc-time__legend"><span className="occ">■ in agenda</span><span className="est">▨ stimato</span><span>+n senza stima</span><span>◆ scadenza</span><span>⧉ sovrapposto</span></p>
 
-    <div className="cc-time__agenda" ref={agendaRef} onScroll={(e) => { const top = e.currentTarget.scrollTop; setView((v) => v.scroll === top ? v : { ...v, scroll: top }); }}
+    <div className="cc-time__agenda" ref={agendaRef}
       onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null; }}>
       <div className="cc-time__dayhead">
         <h3>{longDay.format(noon(view.selected))}{view.selected === today ? " · oggi" : ""}</h3>
