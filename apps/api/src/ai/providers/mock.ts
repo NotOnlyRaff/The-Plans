@@ -56,8 +56,11 @@ export class MockProvider implements AiProvider {
     const command = toolResult ? "" : /#mock:([a-z-]+)/u.exec(last)?.[1] ?? "";
     if (command === "expire") throw new AiError("refresh_token_expired", "Credenziali scadute: ricollega l'account ChatGPT.", { httpStatus: 401, connectionStatus: "credentials_expired" });
     if (!this.models.some((model) => model.id === request.model)) throw planError("model_not_found", 404);
+    // Sprint 09.0 · «#mock:long» davanti a una richiesta di piano: risposta lunga da leggere e poi la vera bozza del planner.
+    const longPlan = command === "long" && !toolResult ? simulatedPlanner(last.replace(/#mock:[a-z-]+/gu, "").trim(), request.instructions) : undefined;
     const scripted = this.script.shift() ?? (toolResult
       ? simulatedSearchResult(last)
+      : longPlan !== undefined ? withLongReading(longPlan)
       : scriptedCommand(command, last) ?? (command ? undefined : simulatedPlanner(last, request.instructions)));
     const words = scripted !== undefined
       ? Array.from({ length: Math.ceil(scripted.length / 7) }, (_, i) => scripted.slice(i * 7, i * 7 + 7))
@@ -65,7 +68,7 @@ export class MockProvider implements AiProvider {
     const slow = command === "slow";
     const long = command === "long";
     const total = slow ? words.concat(Array.from({ length: 60 }, (_, i) => `parola${i}`))
-      : long ? words.concat(Array.from({ length: 1200 }, (_, i) => i % 40 === 39 ? "fine.\n\n" : `termine${i}`)) : words;
+      : long && longPlan === undefined ? words.concat(Array.from({ length: 1200 }, (_, i) => i % 40 === 39 ? "fine.\n\n" : `termine${i}`)) : words;
     const delay = slow ? 120 : this.delayMs;
     const firstByteMs = this.firstByteMs;
     yield* streamWithRetry({
@@ -116,6 +119,16 @@ export class MockProvider implements AiProvider {
   async getStatus(connection: ConnectionRecord) {
     return { status: connection.status, detail: "Simulatore: nessuna richiesta reale." };
   }
+}
+
+/** Sprint 09.0 · testo lungo (paragrafi, un elenco, un blocco di codice) inserito prima del blocco d'azione del planner. */
+function withLongReading(planned: string) {
+  const at = planned.indexOf("```jarvis-action");
+  const head = at >= 0 ? planned.slice(0, at) : planned;
+  const tail = at >= 0 ? planned.slice(at) : "";
+  const paragraphs = Array.from({ length: 24 }, (_, i) => `Paragrafo ${i + 1} della risposta lunga simulata: ragiono sulle priorità, sui tempi realistici e sulle dipendenze tra i passi, così la bozza che segue è facile da correggere a parole.`);
+  const reading = `\n\n${paragraphs.slice(0, 12).join("\n\n")}\n\n- primo punto da verificare\n- secondo punto da verificare\n- terzo punto da verificare\n\n\`\`\`text\nesempio di blocco di codice\n\`\`\`\n\n${paragraphs.slice(12).join("\n\n")}\n\nEcco la bozza.\n`;
+  return head.trimEnd() + reading + tail;
 }
 
 function json(status: number, body: unknown) {

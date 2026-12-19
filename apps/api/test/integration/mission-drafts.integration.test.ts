@@ -103,6 +103,20 @@ describe.skipIf(!url)("JARVIS · bozze di missioni in conversazione (Sprint 08.4
     expect(String(mock.bodies.at(-1)!.instructions)).toContain("PROGETTARE MISSIONI IN CONVERSAZIONE");
   });
 
+  // Sprint 09.0 · il collaudo browser della Consolle usa una risposta lunga che termina con una vera bozza del planner.
+  it("«#mock:long» davanti a una richiesta di piano: risposta lunga leggibile e la stessa bozza, senza blocco d'azione visibile", async () => {
+    const chat = await conversation();
+    const events = await send(chat.id, "#mock:long Creami un piano per un sito portfolio");
+    const [event] = events.filter((item) => item.type === "proposal");
+    expect(event.proposal).toMatchObject({ kind: "missions", status: "awaiting_confirmation", revision: 1 });
+    const text = String(reply(events).content);
+    expect(text.length).toBeGreaterThan(3000);
+    expect(text).toContain("- secondo punto da verificare");
+    expect(text).not.toContain("jarvis-action");
+    expect(creates((await drafts(chat.id))[0]!).map((op) => op.fields.title)).toEqual([portfolio, "Definire contenuti", "Realizzare il sito", "Verificare e pubblicare"]);
+    await retire();
+  });
+
   it("due revisioni a parole: una sola bozza confermabile, gli elementi tolti restano esclusi dopo una rilettura", async () => {
     const chat = await conversation();
     await send(chat.id, "creami un piano per un sito portfolio");

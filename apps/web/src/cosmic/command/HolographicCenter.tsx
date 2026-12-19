@@ -169,6 +169,20 @@ export function HolographicCenter({
     }
   }, [open, compact]);
 
+  // Sprint 09.0 · il fuoco verso la chat parte dopo il commit della stessa transizione e solo se la chat è ancora davanti:
+  // un modulo aperto subito dopo non viene rimandato dietro (il composer, ricevendo il fuoco, riporterebbe avanti la chat).
+  const [chatFocus, setChatFocus] = useState<{ selector: string; tick: number } | null>(null);
+  const requestChatFocus = useCallback((selector: string) => setChatFocus((value) => ({ selector, tick: (value?.tick ?? 0) + 1 })), []);
+  // Ogni richiesta vale una volta sola (per numero): le transizioni successive non la ripetono.
+  const handledChatFocus = useRef(0);
+  useEffect(() => {
+    if (!chatFocus || handledChatFocus.current === chatFocus.tick) return;
+    handledChatFocus.current = chatFocus.tick;
+    if (layout.active !== null) return;
+    const target = sceneRef.current?.querySelector<HTMLElement>(chatFocus.selector);
+    if (target && !(target as HTMLTextAreaElement).disabled) target.focus({ preventScroll: true });
+  }, [chatFocus, layout.active]);
+
   // Ordine stratificato di Escape: dialog / menu / popover locali -> drag -> Focus -> modulo in primo piano -> chiudi Reattore.
   useEffect(() => {
     if (!open) return;
@@ -184,12 +198,18 @@ export function HolographicCenter({
       event.stopPropagation();
       if (gestures.finish(false)) return;
       if (layout.focus) { dispatch({ type: "overview" }); return; }
-      if (layout.active) { dispatch({ type: "activateChat" }); return; }
+      if (layout.active) {
+        // Sprint 09.0 · il fuoco non resta nel modulo ormai inerte: su desktop torna nel composer, sul telefono sul
+        // pulsante JARVIS del Dock (senza aprire la tastiera).
+        dispatch({ type: "activateChat" });
+        requestChatFocus(compact ? "[data-dock-module=\"chat\"]" : "#jarvis-ai-input");
+        return;
+      }
       onClose();
     }
     window.addEventListener("keydown", onWindowKeyDown);
     return () => window.removeEventListener("keydown", onWindowKeyDown);
-  }, [open, layout.focus, layout.active, gestures, onClose]);
+  }, [open, compact, layout.focus, layout.active, gestures, onClose, requestChatFocus]);
 
   function focusAfterUpdate(selector: string) {
     requestAnimationFrame(() => {
@@ -200,13 +220,8 @@ export function HolographicCenter({
 
   const activateChat = useCallback((focusComposer = false) => {
     dispatch({ type: "activateChat" });
-    if (focusComposer) {
-      requestAnimationFrame(() => {
-        const input = sceneRef.current?.querySelector<HTMLTextAreaElement>("#jarvis-ai-input");
-        if (input && !input.disabled) input.focus({ preventScroll: true });
-      });
-    }
-  }, []);
+    if (focusComposer) requestChatFocus("#jarvis-ai-input");
+  }, [requestChatFocus]);
 
   function openProjection(id: ProjectionId, mode: "open" | "focus" = "open", moveFocus = true) {
     if (id === "chat") {
@@ -258,7 +273,7 @@ export function HolographicCenter({
       else if (origin?.kind === "projection" && origin.id === "chat") {
         dispatch({ type: "activateChat" });
         const draftBtn = taskId ? sceneRef.current?.querySelector<HTMLElement>(`.jv-draft [data-task-id="${taskId}"]`) : null;
-        requestAnimationFrame(() => (draftBtn ?? sceneRef.current?.querySelector<HTMLElement>("#jarvis-ai-input"))?.focus({ preventScroll: true }));
+        requestChatFocus(draftBtn ? `.jv-draft [data-task-id="${taskId}"]` : "#jarvis-ai-input");
       }
       else if (origin?.kind === "projection" && projectionStatus(layout, origin.id) !== "closed") openProjection(origin.id);
       else focusAfterUpdate(type === "minimize" || taskId === null ? `[data-dock-module="${id}"]` : `[data-dock-module="chat"]`);

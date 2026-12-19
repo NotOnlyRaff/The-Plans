@@ -1,9 +1,9 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Link2, Plus, RefreshCw, Search, SlidersHorizontal, Square, X } from "lucide-react";
 import { JarvisArc } from "./JarvisArc";
 import { OpenChatsStrip } from "./OpenChatsStrip";
-import { closeChatInStrip, draftKeyFor, ensureChatInStrip, loadOpenChats, resolveOpenTabs, saveOpenChats, type OpenChatMap } from "./openChats";
+import { closeChatInStrip, draftKeyFor, loadOpenChats, openChatIn, resolveOpenTabs, saveOpenChats, type OpenChatMap } from "./openChats";
 import type {
   AiAbortRequest, AiAbortResult, AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
   AiModelList, AiPersona, AiSelection, AiSettings, AiStatusResponse, AiUsageResponse,
@@ -117,7 +117,9 @@ export function JarvisAiPanel({
   const [conversationMatches, setConversationMatches] = useState<{ messageId: string; conversationId: string; title: string; excerpt: string }[]>([]);
   const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AiConversation | null>(null);
-  const [draft, setDraft] = useState("");
+  // Sprint 09.0 · il testo non inviato vive solo nella mappa `drafts`, una voce per conversazione o per «nuova chat»
+  // di ciascun account; il composer mostra sempre la voce della chat corrente (vedi `currentDraftKey`).
+  const [, redrawDraft] = useReducer((value: number) => value + 1, 0);
   const [run, setRunState] = useState<Run | null>(null);
   const [conflict, setConflict] = useState<{ selection: AiSelection; content: string; key: string; conversationId: string; shownDrafts?: ShownMissionDraft[] } | null>(null);
   const [uncertain, setUncertain] = useState<PendingSend | null>(null);
@@ -158,7 +160,10 @@ export function JarvisAiPanel({
   const explicitNewRef = useRef(false);
   const conversationsLoadedRef = useRef(false);
   /** Posizione di lettura della conversazione mostrata: sopravvive al passaggio sui moduli sopra la chat. */
-  const readingPosition = useRef<{ conversationId: string | null; top: number }>({ conversationId: null, top: 0 });
+  /** Sprint 09.0 · posizione di lettura per conversazione (solo in memoria): passare da A a B e tornare ritrova il punto lasciato. */
+  const readingPositions = useRef(new Map<string, { top: number; follow: boolean }>());
+  /** Un solo invio alla volta, anche prima che la nuova conversazione esista (doppio Invio o doppio clic). */
+  const sendLock = useRef(false);
   const wantComposer = useRef(false);
   /** Riapertura della conversazione ricordata in corso (dopo una ricarica). */
   const restoring = useRef(false);
@@ -194,27 +199,37 @@ export function JarvisAiPanel({
     onShow("chat");
   }, [compact, onShow]);
 
+  // Sprint 09.0 · il cursore arriva nel composer appena il campo è attivo: alla prima apertura lo stato dell'account arriva
+  // dopo la chat, quindi la richiesta resta in attesa finché il campo non si abilita. Un'apertura automatica (ingresso nel
+  // Reattore) rinuncia se nel frattempo l'utente ha portato il fuoco su un modulo, sul Dock o in un dialogo.
+  const entryFocus = useRef(false);
   useEffect(() => {
-    if (!wantComposer.current || !chatTarget || !chatActive) return;
+    if ((!wantComposer.current && !entryFocus.current) || !chatTarget || !chatActive) return;
     const frame = requestAnimationFrame(() => {
-      wantComposer.current = false;
       const input = composerRef.current;
-      if (input && !input.disabled) input.focus({ preventScroll: true });
+      if (!input || input.disabled) return;
+      const elsewhere = document.querySelector("dialog[open]")
+        || document.activeElement?.closest("[data-projection], .cc-dock, [data-jv-popover], .cc-topbar");
+      if (wantComposer.current || !elsewhere) input.focus({ preventScroll: true });
+      wantComposer.current = false;
+      entryFocus.current = false;
     });
     return () => cancelAnimationFrame(frame);
-  }, [chatTarget, chatActive, status, conversation?.id]);
+  }, [chatTarget, chatActive, status, switching, conversation?.id]);
 
   // Su desktop, ogni volta che la chat torna in primo piano (apertura del Reattore), il campo è subito pronto da tastiera.
   // Su telefono non forziamo il focus per lasciare visibile la scena finché l'utente non tocca il campo.
   useEffect(() => {
     const wasActive = prevChatActiveRef.current;
     prevChatActiveRef.current = chatActive;
-    if (!chatActive || wasActive || compact) return;
+    if (!chatActive) { entryFocus.current = false; return; }
+    if (wasActive || compact) return;
+    entryFocus.current = true;
     const frame = requestAnimationFrame(() => {
       const input = composerRef.current;
-      if (input && !input.disabled && !document.querySelector("dialog[open]")) {
-        input.focus({ preventScroll: true });
-      }
+      if (!entryFocus.current || !input || input.disabled) return;
+      if (!document.querySelector("dialog[open]")) input.focus({ preventScroll: true });
+      entryFocus.current = false;
     });
     return () => cancelAnimationFrame(frame);
   }, [chatActive, compact]);
@@ -258,9 +273,6 @@ export function JarvisAiPanel({
     disposed.current = false;
     aiRequest<AiStatusResponse>("/ai/status").then((next) => {
       if (!live) return;
-      const id = next.connections.find((connection) => connection.active)?.id ?? null;
-      const saved = drafts.get(draftKeyFor(id, null)) ?? (id ? drafts.get(id) : undefined);
-      if (saved) setDraft((value) => value || saved);
       setStatus(next);
     }, (error) => { if (live) setStatusError(errorText(error)); });
     aiRequest<AiConversationSummary[]>("/ai/conversations").then((next) => {
@@ -279,16 +291,18 @@ export function JarvisAiPanel({
     if (!id) return;
     restoring.current = true;
     let live = true;
+    const ticket = navigation.current;
     aiRequest<AiConversation>(conversationPath(id)).then((loaded) => {
       if (!live) return;
       restoring.current = false;
-      setConversation((current) => current ?? loaded);
-      const savedDraft = drafts.get(draftKeyFor(loaded.connectionId ?? null, loaded.id));
-      if (savedDraft) setDraft((value) => value || savedDraft);
+      // Sprint 09.0 · un gesto deliberato arrivato prima della lettura («Nuova chat», un'altra scheda) vince sul ripristino.
+      if (ticket === navigation.current && !explicitNewRef.current) setConversation((current) => current ?? loaded);
       if (!pending || pending.conversationId !== loaded.id) return;
       if (findAcceptedSend(loaded, pending)) { pendingSends.clear(pending.idempotencyKey); return; }
       setUncertain(pending);
-      setDraft((value) => value || pending.content);
+      // Il testo dell'invio incerto torna nella bozza della sua chat (solo se lì non c'è già altro testo).
+      const key = draftKeyFor(null, loaded.id);
+      if (!drafts.get(key)?.trim()) { drafts.set(key, pending.content); redrawDraft(); }
     }, () => { if (live) { restoring.current = false; openConversationMemory.write(null); } });
     return () => { live = false; };
   }, [drafts]);
@@ -388,6 +402,8 @@ export function JarvisAiPanel({
   }, [captureReadingAnchor]);
 
   const active = useMemo(() => status?.connections.find((connection) => connection.active) ?? null, [status]);
+  /** Sprint 09.0 · identità degli account ancora in arrivo: distinta da «nessun account» per evitare il lampo «Collega un account». */
+  const statusLoading = !status && !statusError;
   const viewRun = run && run.conversationId === conversation?.id ? run : null;
   const viewGenerating = Boolean(viewRun) || Boolean(conversation?.generating);
 
@@ -395,13 +411,21 @@ export function JarvisAiPanel({
   const activeId = active?.id;
   const activeStatus = active?.status;
   const currentDraftKey = draftKeyFor(activeId, conversation?.id);
-
-  // Salva sempre la bozza per la conversazione/account corrente: passando da A a B (anche mentre A risponde) nulla si perde.
-  useEffect(() => {
-    if (!status) return;
-    if (draft) drafts.set(currentDraftKey, draft);
-    else drafts.delete(currentDraftKey);
-  }, [status, currentDraftKey, draft, drafts]);
+  // Sprint 09.0 · il testo mostrato è sempre quello della chiave corrente: cambiare chat o account non può più copiare
+  // la bozza di una chat (o la «nuova chat» di un account) nella chiave di un'altra. Durata: finché il Reattore resta montato.
+  const draft = drafts.get(currentDraftKey) ?? "";
+  const draftKeyRef = useRef(currentDraftKey);
+  useLayoutEffect(() => { draftKeyRef.current = currentDraftKey; }, [currentDraftKey]);
+  /** Scrive la bozza di una chat (di default quella mostrata). */
+  const writeDraft = useCallback((text: string, key: string = draftKeyRef.current) => {
+    if (text) drafts.set(key, text); else drafts.delete(key);
+    redrawDraft();
+  }, [drafts]);
+  /** Riporta un testo non consegnato nella sua chat, senza sovrascrivere quello che l'utente ha scritto lì nel frattempo. */
+  function recoverDraft(key: string, content: string) {
+    if (drafts.get(key)?.trim()) return;
+    writeDraft(content, key);
+  }
 
   // Cambio di account (dal popover, da Connessioni o da una revoca): riprende l'ultima chat dell'account o apre campo vuoto,
   // lasciando qualsiasi risposta già partita attribuita alla sua conversazione originaria.
@@ -421,10 +445,9 @@ export function JarvisAiPanel({
     setConversationQuery("");
     setNotice(undefined);
     setAgentEvents({ conversationId: "", events: [] });
-    setDraft(drafts.get(draftKeyFor(activeId, null)) ?? "");
     follow.current = true;
     setAway(false);
-  }, [status, activeId, drafts]);
+  }, [status, activeId]);
 
   // Ripresa automatica dell'ultima chat pertinente all'account selezionato se manca una chat aperta (e non si è chiesta «Nuova chat»).
   useEffect(() => {
@@ -438,12 +461,11 @@ export function JarvisAiPanel({
     aiRequest<AiConversation>(conversationPath(preferredId)).then((loaded) => {
       if (!live || ticket !== navigation.current || explicitNewRef.current) return;
       setConversation(loaded);
-      setDraft(drafts.get(draftKeyFor(activeId, loaded.id)) ?? "");
       follow.current = true;
       setAway(false);
     }, () => undefined);
     return () => { live = false; };
-  }, [status, activeId, conversations, conversation, openChatMap, drafts]);
+  }, [status, activeId, conversations, conversation, openChatMap]);
   useEffect(() => {
     if (!activeId || activeStatus !== "connected") return;
     let live = true;
@@ -478,18 +500,16 @@ export function JarvisAiPanel({
       const loaded = await aiRequest<AiConversation>(conversationPath(id));
       if (ticket !== navigation.current) return;
       if (shownConversation.current !== id) {
-        follow.current = true;
-        setAway(false);
+        const saved = readingPositions.current.get(id);
+        follow.current = saved?.follow ?? true;
+        setAway(saved ? !saved.follow : false);
       }
       setTargetMessageId(messageId ?? null);
       setConversation(loaded);
-      setDraft(drafts.get(draftKeyFor(activeId, loaded.id)) ?? "");
       setHistoryOpen(false);
-      if (activeId) {
-        setOpenChatMap((prev) => ({ ...prev, [activeId]: ensureChatInStrip(prev[activeId], loaded.id) }));
-      }
+      if (activeId) setOpenChatMap((prev) => openChatIn(prev, activeId, loaded.id, conversations));
     } catch (error) { setNotice(errorText(error)); }
-  }, [activeId, drafts]);
+  }, [activeId, conversations]);
 
   async function loadEarlier() {
     const shown = conversation;
@@ -512,7 +532,7 @@ export function JarvisAiPanel({
       const request = takeJarvisRequest();
       if (!request) return;
       setStrategic(request.strategic);
-      setDraft(request.draft);
+      writeDraft(request.draft, request.conversationId ? draftKeyFor(null, request.conversationId) : undefined);
       wantComposer.current = true;
       if (request.conversationId) void aiRequest<AiConversation>(conversationPath(request.conversationId)).then(setConversation, (error) => setNotice(errorText(error)));
     };
@@ -520,7 +540,7 @@ export function JarvisAiPanel({
     const listener = () => requestAnimationFrame(take);
     window.addEventListener(jarvisRequestEvent, listener);
     return () => window.removeEventListener(jarvisRequestEvent, listener);
-  }, []);
+  }, [writeDraft]);
 
   useEffect(() => {
     if (!conversationQuery.trim()) return;
@@ -569,7 +589,10 @@ export function JarvisAiPanel({
       return;
     }
     if (follow.current) list.scrollTop = list.scrollHeight;
-    else if (readingPosition.current.conversationId === (conversation?.id ?? null)) list.scrollTop = readingPosition.current.top;
+    else {
+      const saved = conversation?.id ? readingPositions.current.get(conversation.id) : undefined;
+      if (saved) list.scrollTop = saved.top;
+    }
   }, [conversation?.id, conversation?.messages.length, viewRun?.text, viewRun?.phase, targetMessageId, chatTarget]);
 
   // Larghezza della chat (non della finestra): una tab stretta su desktop si comporta come il telefono.
@@ -627,11 +650,10 @@ export function JarvisAiPanel({
     setHistoryOpen(false);
     setAway(false);
     follow.current = true;
-    setDraft(drafts.get(draftKeyFor(activeId, null)) ?? "");
     if (!compact) {
       requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
     }
-  }, [activeId, compact, drafts]);
+  }, [compact]);
 
   async function newConversation() {
     const ticket = ++navigation.current;
@@ -645,9 +667,7 @@ export function JarvisAiPanel({
     setHistoryOpen(false);
     setAway(false);
     follow.current = true;
-    if (activeId) {
-      setOpenChatMap((prev) => ({ ...prev, [activeId]: ensureChatInStrip(prev[activeId], created.id) }));
-    }
+    if (activeId) setOpenChatMap((prev) => openChatIn(prev, activeId, created.id, conversations));
     return created;
   }
 
@@ -694,6 +714,13 @@ export function JarvisAiPanel({
    * con la selezione corrente e la vista chiede conferma, senza inviare.
    */
   async function sendText(content: string, existing: AiConversation | null, retry?: { key: string; selection?: AiSelection }, shown?: ShownMissionDraft[]) {
+    // Sprint 09.0 · il blocco vale anche mentre si crea la conversazione di una nuova chat, prima che esista la risposta.
+    if (sendLock.current) return;
+    sendLock.current = true;
+    try { await deliver(content, existing, retry, shown); } finally { sendLock.current = false; }
+  }
+
+  async function deliver(content: string, existing: AiConversation | null, retry?: { key: string; selection?: AiSelection }, shown?: ShownMissionDraft[]) {
     if (!content || runRef.current || switching || !active) return;
     const connectionId = retry?.selection?.connectionId ?? active.id;
     const model = retry?.selection ? retry.selection.model : active.modes[mode].model;
@@ -714,10 +741,10 @@ export function JarvisAiPanel({
     setRun({ conversationId, connectionId, key, content, messageId: null, text: "", phase: "sending", stopRequested: false });
     setAgentEvents({ conversationId, events: [] });
     setUsage(null);
+    const sentKey = draftKeyFor(connectionId, conversationId);
     drafts.delete(draftKeyFor(active.id, existing?.id));
-    drafts.delete(draftKeyFor(active.id, conversationId));
-    setDraft("");
-    setOpenChatMap((prev) => ({ ...prev, [active.id]: ensureChatInStrip(prev[active.id], conversationId) }));
+    writeDraft("", sentKey);
+    setOpenChatMap((prev) => openChatIn(prev, active.id, conversationId, conversations));
     setAnnouncement("Invio del messaggio…");
     mark("jarvis:send");
     const simulated = active.provider === "mock";
@@ -744,7 +771,7 @@ export function JarvisAiPanel({
           else if (streamEvent.type === "error") {
             setAnnouncement("Risposta non completata.");
             setNotice((simulated ? "Simulazione · " : "") + streamEvent.text);
-            if (!streamEvent.message?.content) setDraft((previous) => previous || content);
+            if (!streamEvent.message?.content) recoverDraft(sentKey, content);
           }
         } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
           const agentEvent = streamEvent as JarvisAgentEvent;
@@ -767,7 +794,7 @@ export function JarvisAiPanel({
       } else if (error instanceof RequestError && error.details.code === "model_changed" && error.details.current) {
         pendingSends.clear(key);
         setConflict({ selection: error.details.current as AiSelection, content, key, conversationId, ...(shownNow ? { shownDrafts: shownNow } : {}) });
-        setDraft((previous) => previous || content);
+        recoverDraft(sentKey, content);
         setAnnouncement("Selezione cambiata: conferma prima di inviare.");
         void refreshStatus();
       } else if (error instanceof UncertainSend && !error.accepted) {
@@ -779,7 +806,7 @@ export function JarvisAiPanel({
         if (found) pendingSends.clear(key);
         else {
           setUncertain({ conversationId, idempotencyKey: key, content, connectionId, startedAt: pending?.startedAt ?? new Date().toISOString(), ...(shownNow ? { shownDrafts: shownNow } : {}) });
-          setDraft((previous) => previous || content);
+          recoverDraft(sentKey, content);
           setAnnouncement("Esito dell'invio non verificato.");
         }
       } else if (error instanceof UncertainSend) {
@@ -787,7 +814,7 @@ export function JarvisAiPanel({
       } else {
         pendingSends.clear(key);
         setNotice((simulated ? "Simulazione · " : "") + errorText(error));
-        setDraft((previous) => previous || content);
+        recoverDraft(sentKey, content);
         setAnnouncement("Invio non riuscito.");
       }
     } finally {
@@ -923,7 +950,7 @@ export function JarvisAiPanel({
     const pending = conflict;
     if (!pending || !pending.selection.model) return;
     setConflict(null);
-    setDraft("");
+    writeDraft("");
     void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.key, selection: pending.selection }, pending.shownDrafts);
   }
 
@@ -931,7 +958,7 @@ export function JarvisAiPanel({
     const pending = uncertain;
     if (!pending) return;
     setUncertain(null);
-    setDraft("");
+    writeDraft("");
     void sendText(pending.content, conversation?.id === pending.conversationId ? conversation : null, { key: pending.idempotencyKey }, pending.shownDrafts);
   }
 
@@ -1073,7 +1100,8 @@ export function JarvisAiPanel({
             <div className="jv-b-empty">
               <JarvisArc variant="hero" generating={viewGenerating} />
               <h2 className="jv-b-empty__title">JARVIS</h2>
-              {!active && (
+              {statusLoading && <p className="jv-b-empty__loading" role="status">Preparazione di JARVIS…</p>}
+              {!active && status && (
                 <button
                   type="button"
                   className="jv-b-empty__connect"
@@ -1091,7 +1119,7 @@ export function JarvisAiPanel({
               onScroll={(event) => {
                 const el = event.currentTarget;
                 follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-                readingPosition.current = { conversationId: conversation?.id ?? null, top: el.scrollTop };
+                if (conversation?.id) readingPositions.current.set(conversation.id, { top: el.scrollTop, follow: follow.current });
                 setAway(!follow.current);
               }}
             >
@@ -1150,7 +1178,12 @@ export function JarvisAiPanel({
         onFocusCapture={() => onFocusChat?.()}
       >
         <div className="jv-chat__notices">
-          {statusError && <p role="alert" className="jv-ai__alert">{statusError}</p>}
+          {statusError && (
+            <div role="alert" className="jv-chat__ready" data-ready="error">
+              <p><strong>Account di JARVIS non verificati.</strong> {statusError}</p>
+              <button type="button" onClick={() => void refreshStatus()}>Riprova</button>
+            </div>
+          )}
           {notice && <p role="alert" className="jv-ai__alert">{notice}</p>}
           {mismatch && (
             <div role="alert" className="jv-chat__ready">
@@ -1414,11 +1447,11 @@ export function JarvisAiPanel({
                 ref={composerRef}
                 id="jarvis-ai-input"
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => writeDraft(event.target.value)}
                 rows={1}
                 maxLength={20000}
                 aria-describedby="jarvis-ai-hint"
-                placeholder={active ? "Scrivi a JARVIS…" : "Collega un account per scrivere a JARVIS"}
+                placeholder={active ? "Scrivi a JARVIS…" : statusLoading ? "Preparazione di JARVIS…" : status ? "Collega un account per scrivere a JARVIS" : "Account non verificati"}
                 disabled={!active || switching || mismatch}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -1446,12 +1479,13 @@ export function JarvisAiPanel({
                   ref={accountTriggerRef}
                   type="button"
                   className="jv-b-account-btn"
-                  data-ready={ready.key}
+                  data-ready={statusLoading ? "loading" : ready.key}
                   aria-haspopup="dialog"
                   aria-expanded={accountMenuOpen}
                   aria-controls="jarvis-account-popover"
                   title={answering}
                   onClick={() => {
+                    if (!status) return;
                     if (!active && !connections.length) {
                       onShow("connections");
                       return;
@@ -1475,7 +1509,7 @@ export function JarvisAiPanel({
                         )}
                       </>
                     ) : (
-                      <strong>Collega un account</strong>
+                      <strong>{statusLoading ? "Caricamento account…" : status ? "Collega un account" : "Account non verificati"}</strong>
                     )}
                   </span>
                   <ChevronDown size={13} strokeWidth={2} className="jv-b-account-btn__chev" aria-hidden="true" />
@@ -1592,7 +1626,7 @@ export function JarvisAiPanel({
       {connectionsNotice && <p role="alert" className="jv-ai__alert">{connectionsNotice}</p>}
       <div className="jv-conn__tool">
         <Suspense fallback={<p role="status">Caricamento…</p>}>
-          {tool === "strategy" && <StrategicAdvisor onAsk={(nextMode, text) => { setStrategic({ mode: nextMode, perspectives: [], analysisId: null }); setConversation(null); setDraft(text); showChat(); }} />}
+          {tool === "strategy" && <StrategicAdvisor onAsk={(nextMode, text) => { setStrategic({ mode: nextMode, perspectives: [], analysisId: null }); startFreshChat(); writeDraft(text, draftKeyFor(activeId, null)); showChat(); }} />}
           {tool === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
           {tool === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setTool("permissions")} />}
           {tool === "permissions" && <Permissions connections={connections} />}

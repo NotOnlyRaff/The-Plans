@@ -502,6 +502,16 @@
   cursor: pointer;
 }
 
+/* Sprint 09.0 · identità degli account ancora in arrivo: una riga quieta al posto di «Collega un account». */
+.jv-b-empty__loading {
+  min-height: 40px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.86rem;
+  color: rgba(207, 233, 245, 0.72);
+}
+
 /* Segno luminoso originale: Arco JARVIS */
 .jv-arc {
   position: relative;
@@ -559,16 +569,13 @@
   gap: 18px;
 }
 
-.jv-ai.jv-b .jv-b-thread--away {
-  padding-bottom: 58px;
-}
-
+/* Sprint 09.0 · «Ultima risposta» occupa una riga propria sotto la conversazione invece di galleggiare sopra il testo:
+   non copre mai i comandi di una scheda (Crea, Scarta, Modifica scrivendo) e la lettura resta ferma dov'è. */
 .jv-ai.jv-b .jv-b-latest {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  z-index: 4;
-  transform: translateX(-50%);
+  position: static;
+  flex: none;
+  margin: 6px auto 2px;
+  transform: none;
 }
 
 /* Fascia inferiore di comando: stabile dall'ingresso (composer + account + chat aperte) */

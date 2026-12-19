@@ -4,7 +4,9 @@ import {
   closeChatInStrip,
   draftKeyFor,
   ensureChatInStrip,
+  initialOpenChatIds,
   loadOpenChats,
+  openChatIn,
   resolveOpenTabs,
   saveOpenChats,
 } from "../../src/jarvis/openChats";
@@ -79,5 +81,26 @@ describe("JARVIS · striscia conversazioni aperte e bozze per chat", () => {
     saveOpenChats({ "conn-a": ["c1", "c2"] }, storage);
     expect(loadOpenChats(storage)).toEqual({ "conn-a": ["c1", "c2"] });
     expect(loadOpenChats({ getItem: () => "{malformed" })).toEqual({});
+  });
+
+  // Sprint 09.0 · regressione: con la striscia iniziale (4 chat recenti) il primo clic lasciava solo la chat scelta.
+  it("selezionare una chat dalla striscia iniziale conserva le altre schede aperte", () => {
+    const list = [makeSummary("c1", "Uguale"), makeSummary("c2", "Uguale"), makeSummary("c3", "Piano")];
+    expect(openChatIn({}, "conn-a", "c3", list)).toEqual({ "conn-a": ["c1", "c2", "c3"] });
+    const map = { "conn-a": ["c1", "c2", "c3"] };
+    expect(openChatIn(map, "conn-a", "c2", list)).toBe(map);
+    expect(openChatIn(map, "conn-a", "c9", list)["conn-a"]).toEqual(["c9", "c1", "c2", "c3"]);
+  });
+
+  it("la striscia iniziale contiene solo chat dell'account con messaggi: le conversazioni vuote restano in cronologia", () => {
+    const list = [
+      makeSummary("vuota", "Nuova conversazione", { connectionId: null, messageCount: 0 }),
+      makeSummary("altro", "Altro account", { connectionId: "conn-b" }),
+      makeSummary("c1", "Mia"),
+    ];
+    expect(initialOpenChatIds(list, "conn-a")).toEqual(["c1"]);
+    expect(initialOpenChatIds(list, "conn-b")).toEqual(["altro"]);
+    const shown = list.filter((item) => !item.messageCount || item.connectionId === "conn-b");
+    expect(resolveOpenTabs({ storedIds: undefined, accountConversations: shown, activeConversationId: null, generatingConversationId: null }).map((tab) => tab.id)).toEqual(["altro"]);
   });
 });

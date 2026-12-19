@@ -17,6 +17,25 @@ export function draftKeyFor(connectionId: string | null | undefined, conversatio
 
 export type OpenChatMap = Record<string, string[]>;
 
+/**
+ * Sprint 09.0 · chat aperte di partenza per un account che in questa sessione non ha ancora una striscia: le più recenti
+ * con almeno un messaggio e di quell'account. Le conversazioni vuote (senza account) restano solo nella cronologia.
+ */
+export function initialOpenChatIds(conversations: readonly AiConversationSummary[], accountId: string): string[] {
+  return conversations.filter((item) => item.messageCount > 0 && item.connectionId === accountId).slice(0, INITIAL_OPEN_LIMIT).map((item) => item.id);
+}
+
+/**
+ * Aggiunge una conversazione alla striscia dell'account. Senza una striscia salvata parte da quella mostrata
+ * (le chat recenti), così selezionare una scheda non fa sparire le altre.
+ */
+export function openChatIn(map: OpenChatMap, accountId: string, conversationId: string, conversations: readonly AiConversationSummary[]): OpenChatMap {
+  const current = map[accountId] ?? initialOpenChatIds(conversations, accountId);
+  const next = ensureChatInStrip(current, conversationId);
+  if (map[accountId] && next.length === current.length) return map;
+  return { ...map, [accountId]: next };
+}
+
 export function loadOpenChats(storage?: Pick<Storage, "getItem">): OpenChatMap {
   try {
     const raw = (storage ?? window.sessionStorage).getItem(OPEN_CHATS_STORAGE_KEY);
@@ -81,7 +100,7 @@ export function resolveOpenTabs(params: {
   // Se l'account non ha ancora una lista aperta in sessione, inizializza con le ultime chat recenti.
   const baseIds: string[] = storedIds !== undefined
     ? storedIds.filter((id) => byId.has(id) || id === activeConversationId)
-    : accountConversations.slice(0, INITIAL_OPEN_LIMIT).map((item) => item.id);
+    : accountConversations.filter((item) => item.messageCount > 0).slice(0, INITIAL_OPEN_LIMIT).map((item) => item.id);
 
   const ordered: string[] = [...baseIds];
   if (activeConversationId && !ordered.includes(activeConversationId)) {
