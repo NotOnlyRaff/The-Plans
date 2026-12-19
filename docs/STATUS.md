@@ -17,7 +17,7 @@ Piano di prodotto richiesto da Raffaele. Le fasi sotto ordinano il backlog e i c
 
 **Decisione approvata in 09.1 (riallineata):** il recupero di una seduta trascorsa avviene **solo su azione esplicita «Ripianifica»**, che conserva data originaria, data di recupero ed esito reale (`Completata`, `Parziale · k/n`, `Prevista e non svolta`) senza trasformare le sedute saltate in arretrato automatico della Home.
 
-### Sprint 09.1 · Missioni ricorrenti, date, storico e ordine delle sottomissioni (completato localmente su `dev` dopo `1c03793`)
+### Sprint 09.1 · Missioni ricorrenti, date, storico e ordine delle sottomissioni (`356b4cc`, correzione `bb88448`, sul branch `claude/sprint-09-2-su-091` a partire da `1c03793`)
 
 - **Database e migrazione additiva (`0032_recurrence_sessions`, 33 migrazioni `0000`–`0032`):** aggiunte `step_snapshot jsonb` e `rescheduled_at timestamptz` su `the_plan.recurrence_exceptions` e nuova tabella `the_plan.recurrence_occurrence_steps` (stato completamento per singola seduta + snapshot immutabile dei passi al primo avanzamento/chiusura/ripianificazione). Nessuna modifica a migrazioni preesistenti (`0000`–`0031`).
 - **Motore ricorrenze, storico e riordino figlie (`recurrence.ts`, `recurrenceRoutes.ts`, `taskRead.ts`, `taskWrite.ts`, `taskRoutes.ts`):**
@@ -28,6 +28,40 @@ Piano di prodotto richiesto da Raffaele. Le fasi sotto ordinano il backlog e i c
   - Dossier del Reattore e `WorldMissionSheet` dei 6 Mondi condividono lo stesso pannello (`Seduta`, `Storico` con ripristino scroll, `Regola` con anteprima date live e portata `Solo questa seduta` / `Questa e le successive`), la distinzione esplicita tra 5 date (`Pianificata per`, `Scadenza`, `Data della seduta`, `Termine della serie`, `Data di completamento`) e il riordino dei passi (drag + `Sposta su`/`Sposta giù`).
   - JARVIS estende `MissionOperation` con `scheduledOn`, `setRecurrence` e `patchOccurrence`: `MissionDraftCard` mostra mondo, priorità, frequenza, numero occorrenze, prima e ultima seduta e chip date; revisioni in chat aggiornano la stessa bozza; modifica+conferma non auto-applica; rollback atomico verificato anche su guasto di `recurrence_rules`.
 - **Verifiche (PostgreSQL 18 isolato `audit` / `audit_qa` su loopback, zero accesso a `5432`/`5433`/`5434`):** `pnpm verify:migrations` (`33/33` migrazioni e 13 percorsi di aggiornamento), `pnpm lint`, `pnpm typecheck`, `pnpm check:infra` (`23/23` API + `7/7` Web), `pnpm --filter @the-plan/web test` (`225/225` su 31 file), `pnpm --filter @the-plan/api test` (`336/336` attivi su 45 file, inclusi tutti gli 11 scenari di `sprint-09-1-recurrence-order.integration.test.ts`), `pnpm build` e Visual QA reale nel browser Desktop `1440×900` + Mobile `390×844` (`0` errori console).
+- **Correzione dopo la revisione di Antigravity (`bb88448`):** una seduta passata nata senza passi resta senza passi (`0/0`), anche se alla serie si aggiungono figlie in seguito. Le sedute passate mai toccate usano solo i passi esistenti a quella data. Lo snapshot si fissa alla chiusura della seduta e alla ripianificazione. Il caso è nel test d'integrazione `7b`, che prima della correzione falliva. `613c7b1` rende il collaudo JARVIS «9–10» indipendente dalle missioni lasciate da altri file.
+
+### Sprint 09.2 · Missioni in primo piano (`5b43e48`, `332f775`, `ab5859b`, stesso branch del 09.1; unione in `dev` a cura di Raffaele)
+
+Nessuna migrazione, nessuna dipendenza nuova. Home, anteprime dei mondi e pannello Missioni usano un solo ordine e gli stessi conteggi.
+
+- **Lettura canonica (`apps/api/src/mission/focus.ts`, `focusRead.ts`, `focusRoutes.ts`; contratti in `packages/contracts/core/focus.d.ts`).** La regola è una funzione pura con data controllata Europe/Rome (`asOf`). Route in sola lettura:
+  - `GET /missions/overview`: Home e sei mondi in una sola richiesta;
+  - `GET /missions/focus`: elenco paginato, con `areaId` (anche `none`) e `q`;
+  - `GET /missions/focus/:id/steps`: passi del ramo nell'ordine manuale del 09.1, con le completate al loro posto; per una serie, la seduta di oggi.
+- **Ordine.** Prima la fascia di oggi: scadute, in scadenza, ripianificate per oggi, sedute di oggi, previste oggi, arretrati pianificati. Dentro ogni fascia contano, nell'ordine, la priorità del candidato, «In corso», la data più vecchia, il tipo di ragione (scadenza, poi seduta, poi pianificazione) e l'orario. Lo spareggio finale usa la data di creazione della principale e poi l'id, quindi l'ordine è totale e stabile fra le pagine. Il candidato può essere la principale o un suo passo: un passo urgente fa salire il padre e ne spiega il posto. Dentro il ramo, a parità, vale l'ordine manuale.
+- **Arretrati pianificati (decisione di Raffaele, `332f775`).** Una missione aperta, pianificata per un giorno passato, senza scadenza né altre date future, entra in oggi come «Pianificata il 14 dic, non svolta», distinta da «Scaduta». Non vale per le serie e i loro passi: lì serve «Ripianifica».
+- **Home (`Reactor.tsx`, `FocusReadout.tsx`).** Oggi mostra principale, ragione con il passo, priorità, mondo e quante altre ne restano. Attive mostra «N principali · M passi aperti». Gli impegni del calendario restano. Caricamento, errore e vuoto reale sono distinti. Fino a 1000 px di larghezza o 620 di altezza la sfera tiene titolo e ragione breve; il resto passa in una scheda in basso.
+- **Anteprime dei mondi (`OrbitalNavigation.tsx`).** Nome del mondo, principali nell'ambito, una missione con la ragione, «Entra nel mondo». Nessuna richiesta al passaggio. Su touch il primo tocco sceglie il mondo, il pulsante della scheda entra.
+- **Pannello Missioni (`MissionsPanel.tsx`).** Sezioni «Oggi» e «Altre attive», venti righe per volta. Un solo controllo del mondo, con «Senza mondo». Priorità con barre e parola. Stato, priorità e «+ Passo» rapidi nel menu «⋯». Con un mondo filtrato la nuova missione nasce lì e il composer lo dice. La spunta di una serie conclude solo la seduta di oggi e chiede conferma se restano passi aperti. Mondo, ricerca, rami e posizione sopravvivono alla chiusura del pannello e al ricaricamento della scheda.
+- **Dossier.** La riga di una serie apre la seduta giusta. Alla chiusura il pannello riprende dalla riga di partenza, o da quella rimasta al suo posto se la riga è uscita dall'elenco.
+- **Verifiche (19 dicembre 2026, PostgreSQL 18 su loopback, solo database `audit*`).** `pnpm lint` e `pnpm typecheck` senza errori, check:infra `23/23` API e `7/7` Web, API `375/375`, Web `234/234`, build API e Web. Nel browser, a 1440×900, 390×844 e in finestra stretta: tastiera, touch, titolo lungo, movimento ridotto, errore di rete, più pagine, e riepiloghi dopo completamento, scadenza, priorità e ripianificazione. Nessun overflow orizzontale negli header mobili dei sei mondi.
+- **Misure prima e dopo** (453 righe di prova, stessi dati):
+
+  | Voce | Prima | Dopo |
+  |---|---|---|
+  | richieste della Home | 5 | 3 |
+  | richieste passando sui sei mondi | 6 | 0 |
+  | richieste all'apertura di Missioni | 6 | 1 |
+  | dati dell'elenco | 342,8 kB (tutto) | 13,2 kB (prima pagina) |
+  | API per l'elenco, mediana | 75,1 ms | 9,4 ms |
+  | clic → prima riga | 141–151 ms | 139–141 ms |
+
+- **Limiti.**
+  - Non provati: un telefono reale, un lettore di schermo, i dati personali.
+  - `pnpm verify:migrations` non è stato rieseguito dopo `356b4cc`: il 09.2 non cambia lo schema e la `0032` è stata applicata più volte da zero su database vuoti.
+  - `reactor-console.mjs` si ferma al passo «Account da ricollegare» anche con il frontend precedente al 09.2, perché preme Invio con il fuoco ancora sul menu account. Con un'attesa di 350 ms in una copia dello script passano 17 passi su 17. Lo script nel repository va ancora corretto.
+  - Il database personale richiede la `0032`: prima un backup, poi `pnpm db:migrate`.
+- **Base per il 09.3 · Timeline.** Riusare le occorrenze del Dossier (`GET /tasks/:id/occurrences`), il vocabolario di `FocusReasonKind` e le parole di `apps/web/src/missions/focusLabels.ts`, così arretrati, ripianificate e sedute hanno lo stesso nome ovunque. `GET /missions/focus` risponde su oggi e non è una lettura per intervallo: la settimana oggi + 6 parte da `GET /calendar`.
 
 ## Sprint 08 · Consolle continua, bozze e Missioni · 19 dicembre 2026
 
