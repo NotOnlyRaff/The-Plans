@@ -155,7 +155,7 @@ const permissionGroups: { title: string; rows: { category: AgentDataCategory; pr
   ] },
   { title: "Strategia ed economia", rows: [
     { category: "strategy", propose: "propose.strategy", proposeLabel: "Proposte strategiche (solo Architect)" },
-    { category: "economy" },
+    { category: "economy", propose: "propose.economy", proposeLabel: "Proposte di risparmio (versamenti e obiettivi)" },
   ] },
   { title: "Mondi", rows: [
     { category: "body", propose: "propose.body", proposeLabel: "Proposte THE BODY" },

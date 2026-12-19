@@ -7,16 +7,17 @@ import type { CareerView } from "../routes";
 import { FinanceView } from "./FinanceView";
 import { RecordEditor } from "./RecordEditor";
 import { useRecords } from "./records";
+import { Savings } from "./Savings";
 import { Badge, Drawer, Pills, SearchField, Tabs } from "./ui";
 
-const views: readonly [CareerView, string][] = [["", "Percorso & Esperienze"], ["finance", "Finanze Lavoro"], ["projects", "Finanze Progetti"]];
+const views: readonly [CareerView, string][] = [["", "Percorso & Esperienze"], ["finance", "Finanze Lavoro"], ["projects", "Finanze Progetti"], ["savings", "Risparmi"]];
 
 export function Career({ view }: { view: CareerView }) {
   return <>
     <header className="bc-dossier"><div className="bc-heading"><h1 id="page-title" tabIndex={-1}>Carriera & Finanze</h1></div>
       <Tabs label="Viste di Carriera e Finanze" items={views.map(([key, label]) => (
         { href: href(key ? `career/${key}` : "career"), label, active: view === key }))} /></header>
-    {view === "finance" ? <WorkFinance /> : view === "projects" ? <ProjectsFinance /> : <Path />}
+    {view === "finance" ? <WorkFinance /> : view === "projects" ? <ProjectsFinance /> : view === "savings" ? <Savings /> : <Path />}
   </>;
 }
 

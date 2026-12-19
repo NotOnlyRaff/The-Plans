@@ -5,7 +5,7 @@ import { safeRelease, safeRollback } from "../db/errors.js";
 import type { EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition, EconomicSelection, EconomicSnapshot } from "../../../../packages/contracts/strategy/economic.js";
 import { invalid } from "../strategic/validation.js";
 import { occurrences } from "./dates.js";
-import { accountColumns, entryColumns, positionColumns } from "./store.js";
+import { accountColumns, entryColumns, positionColumns, positionListColumns } from "./store.js";
 
 function canonical(value: unknown) {
   return JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
@@ -121,7 +121,7 @@ export async function captureEconomicSnapshot(pool: Pool, from: string, to: stri
 }
 
 export async function listEconomicRecords<K extends "accounts" | "positions">(pool: Pool, entity: K, limit: number, offset: number) {
-  const cols = entity === "accounts" ? accountColumns : positionColumns;
+  const cols = entity === "accounts" ? accountColumns : positionListColumns;
   return (await pool.query<K extends "accounts" ? EconomicAccount : EconomicPosition>(
     `select ${cols} from the_plan.economic_${entity} order by title,id limit $1 offset $2`, [limit, offset])).rows;
 }

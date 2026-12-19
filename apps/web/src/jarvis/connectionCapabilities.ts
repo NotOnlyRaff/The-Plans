@@ -17,6 +17,7 @@ export const capabilityRows: CapabilityRow[] = [
   { id: "planning", label: "Proporre una pianificazione", keys: ["read.calendar", "share.calendar", "propose.planning"] },
   { id: "strategy", label: "Leggere la strategia", keys: ["read.strategy", "share.strategy"] },
   { id: "strategy-propose", label: "Proporre modifiche strategiche", keys: ["read.strategy", "share.strategy", "propose.strategy"] },
+  { id: "savings-propose", label: "Preparare versamenti e obiettivi di risparmio", keys: ["read.economy", "share.economy", "read.missions", "share.missions", "propose.economy"] },
   { id: "body", label: "Preparare schede e sessioni di THE BODY", keys: ["read.body", "share.body", "propose.body"] },
   { id: "memory", label: "Usare i ricordi della memoria", keys: ["read.memory", "share.memory"] },
 ];

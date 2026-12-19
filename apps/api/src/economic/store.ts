@@ -12,6 +12,9 @@ export const positionColumns = `id,title,kind,version,goal_id as "goalId",cents:
 export const entryColumns = `id,title,kind,version,state,cents::float8,day::text,until::text,cadence,category,
  account_id as "accountId",to_account_id as "toAccountId",source_id as "sourceId",occurrence_day::text as "occurrenceDay",
  goal_id as "goalId",project_id as "projectId",task_id as "taskId",position_id as "positionId"`;
+/** Sprint 09.5.B · solo per gli elenchi: i fotogrammi degli scenari usano positionColumns e la loro impronta non cambia. */
+export const positionListColumns = `${positionColumns},opening_cents::float8 as "openingCents",task_id as "taskId",
+ (select t.title from the_plan.tasks t where t.id=task_id) as "taskTitle"`;
 type Entities = { accounts: EconomicAccount; entries: EconomicEntry; positions: EconomicPosition };
 export type Entity = keyof Entities;
 export const columns = { accounts: accountColumns, entries: entryColumns, positions: positionColumns };
@@ -31,6 +34,7 @@ export async function writeEconomicWith(db: PoolClient, input: EconomicWrite, ch
       const current = (await db.query<{ kind: string; version: number }>(`select kind,version from the_plan.economic_${entity} where id=$1`, [change.id])).rows[0];
       if (!current || current.version !== change.version) throw new StrategicError(409, "Il record è cambiato. Ricaricalo prima di salvare.");
       if (current.kind !== value.kind && entity !== "accounts") invalid("Il tipo di un record esistente non può cambiare.");
+      if (entity === "positions") await checkLedgerPosition(db, value, change.id);
     }
     const keys = Object.keys(value).map((key) => key.replace(/[A-Z]/gu, (letter) => "_" + letter.toLowerCase()));
     const args = Object.values(value);
@@ -47,7 +51,23 @@ export async function writeEconomicWith(db: PoolClient, input: EconomicWrite, ch
   }
 }
 
+/** Sprint 09.5.B · il saldo di un risparmio con registro deriva dai versamenti e una missione collegata ha sempre una cifra. */
+async function checkLedgerPosition(db: PoolClient, value: Omit<EconomicPosition, "id" | "version">, id: string) {
+  const { rows } = await db.query<{ cents: number; openingCents: number | null; taskId: string | null }>(
+    `select cents::float8,opening_cents::float8 as "openingCents",task_id as "taskId" from the_plan.economic_positions where id=$1`, [id]);
+  const stored = rows[0];
+  if (stored && stored.openingCents !== null && value.cents !== stored.cents) throw new StrategicError(409, "Questo saldo deriva dai versamenti registrati. Aggiungi o correggi un versamento.");
+  if (stored?.taskId && !value.targetCents) throw new StrategicError(409, "Il risparmio è collegato a una missione e ha bisogno di una cifra obiettivo.");
+}
+
 async function checkEntry(db: PoolClient, entry: Omit<EconomicEntry, "id" | "version">, recordId?: string) {
+  if (recordId) {
+    const { rows } = await db.query<{ bound: number }>("select coalesce(sum(cents),0)::float8 as bound from the_plan.savings_contributions where source_entry_id=$1 and state='active'", [recordId]);
+    const bound = rows[0]!.bound;
+    if (bound && (entry.kind !== "income" || entry.state !== "actual" || entry.cents < bound)) {
+      throw new StrategicError(409, "Una parte di questa entrata è destinata a un risparmio. Correggi prima i versamenti collegati.");
+    }
+  }
   if (entry.kind === "observation" && entry.state !== "cancelled") {
     const { rowCount } = await db.query(`select 1 from the_plan.economic_entries
       where kind='observation' and state='actual' and account_id=$1 and day=$2 and id is distinct from $3::uuid`, [entry.accountId, entry.day, recordId ?? null]);

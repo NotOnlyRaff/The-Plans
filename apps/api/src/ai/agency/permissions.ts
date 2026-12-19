@@ -18,7 +18,7 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
   { id: "memory", label: "Memoria personale", consumers: ["Context Engine (solo ricordi confermati e condivisi con la connessione)"] },
   { id: "conversations", label: "Cronologia delle conversazioni", consumers: ["Context Engine (turni recenti della conversazione)"] },
   { id: "strategy", label: "Strategia (visione, obiettivi, relazioni, indicatori, stagioni, revisioni, scenari, dossier, diario)", consumers: ["strategy.*", "Strategic Advisor locale", "Guided Analysis"] },
-  { id: "economy", label: "Economia (saldi, flussi, proiezioni e parti economiche di scenari, dossier e stagioni)", consumers: ["strategy.simulate (Economia)", "parti economiche di strategy.*"] },
+  { id: "economy", label: "Economia (saldi, flussi, proiezioni e parti economiche di scenari, dossier e stagioni)", consumers: ["strategy.simulate (Economia)", "parti economiche di strategy.*", "savings.*", "proposals.savings"] },
   // Sprint 07 · Personal Worlds. `health` is separate from `body`: injuries, recovery, measurements, clinical documents and every summary derived from them.
   { id: "body", label: "THE BODY: allenamento (schede, sessioni, serie, storico e preferiti; il catalogo anatomico ed esercizi è pubblico)", consumers: ["body.*"] },
   { id: "health", label: "THE BODY: salute (infortuni, interventi, percorsi di recupero, limitazioni, misurazioni, documenti clinici e riepiloghi derivati)", consumers: ["body.recovery.*", "limitazioni nelle proposte di THE BODY"] },
@@ -31,7 +31,7 @@ export const dataCategories: AgentPermissionsResponse["categories"] = [
 const categoryIds = dataCategories.map((category) => category.id);
 
 export const permissionKeys: AgentPermissionKey[] = [
-  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.body", "propose.academy", "propose.briefcase", "propose.break", "propose.cypher", "propose.mind",
+  ...categoryIds.map((id) => `read.${id}` as const), ...categoryIds.map((id) => `share.${id}` as const), "propose.missions", "propose.planning", "propose.strategy", "propose.economy", "propose.body", "propose.academy", "propose.briefcase", "propose.break", "propose.cypher", "propose.mind",
 ];
 
 export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key) => {
@@ -39,6 +39,7 @@ export const permissionDescriptions = Object.fromEntries(permissionKeys.map((key
   const label = dataCategories.find((category) => category.id === id)?.label.toLowerCase();
   if (tier === "read") return [key, `Consultare localmente: ${label}. Nessun invio al modello.`];
   if (tier === "share") return [key, `Inviare alla connessione AI selezionata i dati consultati: ${label}. Richiede anche la consultazione locale.`];
+  if (id === "economy") return [key, "Preparare versamenti, prelievi e correzioni di un risparmio già avvenuti, e la cifra obiettivo di una missione, da confermare nella chat. Mai pagamenti, entrate o spese."];
   if (id === "body") return [key, "Preparare proposte per THE BODY: schede, sessioni pianificate e loro collocazione nel calendario (nessuna scrittura senza la tua conferma, nessuna indicazione clinica)."];
   if (id === "break") return [key, "Preparare missioni di pratica musicale e sessioni di THE BREAK da confermare."];
   if (id === "briefcase") return [key, "Preparare missioni di THE BRIEFCASE da confermare esplicitamente."];

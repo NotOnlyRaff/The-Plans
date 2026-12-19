@@ -65,6 +65,9 @@
     "./economic": {
       "types": "./strategy/economic.d.ts"
     },
+    "./savings": {
+      "types": "./strategy/savings.d.ts"
+    },
     "./strategic": {
       "types": "./strategy/strategic.d.ts"
     },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TaskPriority, TaskStatus, TaskSummary, WorldProject } from "@the-plan/contracts";
+import type { SavingsOverview } from "@the-plan/contracts/savings";
 import type { Sector } from "../../cosmic/sectors";
 import {
   buildMissionHierarchy, activeBranches, progressOf,
@@ -19,6 +20,7 @@ import {
 } from "../../missions/MissionInlineControls";
 import { mutateMission, readPages, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { projectionHref } from "../../missions/navigationContext";
+import { savedLabel } from "../../savings/format";
 import { worldHref, type WorldManifest } from "../registry";
 import { WorldMissionSheet } from "./WorldMissionSheet";
 import "./world-missions.css";
@@ -60,6 +62,10 @@ export function WorldMissionsView({
   const { data: tasks, loading, error: loadError } = usePagedMissions<TaskSummary>(
     `/tasks?areaId=${encodeURIComponent(world.areaId)}&order=importanza`,
   );
+  // Sprint 09.5.B · la cifra raccolta accanto al titolo: se la lettura non riesce, la lista resta utilizzabile.
+  const savingsOverview = useMissionData<SavingsOverview>("/savings").data;
+  const savings = useMemo(() => new Map((savingsOverview?.items ?? []).flatMap((item) =>
+    item.mission && item.targetCents !== null ? [[item.mission.id, { savedCents: item.savedCents, targetCents: item.targetCents }] as const] : [])), [savingsOverview]);
   const projects = useMissionData<WorldProject[]>(`/worlds/${encodeURIComponent(world.areaId)}/projects`);
   const projectTitles = useMemo(() => new Map((projects.data ?? []).map((project) => [project.id, project.title])), [projects.data]);
   const storageKey = `the-plan.world-missions.closed.${world.id}`;
@@ -393,6 +399,7 @@ export function WorldMissionsView({
                   {progressOf(task)?.label}
                 </span>
               )}
+              {savings.has(task.id) && <span className="world-missions__progress-pill" title="Cifra raccolta">{savedLabel(savings.get(task.id)!)}</span>}
               {node.orphanedParent && (
                 <span className="world-missions__parent-hint" title={node.parentTitle ? `Figlia di «${node.parentTitle}»` : "Missione figlia"}>
                   ↳ {node.parentTitle ?? "Sotto-missione"}

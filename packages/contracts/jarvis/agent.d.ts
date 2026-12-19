@@ -26,6 +26,7 @@ export type AgentPermissionKey =
   | "propose.missions"
   | "propose.planning"
   | "propose.strategy"
+  | "propose.economy"
   /** Sprint 07 · world proposals (kind `world`), one key per world. */
   | "propose.body"
   | "propose.academy" | "propose.briefcase" | "propose.break" | "propose.cypher" | "propose.mind";

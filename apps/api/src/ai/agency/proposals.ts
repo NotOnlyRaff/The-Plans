@@ -14,6 +14,7 @@ import { addChecklistRecord, addDependencyRecord } from "../../mission/taskRoute
 import { createTaskRecord, taskInput, updateTaskRecord } from "../../mission/taskWrite.js";
 import { calendarBounds, writeTemporal } from "../../mission/temporalStore.js";
 import { temporalInput } from "../../mission/temporalValues.js";
+import { StrategicError } from "../../strategic/validation.js";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
@@ -106,6 +107,7 @@ function asAiError(error: unknown): AiError {
   if (error instanceof AiError) return error;
   if (error instanceof SchemaError) return new AiError("invalid_operations", error.message, { httpStatus: 400 });
   if (error instanceof RecurrenceValidationError) return new AiError("invalid_operations", error.message, { httpStatus: 400 });
+  if (error instanceof StrategicError) return new AiError(error.status === 409 ? "conflict" : error.status === 404 ? "not_found" : "invalid_operations", error.message, { httpStatus: error.status });
   if (error instanceof MissingRecord) return new AiError("not_found", error.message, { httpStatus: 404 });
   if (error instanceof MissionError) return new AiError(error.status === 409 ? "conflict" : error.status === 404 ? "not_found" : "invalid_operations", error.message, { httpStatus: error.status });
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
@@ -685,7 +687,8 @@ export async function confirmProposal(pool: Pool, environment: AiEnvironment, id
         if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
         if (row.origin === "agent") {
           const granted = await effectivePermissions(db, environment, row.connection_id);
-          const missing = prepared.categories.filter((category) => !granted.has(`read.${category}`));
+          const missing: string[] = [...(handler.permissionsFor?.(row.world!.operations) ?? []).filter((key) => !granted.has(key)),
+            ...prepared.categories.filter((category) => !granted.has(`read.${category}`))];
           if (missing.length) throw new AiError("permission_revoked", `Autorizzazione revocata: ${missing.join(", ")}.`, { httpStatus: 403 });
         }
         const done = await handler.apply(db as PoolClient, row.world!.operations);

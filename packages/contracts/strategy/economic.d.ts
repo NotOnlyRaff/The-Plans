@@ -18,6 +18,8 @@ export interface EconomicPosition {
   goalId: string | null; cents: number | null; targetCents: number | null; due: string | null;
   datePrecision: "exact" | "indicative"; initialCents: number | null; monthlyCents: number | null;
   firstDue: string | null; nominalBps: number | null; aprBps: number | null; feesCents: number | null; version: number;
+  /** Sprint 09.5.B · presenti solo negli elenchi: apertura del registro versamenti e missione di risparmio collegata. */
+  openingCents?: number | null; taskId?: string | null; taskTitle?: string | null;
 }
 export interface EconomicFlow {
   key: string; entryId: string; title: string; day: string; state: EconomicState | "hypothesis";

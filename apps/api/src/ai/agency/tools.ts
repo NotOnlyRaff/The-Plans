@@ -408,6 +408,8 @@ const capabilities: Record<string, string> = {
   "proposals.missions.revise": "preparare bozze di missioni, date e serie",
   "proposals.planning": "preparare proposte di pianificazione",
   "proposals.strategy": "preparare proposte strategiche",
+  "proposals.savings": "preparare versamenti e obiettivi di risparmio",
+  "proposals.savings.mission": "preparare missioni di risparmio",
   "proposals.body": "preparare schede e sessioni di THE BODY",
   "proposals.body.revise": "preparare schede e sessioni di THE BODY",
   "proposals.academy": "preparare proposte per THE ACADEMY",

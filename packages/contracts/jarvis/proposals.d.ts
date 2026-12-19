@@ -21,6 +21,8 @@ export interface WorldProposalPayload {
   unsupported: string[];
   /** Sprint 09.5.A · THE BODY: la scheda proposta in forma leggibile (giorni, prescrizioni, esiti dei nomi). Solo presentazione. */
   body?: import("../worlds/world-body.js").BodyDraftView;
+  /** Sprint 09.5.B · missioni di risparmio: saldo prima e dopo ogni operazione (solo presentazione). */
+  savings?: import("../strategy/savings.js").SavingsDraftView;
 }
 
 /** Chi ha costruito la proposta. Il modello non può approvarla, qualunque sia l'origine. */

@@ -103,6 +103,29 @@ Nessuna migrazione, nessuna dipendenza nuova. Masterprompt approvato da Raffaele
   - JARVIS non modifica schede già salvate: si modificano in Schede.
   - La missione collegata vale per schede settimanali con giorno della settimana su ogni giorno; le fasi progressive diventano una sola serie per sessione.
 
+### Sprint 09.5.B · Missioni di risparmio (`8d79580`–`2cfc2bf`, branch `claude/sprint-09-5-b-risparmio` su `dev` a `ea67cc5`)
+
+Migrazione additiva `0033_savings_missions` (34 migrazioni `0000`–`0033`), nessuna dipendenza nuova. Il lavoro era stato iniziato da Antigravity, che aveva scritto il solo SQL della 0033 (`39f9801`). Decisioni approvate da Raffaele: una missione ha un solo risparmio, in qualunque mondo; raggiungere la cifra propone il completamento senza applicarlo; si può superare l'obiettivo; i versamenti automatici ricorrenti restano fuori.
+
+**Verificata**
+
+- **Registro dei versamenti.** La posizione `savings` del Centro Economico resta l'unica fonte e si collega alla missione (`economic_positions.task_id`). Con un registro il saldo deriva da saldo iniziale, versamenti e prelievi attivi; un vincolo del database impedisce saldi diversi dal registro. Correzioni e storni restano nello storico con il valore precedente. Ogni scrittura controlla la versione della posizione (`409 VERSION`). Prelievi oltre il saldo rifiutati (`OVERDRAW`).
+- **Nessun doppio conteggio.** Un versamento può indicare l'entrata effettiva da cui proviene: l'entrata non cambia, la somma dei versamenti collegati non può superarla (`SOURCE`) e non può poi essere ridotta o annullata sotto quella quota. L'accantonato del Centro Economico è lo stesso numero della vista Risparmi.
+- **API.** `GET /savings`, `/savings/sources`, `/savings/mission/:taskId`, `/savings/:id/contributions`; scritture per collegare, modificare, scollegare, versare o prelevare, correggere, stornare. `GET /missions/focus` aggiunge `savings` con una sola query, senza cambiare l'ordine 09.2.
+- **Interfaccia.** «Obiettivo economico» (`savings/SavingsGoal.tsx`) uguale in Dossier, scheda dei mondi e THE BRIEFCASE: «150 / 1.000 € · 15%», cifra mancante, scadenza, ritmo necessario, «+ Versamento», prelievo, storico con «Corretto il … da 150 € a 120 €», «Obiettivo raggiunto» con «Completa la missione». Nuova vista «Risparmi» in Carriera & Finanze con le missioni di tutti i mondi e il totale. Centro Economico: collegamento alla missione e saldo in sola lettura. Home, pannello Missioni e lista dei mondi mostrano gli euro separati dai passi.
+- **JARVIS.** Legge risparmi e storico; prepara versamenti, prelievi, correzioni e missioni di risparmio. La bozza mostra importo, data e saldo prima e dopo; nulla è scritto prima della conferma, e una doppia conferma scrive una sola riga. Nuovo permesso `propose.economy`, negato per impostazione nel personale. È un'eccezione dichiarata alla regola del 06.5: riguarda solo i versamenti, mai pagamenti, entrate o uscite.
+- **Verifiche (19 dicembre 2026, PostgreSQL 18 su loopback, solo database `audit*`, simulatore).** `pnpm verify:migrations` (34 migrazioni, percorso P da 0032 con risparmi manuali e permessi conservati), lint, typecheck, `check:infra` (`23/23` API e `7/7` Web), build. API: 422 test in 64 file, eseguiti in quattro parti su database separati; i file che chiedono un nome di database preciso sono stati rieseguiti su quello (21 file, 81 test). Nessun fallimento residuo. Web `274/274` (38 file).
+- **Collaudo nel browser.** `savings-missions.mjs`: 8 passi su 8 a 1440×900 e 390×844, nessun errore in console né contenuto tagliato. `jarvis-mission-drafts.mjs`: 17 passi su 17, dopo aver aggiornato un selettore superato dal 09.2.
+
+**Implementata ma non verificata**
+
+- Account ChatGPT reale (09.6), telefono reale, lettore di schermo, dati personali.
+
+**Limiti**
+
+- Il database personale richiede un backup e poi `pnpm db:migrate` per la 0033.
+- `mission-projections.mjs` attende ancora la disposizione precedente al 09.0 e `briefcase-world.mjs` quella precedente al nuovo THE BRIEFCASE: non rieseguiti.
+
 ## Sprint 08 · Consolle continua, bozze e Missioni · 19 dicembre 2026
 
 Il checkpoint `984660a` segue la PR #9 (`3f944f9`). La superficie centrale di JARVIS conserva le chat aperte e separa le bozze per conversazione e account. La chiusura di una scheda conserva la cronologia. Le bozze di missione introdotte in `dfeaf80` si possono rivedere prima della conferma. La lista Missioni offre ricerca e creazione rapida con il solo titolo. Il mondo si può assegnare dal Dossier. Il Dock distingue JARVIS da Connessioni.

@@ -7,7 +7,7 @@ import { worldForArea, worldHref } from "../worlds/registry";
 import type { Sector } from "./sectors";
 import type { FocusLoad } from "./CommandCenter";
 import { useCompactHome } from "./useCompactHome";
-import { focusSentence, focusStep, mainMissions, reasonLabel } from "../missions/focusLabels";
+import { focusSentence, focusStep, mainMissions, reasonLabel, savingsLabel } from "../missions/focusLabels";
 
 const entryHref = (sector: Sector) => {
   const world = worldForArea(sector.id);
@@ -236,7 +236,7 @@ function Satellite({ sector, index, expanded, placement, selected, compact, focu
               <span className="satellite__count">{worldNote(focus, world)}</span>
               {top && <>
                 <span className="satellite__mission">{top.title}</span>
-                <span className="satellite__why">{reasonLabel(top.lead.reason, focus.data?.today)}{step && <span className="satellite__step">{top.lead.isStep ? ": " : " · "}{step.title}</span>}</span>
+                <span className="satellite__why">{savingsLabel(top) && `${savingsLabel(top)} · `}{reasonLabel(top.lead.reason, focus.data?.today)}{step && <span className="satellite__step">{top.lead.isStep ? ": " : " · "}{step.title}</span>}</span>
               </>}
             </span>
             <span className="satellite__action">Entra nel mondo</span>

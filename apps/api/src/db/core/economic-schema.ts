@@ -19,12 +19,17 @@ export const economicPositions = thePlan.table("economic_positions", {
   cents: cents("cents"), targetCents: cents("target_cents"), due: date(), datePrecision: text("date_precision").notNull(),
   initialCents: cents("initial_cents"), monthlyCents: cents("monthly_cents"), firstDue: date("first_due"),
   nominalBps: integer("nominal_bps"), aprBps: integer("apr_bps"), feesCents: cents("fees_cents"),
+  // Sprint 09.5.B · missione di risparmio collegata; opening_cents presente = il saldo deriva dal registro dei versamenti.
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }), openingCents: cents("opening_cents"),
 }, (t) => [
   check("economic_position_kind", sql`${t.kind} in ('debt','receivable','savings','reserve')`),
   check("economic_position_precision", sql`${t.datePrecision} in ('exact','indicative')`),
   check("economic_position_amounts", sql`${t.cents} >= 0 and ${t.cents} <= 100000000000 and ${t.targetCents} >= 0 and ${t.targetCents} <= 100000000000`),
   check("economic_position_goal_scope", sql`${t.goalId} is null or ${t.kind} in ('savings','reserve')`),
   uniqueIndex("economic_position_goal").on(t.goalId),
+  uniqueIndex("economic_position_task").on(t.taskId),
+  check("economic_position_task_scope", sql`${t.taskId} is null or ${t.kind} = 'savings'`),
+  check("economic_position_ledger", sql`${t.openingCents} is null or (${t.kind} = 'savings' and ${t.cents} is not null and ${t.openingCents} between 0 and 100000000000)`),
 ]);
 
 export const economicEntries = thePlan.table("economic_entries", {
@@ -50,6 +55,33 @@ export const economicEntries = thePlan.table("economic_entries", {
   index("economic_entry_date").on(t.day),
   index("economic_entry_account").on(t.accountId, t.day),
   uniqueIndex("economic_entry_override").on(t.sourceId, t.occurrenceDay),
+]);
+
+/**
+ * Sprint 09.5.B · versamenti e prelievi effettivi di una posizione di risparmio. Non sono movimenti economici.
+ * Le righe non si cancellano: una correzione lascia la vecchia («corrected») e ne aggiunge una nuova con replaces_id.
+ * I trigger della 0033 garantiscono saldo = apertura + versamenti − prelievi e quote entro l'entrata d'origine.
+ */
+export const savingsContributions = thePlan.table("savings_contributions", {
+  id: uuid().defaultRandom().primaryKey(),
+  positionId: uuid("position_id").notNull().references(() => economicPositions.id),
+  kind: text().notNull(), cents: cents("cents").notNull(), day: date().notNull(), note: text().notNull().default(""),
+  sourceEntryId: uuid("source_entry_id").references(() => economicEntries.id),
+  state: text().notNull().default("active"),
+  replacesId: uuid("replaces_id").references((): AnyPgColumn => savingsContributions.id),
+  version: integer().notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+}, (t) => [
+  check("savings_contribution_kind", sql`${t.kind} in ('deposit','withdrawal')`),
+  check("savings_contribution_amount", sql`${t.cents} between 1 and 100000000000`),
+  check("savings_contribution_state", sql`${t.state} in ('active','corrected','reversed') and (${t.state} = 'active') = (${t.voidedAt} is null)`),
+  check("savings_contribution_source", sql`${t.sourceEntryId} is null or ${t.kind} = 'deposit'`),
+  check("savings_contribution_note", sql`length(${t.note}) <= 500`),
+  check("savings_contribution_not_self", sql`${t.replacesId} is distinct from ${t.id}`),
+  index("savings_contribution_position").on(t.positionId, t.day, t.createdAt),
+  index("savings_contribution_source_entry").on(t.sourceEntryId),
+  uniqueIndex("savings_contribution_replaces").on(t.replacesId),
 ]);
 
 export const economicRevisions = thePlan.table("economic_revisions", {

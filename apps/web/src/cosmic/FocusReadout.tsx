@@ -3,7 +3,7 @@ import type { FocusLoad } from "./CommandCenter";
 import type { Commitment } from "./preview";
 import { clock } from "../temporal/dates";
 import { MISSION_PRIORITY_LABELS } from "../missions/missionHierarchy";
-import { focusSentence, focusStep, mainMissions, openSteps, reasonLabel, shortReasonLabel, stateLabel, worldsLabel } from "../missions/focusLabels";
+import { focusSentence, focusStep, mainMissions, openSteps, reasonLabel, savingsLabel, shortReasonLabel, stateLabel, worldsLabel } from "../missions/focusLabels";
 import { projectionHref } from "../missions/navigationContext";
 import "./focus-home.css";
 
@@ -26,7 +26,8 @@ function Commitments({ items, error, limit }: { items: Commitment[]; error: bool
 function Weight({ mission, world }: { mission: FocusMission; world: boolean }) {
   const { lead } = mission;
   const state = stateLabel(lead.status, lead.inProgress);
-  return <><span data-priority={lead.priority} className="focus-priority">{MISSION_PRIORITY_LABELS[lead.priority]}</span>
+  const savings = savingsLabel(mission);
+  return <>{savings && <span className="focus-savings">{savings} · </span>}<span data-priority={lead.priority} className="focus-priority">{MISSION_PRIORITY_LABELS[lead.priority]}</span>
     {state && <> · {state}</>}{world && <> · {worldsLabel(mission.areaIds)}</>}</>;
 }
 
@@ -63,7 +64,7 @@ export function FocusReadout({ view, focus, commitments, calendarError, compact,
     <p>{data.counts.main === 1 ? "principale" : "principali"}{!compact && <span className="focus-more"> · {openSteps(data.counts.openSteps)}</span>}</p>
     {!compact && todayEmpty && <p className="focus-more">Niente in programma oggi</p>}
     {!compact && <ul>{data.top.slice(0, 2).map((mission) => <li key={mission.id}><span>{mission.title}</span>
-      <small>{focusSentence(mission, data.today)}</small></li>)}</ul>}
+      <small>{[savingsLabel(mission), focusSentence(mission, data.today)].filter(Boolean).join(" · ")}</small></li>)}</ul>}
     {stale}</>;
 }
 
@@ -93,6 +94,6 @@ export function FocusCard({ view, focus, commitments, calendarError }: Props) {
   return <aside className="focus-card" aria-label={mainMissions(data.counts.main)}>
     <span className="focus-card__note">{openSteps(data.counts.openSteps)}</span>
     {data.top.slice(0, 2).map((item) => <div key={item.id}><MissionLink id={item.id}>{item.title}</MissionLink>
-      <span className="focus-card__note">{focusSentence(item, data.today)}</span></div>)}
+      <span className="focus-card__note">{[savingsLabel(item), focusSentence(item, data.today)].filter(Boolean).join(" · ")}</span></div>)}
   </aside>;
 }

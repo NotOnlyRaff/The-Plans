@@ -1,4 +1,5 @@
 import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
+import { projectionHref } from "../missions/navigationContext";
 import { worldHref, worlds } from "../worlds/registry";
 
 /**
@@ -11,8 +12,12 @@ export const unmatchedPrefix = "Esercizio non trovato nel catalogo: ";
 /** Sprint 09.5.A · prefisso di un nome con più esercizi possibili (la scheda lo mostra fra «Da scegliere»). */
 export const ambiguousPrefix = "Esercizio da scegliere: ";
 
+/** Sprint 09.5.B · le bozze di risparmio riguardano le missioni di ogni mondo: usano il motore dei mondi senza esserlo. */
+export const savingsWorld = "savings";
+
 export function worldTitle(worldId: string | null | undefined) {
   if (!worldId) return "Mondo";
+  if (worldId === savingsWorld) return "Risparmi";
   return worlds.find((world) => world.id === worldId)?.title ?? worldId;
 }
 
@@ -43,6 +48,9 @@ const bodyLinks: Record<string, { label: string; path: (id: string) => string; q
 export function recordLinks(proposal: Pick<JarvisProposal, "result" | "world">): WorldRecordLink[] {
   const written = proposal.result?.world;
   if (!written) return [];
+  if (written.worldId === savingsWorld) {
+    return written.records.filter((record) => record.op === "mission").map(({ id }) => ({ id, label: "Apri la missione", href: projectionHref(id) }));
+  }
   const links: WorldRecordLink[] = [];
   for (const record of written.records) {
     const known = written.worldId === "body" ? bodyLinks[record.op] : undefined;

@@ -13,6 +13,8 @@ export interface WorldProposalHandler {
   worldId: string;
   /** Permission required to create and to confirm (re-checked at confirmation). */
   permission: AgentPermissionKey;
+  /** Sprint 09.5.B · facoltativo: altri permessi richiesti da queste operazioni, ricontrollati alla conferma. */
+  permissionsFor?(operations: WorldProposalPayload["operations"]): AgentPermissionKey[];
   /** Validates and normalises raw operations (closed schema: unknown fields are rejected). Throws on invalid input. */
   parse(operations: unknown): WorldProposalPayload["operations"];
   /** Reads current data: preview lines, conflicts (stale versions, missing records) and the data categories really involved. */
@@ -23,7 +25,7 @@ export interface WorldProposalHandler {
    */
   resolve?(db: WorldDb, operations: unknown, unsupported: string[]): Promise<{ operations: unknown; unsupported: string[]; detail?: unknown }>;
   /** Sprint 09.5.A · facoltativo: descrizione leggibile salvata nel payload (solo presentazione, es. `body`). */
-  describe?(db: WorldDb, operations: WorldProposalPayload["operations"], detail: unknown): Promise<Partial<Pick<WorldProposalPayload, "body">>>;
+  describe?(db: WorldDb, operations: WorldProposalPayload["operations"], detail: unknown): Promise<Partial<Pick<WorldProposalPayload, "body" | "savings">>>;
   /** Sprint 09.5.A · facoltativo: che cosa è cambiato fra due revisioni, in italiano. */
   diff?(before: WorldProposalPayload, after: WorldProposalPayload): { added: string[]; removed: string[]; renamed: { from: string; to: string }[]; changed: string[]; summary: string } | null;
   /** Applies inside the confirmation transaction, with the world's canonical services. Must throw (never partially write) on conflict. */

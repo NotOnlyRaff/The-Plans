@@ -4,7 +4,8 @@ import { ChevronRight, CircleDashed, Ellipsis, Plus, Repeat, Search, X } from "l
 import { InlineChildComposer, InlinePriorityPill, InlineStatusPill, ParentCompletePrompt } from "../../missions/MissionInlineControls";
 import { isTaskActive, MISSION_PRIORITY_LABELS } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, readPages, RequestError, useMissionData } from "../../missions/missionClient";
-import { focusStep, mainMissions, openSteps, priorityLevel, reasonLabel, scopeLabel, shortDay, stateLabel, worldMeta, worldsLabel } from "../../missions/focusLabels";
+import { savedLabel } from "../../savings/format";
+import { focusSavings, focusStep, mainMissions, openSteps, priorityLevel, reasonLabel, scopeLabel, shortDay, stateLabel, worldMeta, worldsLabel } from "../../missions/focusLabels";
 import { useFocusList, useRomeToday } from "../../missions/useFocus";
 import { QuickMission } from "./QuickMission";
 import { loadPanelView, savePanelView } from "./missionsPanelView";
@@ -297,6 +298,7 @@ export function MissionsPanel({ onOpenMission, returnTo }: { onOpenMission: Open
   function renderMission(mission: FocusMission) {
     const { lead, progress } = mission;
     const step = focusStep(mission);
+    const savings = focusSavings(mission);
     const open = openBranches.has(mission.id);
     const state = stateLabel(lead.status, lead.inProgress);
     const session = progress?.of === "session" || lead.reason.kind === "session-today" || lead.reason.kind === "rescheduled-today";
@@ -334,6 +336,7 @@ export function MissionsPanel({ onOpenMission, returnTo }: { onOpenMission: Open
           <p className="mp-meta">
             <Priority value={lead.priority} />
             {state && <span className="mp-state" data-state={state}><CircleDashed size={13} aria-hidden="true" />{state}</span>}
+            {savings && <span className="mp-progress mp-savings"><i style={{ "--done": `${Math.min(100, savings.percent)}%` } as CSSProperties} aria-hidden="true" /><span className="sr-only">Messi da parte </span>{savedLabel(savings)}</span>}
             {progress && <span className="mp-progress"><i style={{ "--done": `${100 * progress.done / progress.total}%` } as CSSProperties} aria-hidden="true" />{progress.done}/{progress.total} {progress.of === "session" ? "nella seduta" : "passi"}</span>}
           </p>
           {extraMatches.length > 0 && (

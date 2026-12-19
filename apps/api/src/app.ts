@@ -11,6 +11,7 @@ import { registerWorldRoutes } from "./mission/worldRoutes.js";
 import { resetSignalCache } from "./life/signals.js";
 import { registerStrategicRoutes } from "./strategic/routes.js";
 import { registerEconomicRoutes } from "./economic/routes.js";
+import { registerSavingsRoutes } from "./savings/routes.js";
 import { registerAiRoutes } from "./ai/routes.js";
 import type { AiRuntime, AiRuntimeOptions } from "./ai/runtime.js";
 import { configuredOrigins, createLocalRequestGuard } from "./ai/agency/guard.js";
@@ -146,6 +147,7 @@ export function createApp({
     registerWorldRoutes(app, pool);
     registerStrategicRoutes(app, pool);
     registerEconomicRoutes(app, pool);
+    registerSavingsRoutes(app, pool);
     registerAttachmentRoutes(app, pool);
     // Sprint 07 · Personal Worlds: each world owns /world/<id>/* (docs/worlds/sprint-07-parallel-contract.md).
     registerWorldModules(app, pool);
