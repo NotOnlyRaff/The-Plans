@@ -136,9 +136,34 @@ describe("Sprint 09.2 · missioni in primo piano", () => {
     expect(missions[0]).toMatchObject({ id: "chiuso", lead: { taskId: "aperto" } });
   });
 
-  it("una pianificazione passata non diventa una scadenza e un ciclo non perde missioni", () => {
-    const { missions } = read([task("vecchia")], { plans: [{ taskId: "vecchia", date: "2026-12-10", endDate: null, time: null }] })();
-    expect(missions[0]).toMatchObject({ band: "other", lead: { reason: { kind: "planned-past", date: "2026-12-10" } } });
+  const plan = (taskId: string, date: string) => ({ taskId, date, endDate: null, time: null });
+
+  it("una pianificazione passata senza scadenza è un arretrato di oggi, distinto da scaduta", () => {
+    const { missions, counts } = read([
+      task("prevista-oggi"), task("non-svolta"), task("scaduta-stesso-giorno", { dueDate: "2026-12-14" }), task("scaduta-dopo", { dueDate: "2026-12-16" }),
+      task("alta-oggi", { priority: "HIGH", dueDate: today }), task("padre"), task("passo-non-svolto", { parentId: "padre", priority: "LOW" }),
+    ], { plans: [plan("prevista-oggi", today), plan("non-svolta", "2026-12-14"), plan("passo-non-svolto", "2026-12-10")] })();
+    expect(missions.map((mission) => mission.id)).toEqual(["alta-oggi", "scaduta-stesso-giorno", "non-svolta", "scaduta-dopo", "prevista-oggi", "padre"]);
+    expect(missions[2]).toMatchObject({ band: "today", lead: { reason: { kind: "planned-past", date: "2026-12-14" } } });
+    expect(missions[5]).toMatchObject({ band: "today", lead: { taskId: "passo-non-svolto", reason: { kind: "planned-past", date: "2026-12-10" } } });
+    expect(counts).toEqual({ main: 6, openSteps: 1, mainToday: 6 });
+  });
+
+  it("una scadenza o una nuova data prevalgono sulla pianificazione passata", () => {
+    const { missions, counts } = read([task("con-scadenza", { dueDate: "2026-12-28" }), task("ripianificata")],
+      { plans: [plan("con-scadenza", "2026-12-14"), plan("ripianificata", "2026-12-14"), plan("ripianificata", "2026-12-22")] })();
+    expect(missions.map((mission) => [mission.id, mission.band, mission.lead.reason.kind])).toEqual([["ripianificata", "other", "planned-later"], ["con-scadenza", "other", "due-later"]]);
+    expect(counts.mainToday).toBe(0);
+  });
+
+  it("le serie e i loro passi non diventano arretrati: lo storico torna operativo solo con Ripianifica", () => {
+    const { missions, counts } = read([task("serie"), task("passo", { parentId: "serie" })],
+      { seriesIds: ["serie"], plans: [plan("serie", "2026-12-14"), plan("passo", "2026-12-14")] })();
+    expect(missions[0]).toMatchObject({ id: "serie", band: "other", lead: { taskId: "serie", reason: { kind: "undated" } } });
+    expect(counts).toEqual({ main: 1, openSteps: 0, mainToday: 0 });
+  });
+
+  it("un ciclo non perde missioni", () => {
     expect(read([task("x", { parentId: "y" }), task("y", { parentId: "x" })])().counts).toEqual({ main: 1, openSteps: 1, mainToday: 0 });
   });
 });

@@ -53,6 +53,21 @@ describe.skipIf(!url)("Sprint 09.2 · missioni in primo piano su PostgreSQL", ()
     expect(page.items[0]).toMatchObject({ id: ids.portfolio, matches: [{ taskId: ids["portfolio.3"] }] });
   });
 
+  it("pianificata per un giorno passato e non svolta entra in oggi; una nuova data la toglie", async () => {
+    const past = shiftDay(today, -5);
+    const late = await call("POST", "/tasks", { title: "Sistemare l’archivio", areaId: "lavoro", priority: "HIGH", scheduledOn: past }) as TaskSummary;
+    const entry = async () => (await focus()).items.find((item) => item.id === late.id);
+    const page = await focus();
+    expect(page.counts).toEqual({ main: 10, openSteps: 15, mainToday: 8 });
+    // Stessa priorità e stesso giorno: il vincolo scaduto precede l'intenzione non svolta, che precede la scadenza di oggi.
+    expect(page.items.slice(3, 6).map((item) => item.id)).toEqual([ids.document, late.id, ids.accountant]);
+    expect(await entry()).toMatchObject({ band: "today", lead: { reason: { kind: "planned-past", date: past } } });
+    await call("PATCH", `/tasks/${late.id}`, { scheduledOn: shiftDay(today, 1) });
+    expect(await entry()).toMatchObject({ band: "other", lead: { reason: { kind: "planned-later", date: shiftDay(today, 1) } } });
+    await call("PATCH", `/tasks/${late.id}`, { status: "COMPLETED" });
+    expect((await focus()).counts).toEqual({ main: 9, openSteps: 15, mainToday: 7 });
+  });
+
   it("chiudere la seduta la toglie da oggi senza duplicare la serie; ripianificare lo storico la riporta", async () => {
     await call("PATCH", `/tasks/${ids.legs}/occurrences/${today}`, { status: "completed" });
     let page = await focus();

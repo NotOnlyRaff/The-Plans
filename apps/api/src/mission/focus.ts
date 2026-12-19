@@ -7,6 +7,10 @@ import type {
  *
  * Ordine: fascia di oggi → priorità del candidato → In corso → data più vecchia → scadenza prima di seduta prima di
  * pianificazione → orario → creazione della principale → id. Le ultime due chiavi rendono l'ordine totale.
+ *
+ * Una missione pianificata per un giorno passato, aperta e senza scadenza né altre date future, è un arretrato di oggi
+ * distinto da «scaduta» ("planned-past"). Non vale per le serie e i loro passi: una seduta passata torna operativa
+ * soltanto con Ripianifica.
  */
 export interface FocusTask {
   id: string;
@@ -51,10 +55,10 @@ export interface FocusScope { areaId?: string | null; q?: string }
 
 const priorityRank: Record<TaskPriority, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 const reasonRank: Record<FocusReasonKind, number> = {
-  overdue: 0, "due-today": 1, "rescheduled-today": 2, "session-today": 3, "planned-today": 4,
-  "due-later": 5, "session-later": 6, "planned-later": 7, "planned-past": 8, undated: 9,
+  overdue: 0, "due-today": 1, "rescheduled-today": 2, "session-today": 3, "planned-today": 4, "planned-past": 5,
+  "due-later": 6, "session-later": 7, "planned-later": 8, undated: 9,
 };
-const todayKinds = new Set<FocusReasonKind>(["overdue", "due-today", "rescheduled-today", "session-today", "planned-today"]);
+const todayKinds = new Set<FocusReasonKind>(["overdue", "due-today", "rescheduled-today", "session-today", "planned-today", "planned-past"]);
 
 const isOpen = (task: FocusTask) => task.status !== "COMPLETED" && task.status !== "CANCELLED";
 const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -108,7 +112,7 @@ export function createFocus(input: FocusInput) {
     if (!sessions.has(session.taskId)) sessions.set(session.taskId, session);
   }
 
-  function reasonOf(task: FocusTask): { reason: FocusReason; session?: FocusSession } {
+  function reasonOf(task: FocusTask, inSeries: boolean): { reason: FocusReason; session?: FocusSession } {
     const found: { reason: FocusReason; session?: FocusSession }[] = [];
     if (task.dueDate) {
       const kind = task.dueDate < today ? "overdue" : task.dueDate === today ? "due-today" : "due-later";
@@ -125,10 +129,11 @@ export function createFocus(input: FocusInput) {
     if (next) found.push({ reason: { kind: "session-later", date: next.date, time: next.time, occurrenceKey: next.key, originalDate: next.originalDate } });
     for (const plan of plans.get(task.id) ?? []) {
       if (plan.date <= today && (plan.endDate ?? plan.date) >= today) found.push({ reason: { kind: "planned-today", date: today, time: plan.date === today ? plan.time : null } });
-      else found.push({ reason: { kind: plan.date > today ? "planned-later" : "planned-past", date: plan.date, time: plan.time } });
+      else if (plan.date > today) found.push({ reason: { kind: "planned-later", date: plan.date, time: plan.time } });
+      else if (!inSeries) found.push({ reason: { kind: "planned-past", date: plan.date, time: plan.time } });
     }
-    // Una data passata di pianificazione spiega la missione solo se non esiste altro: non è una scadenza.
-    const rank = (kind: FocusReasonKind) => (todayKinds.has(kind) ? 0 : kind === "planned-past" ? 2 : 1);
+    // La pianificazione passata spiega la missione solo se non esiste altro: una scadenza o una nuova data prevalgono.
+    const rank = (kind: FocusReasonKind) => (kind === "planned-past" ? 2 : todayKinds.has(kind) ? 0 : 1);
     found.sort((a, b) => rank(a.reason.kind) - rank(b.reason.kind) || compareReason(a.reason, b.reason));
     return found[0] ?? { reason: { kind: "undated", date: null, time: null } };
   }
@@ -174,7 +179,7 @@ export function createFocus(input: FocusInput) {
     let openSteps = 0;
     for (const node of scoped) {
       if (!isOpen(node.task)) continue;
-      const { reason, session } = reasonOf(node.task);
+      const { reason, session } = reasonOf(node.task, node.template || series.has(node.task.id));
       const relevant = todayKinds.has(reason.kind);
       if (node.task !== root && (!node.template || relevant || sessionSteps.has(node.task.id))) openSteps += 1;
       if (node.template && !relevant) continue;

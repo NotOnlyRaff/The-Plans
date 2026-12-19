@@ -7,11 +7,13 @@ import type { TaskPriority, TaskStatus } from "./missions.js";
  * - passo: ogni missione aperta sotto una principale, a qualunque livello. I passi di una serie contano solo se
  *   appartengono alla seduta di oggi ancora da finire (o se hanno una scadenza propria rilevante oggi);
  * - oggi: giorno civile Europe/Rome;
+ * - "planned-past": arretrato di oggi, pianificato per un giorno passato e senza scadenza. Si presenta come
+ *   «Pianificata il 14 dic, non svolta», mai come scadenza o «Scaduta»;
  * - priorità effettiva: quella del candidato che spiega il posto, mai una combinazione di missioni diverse.
  */
 export type FocusReasonKind =
-  | "overdue" | "due-today" | "rescheduled-today" | "session-today" | "planned-today"
-  | "due-later" | "session-later" | "planned-later" | "planned-past" | "undated";
+  | "overdue" | "due-today" | "rescheduled-today" | "session-today" | "planned-today" | "planned-past"
+  | "due-later" | "session-later" | "planned-later" | "undated";
 
 export interface FocusReason {
   kind: FocusReasonKind;
