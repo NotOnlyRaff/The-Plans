@@ -1,8 +1,8 @@
 import type { TemporalInput } from "@the-plan/contracts";
 import type { Queryable } from "./db.js";
 import { MissionError, writeAudit } from "./db.js";
-import { getRuleState, getSegments, listExceptions, listOccurrences, patchOccurrence } from "./recurrenceRoutes.js";
-import { findSeriesOccurrence, occurrenceKey, romeDate, romeOccurrenceInstant, previousDay } from "./recurrence.js";
+import { getRuleState, getSegments, listActiveChildSteps, listExceptions, listOccurrences, listStoredStepsForKeys, patchOccurrence } from "./recurrenceRoutes.js";
+import { expandSeries, findSeriesOccurrence, occurrenceKey, romeDate, romeOccurrenceInstant, previousDay } from "./recurrence.js";
 import { dateValue, instantValue } from "./validation.js";
 
 const nextDay=(date:string)=>{const d=new Date(date+"T12:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);};
@@ -25,7 +25,10 @@ export const temporalColumns = `b.id,b.task_id as "taskId",b.starts_at as "start
  b.scheduled_date::text as date,b.end_date::text as "endDate",b.all_day as "allDay",
  b.flexibility,b.status,b.version,b.origin`;
 
-export async function calendarRows(db: Queryable, start: string, end: string, area: string | null, taskId: string | null = null) {
+/** Sprint 09.3 · `sessions` aggiunge a ogni seduta stato e progresso della singola data (come il Dossier); `now` fissa l'orologio. */
+export interface CalendarOptions { now?: Date; sessions?: boolean }
+
+export async function calendarRows(db: Queryable, start: string, end: string, area: string | null, taskId: string | null = null, options: CalendarOptions = {}) {
   const overlap = `((b.starts_at < $2::timestamptz and coalesce(b.ends_at,b.starts_at + interval '1 minute') > $1::timestamptz)
     or (b.scheduled_date <= (($2::timestamptz-interval '1 microsecond') at time zone 'Europe/Rome')::date
       and coalesce(b.end_date,b.scheduled_date) >= ($1::timestamptz at time zone 'Europe/Rome')::date))`;
@@ -35,7 +38,7 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
   const lastDay=end.length===10?previousDay(end):romeDate(new Date(Date.parse(end)-1));
   const untilDay=nextDay(lastDay);
   const blocks = await db.query(`with membership as (${membership}) select ${temporalColumns},
-    b.occurrence_key as "occurrenceKey",t.title as "taskTitle",t.status as "taskStatus",t.area_id as "areaId"
+    b.occurrence_key as "occurrenceKey",t.title as "taskTitle",t.status as "taskStatus",t.area_id as "areaId",t.estimated_minutes as "estimatedMinutes"
     from the_plan.schedule_blocks b join the_plan.tasks t on t.id=b.task_id
     where ${overlap} and b.status <> 'CANCELLED' and t.deleted_at is null
     and ($3::text is null or exists(select 1 from membership m where m.id=t.id and m.area_id=$3))
@@ -57,11 +60,15 @@ export async function calendarRows(db: Queryable, start: string, end: string, ar
     order by t.id`, [fromDay,area,taskId,untilDay]);
   const occurrences = [];
   // Sprint 06.0 · una missione annullata non genera impegni futuri; storico e sessioni già pianificate restano.
-  const today=romeDate(new Date());
+  const now=options.now??new Date();
+  const today=romeDate(now);
   const cancelled=new Set(rules.rows.filter(t=>t.status==="CANCELLED").map(t=>t.id));
   for (const t of rules.rows) {
     const state = await getRuleState(db,t.id);
-    const seeds = listOccurrences(await getSegments(db,t.id,state),await listExceptions(db,t.id,fromDay,lastDay),fromDay,lastDay);
+    const segments=await getSegments(db,t.id,state),exceptions=await listExceptions(db,t.id,fromDay,lastDay);
+    const hydration=options.sessions?{liveChildren:await listActiveChildSteps(db,t.id),
+      storedStepsByKey:await listStoredStepsForKeys(db,t.id,[...new Set([...expandSeries(segments,fromDay,lastDay).map(s=>s.key),...exceptions.map(e=>e.key)])])}:undefined;
+    const seeds = listOccurrences(segments,exceptions,fromDay,lastDay,now,hydration).map(({steps:_steps,...entry})=>entry);
     for (const entry of seeds) if (!(cancelled.has(t.id)&&entry.status==="pending"&&(entry.scheduledDate??entry.windowEnd!)>=today) && (entry.scheduledDate??entry.windowStart!)<untilDay) occurrences.push({...entry,taskId:t.id,taskTitle:t.title,areaId:t.area_id,estimatedMinutes:t.estimated_minutes});
   }
   const deadlines = await db.query(`with membership as (${membership}) select t.id,t.title,t.area_id as "areaId",

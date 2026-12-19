@@ -26,6 +26,8 @@ export interface ScheduleBlock extends TemporalInput {
   taskTitle: string;
   taskStatus?: string;
   areaId: string | null;
+  /** Sprint 09.3 · stima della missione collegata, per non contarla due volte accanto al blocco. */
+  estimatedMinutes?: number | null;
   version: number;
 }
 export interface CalendarEvent extends TemporalInput {
@@ -35,6 +37,8 @@ export interface CalendarEvent extends TemporalInput {
   projectId: string | null;
   version: number;
 }
+/** `GET /calendar?from&to`: `from` incluso, `to` escluso (giorni civili Europe/Rome o istanti).
+ * Con `sessions=1` ogni seduta porta `sessionState`, `stepCount`, `completedStepCount` della propria data; `asOf` fissa l'orologio. */
 export interface CalendarRange {
   blocks: ScheduleBlock[];
   events: CalendarEvent[];

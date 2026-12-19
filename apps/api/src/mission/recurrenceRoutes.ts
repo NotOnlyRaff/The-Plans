@@ -38,14 +38,14 @@ type ExceptionRow = Omit<OccurrenceException, "completedAt" | "rescheduledAt"> &
   rescheduledAt: Date | null;
 };
 
-interface ActiveChildStep {
+export interface ActiveChildStep {
   id: string;
   title: string;
   sortOrder: number;
   createdDate: string;
 }
 
-interface StoredOccurrenceStepRow {
+export interface StoredOccurrenceStepRow {
   occurrenceKey: string;
   stepTaskId: string;
   stepTitle: string;
@@ -225,7 +225,7 @@ async function writeException(db: Queryable, taskId: string, item: OccurrenceExc
   return rows[0]!.version;
 }
 
-async function listActiveChildSteps(db: Queryable, taskId: string): Promise<ActiveChildStep[]> {
+export async function listActiveChildSteps(db: Queryable, taskId: string): Promise<ActiveChildStep[]> {
   const { rows } = await db.query<ActiveChildStep>(
     `SELECT id, title, sort_order AS "sortOrder", (created_at AT TIME ZONE 'Europe/Rome')::date::text AS "createdDate"
       FROM the_plan.tasks
@@ -236,7 +236,7 @@ async function listActiveChildSteps(db: Queryable, taskId: string): Promise<Acti
   return rows;
 }
 
-async function listStoredStepsForKeys(db: Queryable, taskId: string, keys: readonly string[]) {
+export async function listStoredStepsForKeys(db: Queryable, taskId: string, keys: readonly string[]) {
   if (!keys.length) return new Map<string, StoredOccurrenceStepRow[]>();
   const { rows } = await db.query<StoredOccurrenceStepRow>(
     `SELECT occurrence_key AS "occurrenceKey", step_task_id AS "stepTaskId", step_title AS "stepTitle",

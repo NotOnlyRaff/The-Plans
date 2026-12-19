@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { MissionError, missionFailure, missionTransaction, writeAudit } from "./db.js";
-import { areaIds, choice, intValue, objectValue, uuidValue } from "./validation.js";
+import { areaIds, choice, instantValue, intValue, objectValue, uuidValue } from "./validation.js";
 import { calendarBounds, calendarRows, temporalColumns, writeTemporal } from "./temporalStore.js";
 import { patchOccurrence } from "./recurrenceRoutes.js";
 import { findTask } from "./taskRead.js";
@@ -29,10 +29,13 @@ export function registerTemporalRoutes(app: FastifyInstance, pool: Pool) {
       return reply.code(201).send(result);
     } catch(e) {return missionFailure(reply,e);}
   });
-  app.get<{ Querystring: {from?: string;to?: string;areaId?: string;taskId?: string} }>("/calendar",async(req,reply)=>{
+  // `to` è escluso: from=2026-12-31&to=2027-01-07 legge sette giorni civili in Europe/Rome.
+  app.get<{ Querystring: {from?: string;to?: string;areaId?: string;taskId?: string;sessions?: string;asOf?: string} }>("/calendar",async(req,reply)=>{
     try {
       const {start,end}=calendarBounds(req.query.from,req.query.to);
-      return await missionTransaction(pool,db=>calendarRows(db,start,end,req.query.areaId?choice(req.query.areaId,areaIds,"area"):null,req.query.taskId ? uuidValue(req.query.taskId):null));
+      const now=req.query.asOf===undefined ? undefined : new Date(instantValue(req.query.asOf));
+      const sessions=req.query.sessions==="1"||req.query.sessions==="true";
+      return await missionTransaction(pool,db=>calendarRows(db,start,end,req.query.areaId?choice(req.query.areaId,areaIds,"area"):null,req.query.taskId ? uuidValue(req.query.taskId):null,{now,sessions}));
     } catch(e) { return missionFailure(reply,e); }
   });
   for (const [path,event] of [["/schedule-blocks",false],["/calendar-events",true]] as const) {
