@@ -69,9 +69,10 @@ describe("Sprint 09.5.A · scheda THE BODY nella chat", () => {
   });
 
   it("dopo il salvataggio: scheda, missione ed esercizio personale con i loro percorsi", () => {
-    const result = { operationId: "op", appliedAt: "2026-12-19T10:00:00.000Z", refs: {}, created: [], updated: [], dependencies: [], checklistItems: [], schedules: [],
+    const result = { operationId: "op", appliedAt: "2026-12-19T10:00:00.000Z", refs: {}, created: [], updated: [], dependencies: [], checklistItems: [], schedules: [], undo: "not_supported" as const,
       world: { worldId: "body", records: [{ op: "createExercise", id: "u-1" }, { op: "createProgram", id: "p-1" }, { op: "linkMission", id: "t-1" }] } };
-    expect(recordLinks({ ...base, status: "applied", result }).map((link) => [link.label, link.href])).toEqual([
+    const applied: JarvisProposal = { ...base, status: "applied", result };
+    expect(recordLinks(applied).map((link) => [link.label, link.href])).toEqual([
       ["Apri la scheda", "#/mondo/body/schede/p-1"], ["Apri la missione", "#/mondo/body/missioni?task=t-1"], ["Apri l'esercizio", "#/mondo/body/esercizi/u-1"],
     ]);
   });
