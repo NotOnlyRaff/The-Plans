@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TaskDetail, TaskInput, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import { changedFields } from "../../missions/conflict";
 import { ConflictPanel } from "../../missions/ConflictPanel";
 import { discardDraft, useDraftForm } from "../../missions/draftGuard";
 import { descendantIdsOf, MISSION_PRIORITY_LABELS, MISSION_STATUS_LABELS, progressOf } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
+import { MissionRecurrencePanel } from "../../missions/MissionRecurrencePanel";
+import { MissionStepsList } from "../../missions/MissionStepsList";
+import { formatCivilDate } from "../../missions/recurrencePreview";
 import { buildMissionPatchPayload, normalizeWebLink, formatLinkLabel } from "../../worlds/shell/WorldMissionSheet";
 import { romeDate, clock } from "../../temporal/dates";
 import { sectors } from "../sectors";
@@ -13,6 +16,7 @@ import "./dossier.css";
 
 interface Props {
   taskId: string;
+  occurrence?: { key: string; tick: number };
   onTitle: (id: string, title: string) => void;
   onOpenMission: (id: string) => void;
   onDismiss: () => void;
@@ -60,7 +64,7 @@ function draftPatch(form: HTMLFormElement, task: TaskDetail, version: number) {
   return patch;
 }
 
-function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDismiss }: Props & {
+function Editor({ occurrence, task, current, dirty, saved, mark, reset, onOpenMission, onDismiss }: Props & {
   task: TaskDetail; current: TaskDetail; dirty: boolean; saved: boolean; mark: () => void; reset: (saved: boolean) => void;
 }) {
   const path = "/tasks/" + task.id;
@@ -71,7 +75,8 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
   const [trash,setTrash] = useState(false);
   const [advanced,setAdvanced] = useState(false);
   const [done,setDone] = useState(task.status === "COMPLETED");
-  const [step,setStep] = useState("");
+  const [dueVal,setDueVal] = useState(task.dueOn ?? (task.dueAt ? romeDate(new Date(task.dueAt)) : ""));
+  const [schedVal,setSchedVal] = useState(task.scheduledOn ?? (task.startsAt ? romeDate(new Date(task.startsAt)) : ""));
   const form = useRef<HTMLFormElement>(null);
   const override = useRef<number | undefined>(undefined);
   const parent = useMissionData<TaskSummary>(task.parentId ? "/tasks/" + task.parentId : null);
@@ -113,11 +118,14 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
       onDismiss();
     });
   }
-  function addStep() {
-    if (step.trim()) void action(async () => {
-      await mutateMission("/tasks","POST",{ title:step.trim(), parentId:task.id, areaId:task.areaId, projectId:task.projectId });
-      setStep("");
-    });
+  function clearDate(name: "dueOn" | "scheduledOn") {
+    if (name === "dueOn") setDueVal("");
+    else setSchedVal("");
+    const field = form.current?.elements.namedItem(name) as HTMLInputElement | null;
+    if (field) {
+      field.value = "";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
   }
   const timed = (at: string | null) => at ? " · " + clock(at) : "";
   const attach = draft.ref;
@@ -142,21 +150,24 @@ function Editor({ task, current, dirty, saved, mark, reset, onOpenMission, onDis
       </select></label>
       <label>Priorità<select name="priority" defaultValue={task.priority}>{Object.entries(MISSION_PRIORITY_LABELS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <label>Mondo<select name="areaId" defaultValue={task.areaId ?? ""}><option value="">Senza area</option>{sectors.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-      <label>Scadenza{timed(task.dueAt)}<input name="dueOn" type="date" defaultValue={task.dueOn ?? (task.dueAt ? romeDate(new Date(task.dueAt)) : "")} /></label>
-      <label>Giorno pianificato{timed(task.startsAt)}<input name="scheduledOn" type="date" defaultValue={task.scheduledOn ?? (task.startsAt ? romeDate(new Date(task.startsAt)) : "")} /></label>
+      <label>Pianificata per{timed(task.startsAt)}
+        <span className="dos-date-wrap">
+          <input name="scheduledOn" type="date" value={schedVal} onChange={(e) => setSchedVal(e.target.value)} />
+          {schedVal && <button type="button" className="dos-clear-date" aria-label="Rimuovi data pianificata" title="Rimuovi data pianificata" onClick={() => clearDate("scheduledOn")}><X size={14} /></button>}
+        </span>
+      </label>
+      <label>Scadenza{timed(task.dueAt)}
+        <span className="dos-date-wrap">
+          <input name="dueOn" type="date" value={dueVal} onChange={(e) => setDueVal(e.target.value)} />
+          {dueVal && <button type="button" className="dos-clear-date" aria-label="Rimuovi scadenza" title="Rimuovi scadenza" onClick={() => clearDate("dueOn")}><X size={14} /></button>}
+        </span>
+      </label>
     </div>
+    {current.completedAt && <small>Data di completamento · {formatCivilDate(romeDate(new Date(current.completedAt)), { weekday: "short", year: true })}</small>}
     {(task.startsAt || task.dueAt) && <small>Modificando la data rimuovi il relativo orario. Per cambiare l’ora usa l’editor completo.</small>}
-    {current.nextScheduledDate && <small>Prossimo blocco in calendario · {current.nextScheduledDate}</small>}
-    <section><h3>Passi</h3>
-      {current.children.filter(c=>c.status!=="CANCELLED").map(c=><div key={c.id} className="dos-step">
-        <input type="checkbox" checked={c.status==="COMPLETED"} aria-label={c.title} disabled={busy} onChange={()=>void action(()=>mutateMission("/tasks/"+c.id,"PATCH",{ version:c.version, status:c.status==="COMPLETED"?"TODO":"COMPLETED" }))}/>
-        <button type="button" onClick={()=>onOpenMission(c.id)}>{c.title}</button>
-      </div>)}
-      <div className="dos-step"><input placeholder="Aggiungi un passo" aria-label="Nuovo passo" value={step} onChange={e=>setStep(e.target.value)} maxLength={200}
-        onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addStep();}}}/>
-        <button type="button" aria-label="Aggiungi passo" disabled={busy || !step.trim()} onClick={addStep}><Plus size={19}/></button>
-      </div>
-    </section>
+    {current.nextScheduledDate && !current.hasRecurrence && <small>Prossimo blocco in calendario · {current.nextScheduledDate}</small>}
+    <MissionRecurrencePanel task={current} occurrence={occurrence} />
+    <MissionStepsList task={current} areaId={task.areaId} recurring={Boolean(current.hasRecurrence)} onOpenMission={onOpenMission} />
     <label>Descrizione<textarea name="description" rows={3} defaultValue={task.description}/></label>
     <label>Appunti<textarea name="notes" rows={3} defaultValue={task.notes}/></label>
     <label>Link · uno per riga<textarea name="links" rows={2} defaultValue={task.links.join("\n")}/></label>

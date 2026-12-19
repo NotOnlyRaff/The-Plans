@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, primaryKey, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, primaryKey, text, time, timestamp, uuid } from "drizzle-orm/pg-core";
 import { thePlan } from "../namespace.js";
 import { tasks } from "./task-schema.js";
 
@@ -47,6 +47,9 @@ export const recurrenceExceptions = thePlan.table("recurrence_exceptions", {
   version: integer("version").notNull().default(1),
   // Sprint 03.4.3 · set when the user chose to keep this occurrence after a series edit no longer generated it.
   keptAt: timestamp("kept_at", { withTimezone: true }),
+  // Sprint 09.1 · frozen step structure for historical accuracy + explicit reschedule timestamp.
+  stepSnapshot: jsonb("step_snapshot"),
+  rescheduledAt: timestamp("rescheduled_at", { withTimezone: true }),
 }, (table) => [
   primaryKey({ columns: [table.taskId, table.key] }),
   index("recurrence_exceptions_original").on(table.taskId, table.originalDate),
@@ -84,4 +87,23 @@ export const recurrenceRuleSegments = thePlan.table("recurrence_rule_segments", 
   index("recurrence_rule_segments_task").on(table.taskId, table.validUntil),
   check("recurrence_rule_segments_range", sql`${table.validFrom} is null or ${table.validFrom} <= ${table.validUntil}`),
   check("recurrence_rule_segments_kind", sql`${table.kind} in ('once', 'daily', 'weekly', 'monthly', 'weekly-target')`),
+]);
+
+/**
+ * Sprint 09.1 · per-session completion of subtask steps in a recurring series.
+ * Keeps Monday's 3/7 progress independent from Wednesday's 0/7 and preserves step titles/order for history.
+ */
+export const recurrenceOccurrenceSteps = thePlan.table("recurrence_occurrence_steps", {
+  taskId: uuid("task_id").notNull().references(() => recurrenceRules.taskId, { onDelete: "cascade" }),
+  occurrenceKey: text("occurrence_key").notNull(),
+  stepTaskId: uuid("step_task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  stepTitle: text("step_title").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  completed: boolean("completed").notNull().default(false),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ name: "recurrence_occurrence_steps_pk", columns: [table.taskId, table.occurrenceKey, table.stepTaskId] }),
+  index("recurrence_occurrence_steps_occ_idx").on(table.taskId, table.occurrenceKey, table.sortOrder),
+  check("recurrence_occurrence_steps_completion", sql`(${table.completed}) = (${table.completedAt} is not null)`),
 ]);

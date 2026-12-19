@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.8.5 · 19 dicembre 2026
+**Versione:** 1.9.0 · 19 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint del codice:** `dev` a `984660a`, dopo l’integrazione delle bozze di missioni in chat (PR #9, `3f944f9`) e il consolidamento di JARVIS e Missioni. Ultima migrazione canonica `0031_ai_reasoning_effort` (32 migrazioni).
-**Lavoro successivo:** concordare lo Sprint 09 pre-versione. Il piano operativo e le decisioni aperte sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09. Raffaele conferma il funzionamento della bozza di missioni; resta da rendere comprensibile e gestibile dalla chat il rapporto tra account, permessi, date e proposte dei mondi.
+**Checkpoint del codice:** `ab5859b` sul branch `claude/sprint-09-2-su-091`, costruito su `dev` a `1c03793` (dopo PR #10 / Sprint 09.0). Contiene lo **Sprint 09.1** (`356b4cc`, correzione `bb88448`: missioni ricorrenti per seduta, date distinte, storico con snapshot passi, recupero esplicito `Ripianifica`, riordino tra sorelle, bozze ricorrenti/date in JARVIS) e lo **Sprint 09.2** (lettura canonica delle missioni in primo piano, Home, anteprime dei mondi, pannello Missioni, ritorno dal Dossier). L'unione in `dev` spetta al proprietario: verificare se è avvenuta. Ultima migrazione canonica `0032_recurrence_sessions` (33 migrazioni `0000`–`0032`).
+**Lavoro successivo:** Sprint 09.3 · Timeline (settimana da oggi a oggi + 6, arretrati, sedute previste, parziali e concluse), da concordare con Raffaele. Deve riusare le occorrenze del Dossier e le parole delle ragioni del 09.2. Il piano completo e lo stato delle fasi sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -142,8 +142,8 @@ L'identità non è una dashboard amministrativa tradizionale. Il riferimento est
 ### Living Universe (home)
 
 - Universo a viewport intera, stelle/nebule e movimento controllato; energia al centro, non un insieme di card rettangolari.
-- La sfera chiusa apre il Reattore. Mostra TODAY con gli impegni del giorno, ACTIVE con il totale reale e fino a tre titoli, poi una frase con accesso alla fonte. Il calendario vuoto porta direttamente ad ACTIVE.
-- Sei piccole sfere sotto il Core, non card: sobrie a riposo; espansione naturale al passaggio, focus o touch; nome dell'area, contatori/anteprime coerenti con i dati reali. Nessuna sovrapposizione illeggibile o hitbox instabile.
+- La sfera chiusa apre il Reattore. Mostra Oggi con la missione da seguire, la sua ragione, il passo che la spiega e gli impegni del calendario; poi Attive con «N principali · M passi aperti»; poi una frase con accesso alla fonte. Se oggi non c'è nulla si parte da Attive. Su telefono e in finestra stretta la sfera tiene l'essenziale e il perché sta in una scheda in basso.
+- Sei piccole sfere sotto il Core, non card: sobrie a riposo; espansione naturale al passaggio, focus o touch; nome del mondo, numero di missioni principali e una missione da riprendere con la ragione, dalla stessa lettura della Home e senza richieste al passaggio. Nessuna sovrapposizione illeggibile o hitbox instabile.
 - Palette concettuale: blu studio, ambra lavoro, viola musica, magenta rap, teal fisico, ciano chiaro equilibrio. Sono direzioni estetiche, non una specifica immutabile di valori RGB.
 - Il proprietario aveva richiesto una riduzione mirata del Core (~8–12%) e piccoli dettagli energetici/HUD, non una riprogettazione completa. Le decisioni estetiche definitive devono essere valutate da lui.
 - Il click sul Core apre il Command Center, non una classica dashboard statica.
@@ -174,7 +174,8 @@ La missione, il task e il sottotask sono la stessa entità con uguali capacità.
 - Soft delete, ripristino e storico. Completare, cancellare o eliminare un padre non implica automaticamente la modifica di tutti i figli: distinguere azione sul solo padre, scelta di discendenti, intero ramo e riallocazione esplicita quando pertinente. L'auto-completamento è opt-in; richiede figli non annullati effettivamente completati, non scatta senza figli o con tutti annullati, e non va applicato indiscriminatamente a missioni ricorrenti.
 - Missioni annullate: scadenze e ricorrenze future escluse dal calendario, ripristinabili; le sessioni già pianificate possono rimanere secondo la scelta di cancellazione concordata, preservando passato e completato. Non eliminare la storia. Gestire conflitti al ripristino.
 - Concorrenza: versioni/expectedUpdatedAt o contratti equivalenti, conflitti 409 senza perdere la bozza, operazioni atomiche, preservare le modifiche concorrenti non in conflitto.
-- Ricorrenze: modifiche con data di efficacia, preservare storico e occorrenze completate, gestire eccezioni/ritiri senza duplicazioni; non ricreare tutto il passato.
+- Ricorrenze: modifiche con data di efficacia, preservare storico e occorrenze completate, gestire eccezioni/ritiri senza duplicazioni; non ricreare tutto il passato. Ogni seduta ha stato, passi e progresso propri; una seduta trascorsa torna operativa solo con «Ripianifica».
+- Missioni in primo piano: un solo ordine per Home, mondi e pannello Missioni, in `apps/api/src/mission/focus.ts`. Fascia di oggi, poi priorità, «In corso», data più vecchia, tipo di ragione, orario, creazione e id. Un passo urgente fa salire il padre; dentro il ramo resta l'ordine manuale. Contare sempre distinti principali e passi. Una missione pianificata per un giorno passato, senza scadenza né date future, è un arretrato di oggi («Pianificata il …, non svolta») e non va mai chiamata scaduta. Non creare un secondo ordinamento nel frontend.
 
 ### Superfici e navigazione
 
@@ -398,8 +399,9 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.8.5
+### Stato corrente v1.9.0
 
+- **Sprint 09.1 e 09.2** (`356b4cc`–`ab5859b`, branch `claude/sprint-09-2-su-091`). Migrazione `0032_recurrence_sessions`, introdotta dal 09.1; il 09.2 non ne aggiunge. Route `GET /missions/overview`, `/missions/focus` e `/missions/focus/:id/steps`. Baseline `234/234` Web e `375/375` API. Il database personale richiede un backup e poi `pnpm db:migrate`. Dettagli, misure e limiti in [STATUS](docs/STATUS.md).
 - **Reattore e chat** (`984660a`). JARVIS distingue le chat aperte, le bozze per conversazione e la nuova chat di ciascun account. Le proposte di missione richiedono conferma. Piano dello Sprint 09 ed esiti del collaudo in [STATUS](docs/STATUS.md).
 
 - **Sprint 08 · JARVIS operativo** (`a384afc`, Step 0 `864c44b`), pubblicato su `dev`. Invio con stati espliciti e chiave stabile, ripresa dopo ricarica, Interrompi mirato, timeout e `Retry-After`, selezione connessione·profilo·modello·ragionamento fissata all'invio, rendering sicuro, cronologia paginata. Migrazione `0031_ai_reasoning_effort` (32 in tutto). Baseline `184/184` Web e `286/286` API. Prima connessione reale riuscita secondo Raffaele. Dettagli e misure in [STATUS](docs/STATUS.md).
@@ -434,6 +436,8 @@ La numerazione alternativa suggerita nel rapporto 06.0 non è quella adottata da
 | Tema | Stato e destinazione |
 |---|---|
 | JARVIS: collaudo OpenAI reale | Prima connessione riuscita secondo Raffaele. I singoli scenari con provider reale restano da documentare. Protocollo, selezione e ripresa verificati con il simulatore nello Sprint 08. |
+| Missioni in primo piano (09.2) | Da provare su telefono reale, con lettore di schermo e sui dati del proprietario. |
+| `reactor-console.mjs` | Si ferma al passo «Account da ricollegare» per un Invio troppo anticipato, anche con il frontend precedente al 09.2. Correggere lo script. |
 | Docker live completo | Verifica end-to-end rinviata; isolamento senza account riportato in 06.0. |
 | Consultazione documenti, MCP, gestione più ricca delle contraddizioni di memoria | Estensioni aperte, da rivalutare; non improvvisare nuove integrazioni. |
 | Orizzonte temporale 366 giorni, Micro 31 | Limiti dichiarati 06.1; rivalutare supporto pluriennale coerente, senza calcoli inventati. |

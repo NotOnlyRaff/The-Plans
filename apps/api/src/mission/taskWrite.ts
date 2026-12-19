@@ -1,8 +1,8 @@
-import type { MissionSessionChanges, TaskInput, TaskSummary } from "@the-plan/contracts";
+import type { ChildrenOrderResult, MissionSessionChanges, TaskInput, TaskSummary } from "@the-plan/contracts";
 import type { Pool } from "pg";
 import { MissionError, missionTransaction, writeAudit, type Queryable } from "./db.js";
 import { writeLegacySchedule } from "./temporalStore.js";
-import { findTask } from "./taskRead.js";
+import { childrenOrderToken, findTask, listTasks } from "./taskRead.js";
 import { areaIds, arrayValue, boolValue, choice, dateValue, instantValue, intValue, invalid, objectValue, priorities, statuses, stringValue, uuidValue, webUrl } from "./validation.js";
 
 const columns = {
@@ -182,7 +182,15 @@ export async function createTaskRecord(db: Queryable, input: TaskInput) {
   if (!input.title) invalid("Il titolo è obbligatorio.");
   validateTime(input);
   if (input.parentId) await validateParent(db, input.parentId, null);
-  const values = taskChanges(input);
+  let effectiveInput = input;
+  if (input.parentId && input.sortOrder === undefined) {
+    const { rows: maxRows } = await db.query<{ nextOrder: number }>(
+      "select coalesce(max(sort_order), 0)::int + 10 as \"nextOrder\" from the_plan.tasks where parent_id=$1 and deleted_at is null",
+      [input.parentId],
+    );
+    effectiveInput = { ...input, sortOrder: maxRows[0]?.nextOrder ?? 10 };
+  }
+  const values = taskChanges(effectiveInput);
   const params = values.map(({ value }) => value);
   const completion = input.status === "COMPLETED" ? "now()" : "null";
   const { rows } = await db.query<{ id: string }>(`insert into the_plan.tasks
@@ -391,5 +399,127 @@ export function toggleTrash(pool: Pool, id: string, deleted: boolean, scope?: "o
       await writeAudit(db, id, "RESTORED", { scope: scope ?? "only" });
     }
     return findTask(db, id);
+  });
+}
+
+/**
+ * Sprint 09.1 · Riordino manuale delle sottomissioni figlie dello stesso padre.
+ * - Conserva ID, collegamento al padre, stato, progresso, priorità, dipendenze e date.
+ * - Se viene passato solo un sottoinsieme (es. filtro attivo o ramo caricato in parte), riordina solo le posizioni
+ *   occupate da quelle sorelle senza perdere o spostare le sorelle nascoste.
+ * - Verifica `expectedOrderToken` contro modifiche concorrenti tra due finestre (409 VERSION).
+ */
+export function reorderChildren(pool: Pool, parentId: string, body: unknown): Promise<ChildrenOrderResult> {
+  const input = objectValue(body);
+  const expectedOrderToken = input.expectedOrderToken === undefined || input.expectedOrderToken === null
+    ? undefined
+    : stringValue(input.expectedOrderToken, "token ordine", 200, true);
+  const orderedIds = input.orderedIds === undefined
+    ? undefined
+    : arrayValue(input.orderedIds, uuidValue, 500);
+  const moveRaw = input.move === undefined ? undefined : objectValue(input.move);
+  if (!orderedIds && !moveRaw) invalid("Indica l'elenco ordinato oppure la mossa da eseguire.");
+  if (orderedIds && moveRaw) invalid("Indica orderedIds oppure move, non entrambi.");
+
+  let move: { taskId: string; direction?: "up" | "down"; beforeId?: string; afterId?: string; toIndex?: number } | undefined;
+  if (moveRaw) {
+    const taskId = uuidValue(moveRaw.taskId);
+    const direction = moveRaw.direction === undefined ? undefined : choice(moveRaw.direction, ["up", "down"] as const, "direzione");
+    const beforeId = moveRaw.beforeId === undefined ? undefined : uuidValue(moveRaw.beforeId);
+    const afterId = moveRaw.afterId === undefined ? undefined : uuidValue(moveRaw.afterId);
+    const toIndex = moveRaw.toIndex === undefined ? undefined : intValue(moveRaw.toIndex, "posizione", 0, 500);
+    const modes = [direction !== undefined, beforeId !== undefined, afterId !== undefined, toIndex !== undefined].filter(Boolean).length;
+    if (modes !== 1) invalid("Indica una sola modalità di spostamento (direction, beforeId, afterId o toIndex).");
+    move = { taskId, direction, beforeId, afterId, toIndex };
+  }
+  if (orderedIds) {
+    if (!orderedIds.length) invalid("L'elenco ordinato non può essere vuoto.");
+    if (new Set(orderedIds).size !== orderedIds.length) invalid("L'elenco ordinato contiene sottomissioni duplicate.");
+  }
+
+  return missionTransaction(pool, async (db) => {
+    await assertLiveTask(db, parentId);
+    const { rows } = await db.query<{ id: string; sort_order: number }>(
+      `select id, sort_order from the_plan.tasks
+       where parent_id=$1 and deleted_at is null
+       order by sort_order asc, created_at asc, id asc
+       for update`,
+      [parentId],
+    );
+    const currentToken = await childrenOrderToken(db, parentId);
+    if (expectedOrderToken !== undefined && expectedOrderToken !== currentToken) {
+      const children = await listTasks(db, { parentId, limit: 500, order: "manual" });
+      throw new MissionError(409, "L'ordine delle sottomissioni è cambiato in un'altra finestra. Ricarica la lista prima di riordinare.", {
+        code: "VERSION",
+        currentOrderToken: currentToken,
+        children,
+      });
+    }
+    const fullIds = rows.map((row) => row.id);
+    const fullSet = new Set(fullIds);
+    const currentSort = new Map(rows.map((row) => [row.id, row.sort_order]));
+    let nextOrder = [...fullIds];
+
+    if (orderedIds) {
+      for (const childId of orderedIds) {
+        if (!fullSet.has(childId)) invalid("Una sottomissione indicata non appartiene a questa missione padre.");
+      }
+      // Preserva le sorelle non presenti nel sottoinsieme nelle loro posizioni relative.
+      const subset = new Set(orderedIds);
+      const slots: number[] = [];
+      fullIds.forEach((id, idx) => { if (subset.has(id)) slots.push(idx); });
+      slots.forEach((slotIdx, k) => { nextOrder[slotIdx] = orderedIds[k]!; });
+    } else if (move) {
+      const fromIndex = fullIds.indexOf(move.taskId);
+      if (fromIndex < 0) invalid("La sottomissione da spostare non appartiene a questa missione padre.");
+      if (move.direction === "up") {
+        if (fromIndex > 0) {
+          nextOrder = [...fullIds];
+          const [item] = nextOrder.splice(fromIndex, 1);
+          nextOrder.splice(fromIndex - 1, 0, item!);
+        }
+      } else if (move.direction === "down") {
+        if (fromIndex < fullIds.length - 1) {
+          nextOrder = [...fullIds];
+          const [item] = nextOrder.splice(fromIndex, 1);
+          nextOrder.splice(fromIndex + 1, 0, item!);
+        }
+      } else if (move.beforeId) {
+        if (move.beforeId === move.taskId) invalid("Impossibile spostare una sottomissione prima di sé stessa.");
+        if (!fullSet.has(move.beforeId)) invalid("La sottomissione di riferimento non appartiene a questa missione padre.");
+        nextOrder = fullIds.filter((id) => id !== move.taskId);
+        const targetIndex = nextOrder.indexOf(move.beforeId);
+        nextOrder.splice(targetIndex, 0, move.taskId);
+      } else if (move.afterId) {
+        if (move.afterId === move.taskId) invalid("Impossibile spostare una sottomissione dopo sé stessa.");
+        if (!fullSet.has(move.afterId)) invalid("La sottomissione di riferimento non appartiene a questa missione padre.");
+        nextOrder = fullIds.filter((id) => id !== move.taskId);
+        const targetIndex = nextOrder.indexOf(move.afterId);
+        nextOrder.splice(targetIndex + 1, 0, move.taskId);
+      } else if (move.toIndex !== undefined) {
+        const clamped = Math.max(0, Math.min(fullIds.length - 1, move.toIndex));
+        nextOrder = fullIds.filter((id) => id !== move.taskId);
+        nextOrder.splice(clamped, 0, move.taskId);
+      }
+    }
+
+    let changed = 0;
+    for (let idx = 0; idx < nextOrder.length; idx++) {
+      const childId = nextOrder[idx]!;
+      const targetSort = (idx + 1) * 10;
+      if (currentSort.get(childId) !== targetSort) {
+        await db.query(
+          "update the_plan.tasks set sort_order=$2, updated_at=now(), version=version+1 where id=$1",
+          [childId, targetSort],
+        );
+        changed++;
+      }
+    }
+    if (changed > 0) {
+      await writeAudit(db, parentId, "CHILDREN_REORDERED", { count: nextOrder.length, changed, order: nextOrder });
+    }
+    const children = await listTasks(db, { parentId, limit: 500, order: "manual" });
+    const nextToken = await childrenOrderToken(db, parentId);
+    return { children, childrenOrderToken: nextToken };
   });
 }

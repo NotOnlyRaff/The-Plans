@@ -17,6 +17,7 @@ export type ReadinessResponse = {
 export type * from "./core/environment.js";
 export type * from "./core/missions.js";
 export type * from "./core/recurrence.js";
+export type * from "./core/focus.js";
 export type * from "./core/worlds.js";
 export type * from "./core/temporal.js";
 export type * from "./jarvis/ai.js";

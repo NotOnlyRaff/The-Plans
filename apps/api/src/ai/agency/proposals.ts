@@ -6,6 +6,10 @@ import type {
 import type { Pool, PoolClient } from "pg";
 import { MissionError, missionTransaction, type Queryable } from "../../mission/db.js";
 import { propose, validateProposal } from "../../mission/planning.js";
+import {
+  RecurrenceValidationError, occurrenceKey as parseOccurrenceKey, parseOccurrencePatch, parseRecurrenceRule, previewRecurrence,
+} from "../../mission/recurrence.js";
+import { MissingRecord, getException, getRuleState, patchOccurrence, saveRecurrenceRule } from "../../mission/recurrenceRoutes.js";
 import { addChecklistRecord, addDependencyRecord } from "../../mission/taskRoutes.js";
 import { createTaskRecord, taskInput, updateTaskRecord } from "../../mission/taskWrite.js";
 import { calendarBounds, writeTemporal } from "../../mission/temporalStore.js";
@@ -30,6 +34,7 @@ const fieldsShape = {
   goalId: s.optional(s.nullable(s.uuid())),
   priority: s.optional(s.enum(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const)),
   importance: s.optional(s.nullable(s.int(1, 5))),
+  scheduledOn: s.optional(s.nullable(s.date())),
   dueOn: s.optional(s.nullable(s.date())),
   estimatedMinutes: s.optional(s.nullable(s.int(0, 525600))),
 };
@@ -53,6 +58,19 @@ export const missionOperationSchema = s.tagged<MissionOperation>("op", {
   update: s.object({ id: s.uuid(), expectedVersion: s.optional(s.int(1, 2147483647)), fields: updateFields }),
   addDependency: s.object({ task: taskOrRef, dependsOn: taskOrRef }),
   addChecklist: s.object({ task: taskOrRef, items: s.array(s.string({ max: 500, min: 1 }), 20, 1) }),
+  setRecurrence: s.object({
+    task: taskOrRef,
+    rule: s.record(2000),
+    effectiveFrom: s.optional(s.nullable(s.date())),
+    expectedVersion: s.optional(s.nullable(s.int(1, 2147483647))),
+  }),
+  patchOccurrence: s.object({
+    task: s.uuid(),
+    occurrenceKey: s.string({ max: 64, min: 4 }),
+    patch: s.record(2000),
+    expectedVersion: s.optional(s.int(0, 2147483647)),
+    reschedule: s.optional(s.bool()),
+  }),
 });
 export const missionOperationsSchema = s.array(missionOperationSchema, 25, 1);
 
@@ -86,6 +104,8 @@ async function dryRun<T>(pool: Pool, action: (db: PoolClient) => Promise<T>): Pr
 function asAiError(error: unknown): AiError {
   if (error instanceof AiError) return error;
   if (error instanceof SchemaError) return new AiError("invalid_operations", error.message, { httpStatus: 400 });
+  if (error instanceof RecurrenceValidationError) return new AiError("invalid_operations", error.message, { httpStatus: 400 });
+  if (error instanceof MissingRecord) return new AiError("not_found", error.message, { httpStatus: 404 });
   if (error instanceof MissionError) return new AiError(error.status === 409 ? "conflict" : error.status === 404 ? "not_found" : "invalid_operations", error.message, { httpStatus: error.status });
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
   if (code === "23503") return new AiError("invalid_operations", "Un collegamento indicato non esiste.", { httpStatus: 400 });
@@ -111,8 +131,26 @@ function checkRefs(operations: MissionOperation[]) {
       use(op.task, where); use(op.dependsOn, where);
       if (op.task === op.dependsOn) throw new AiError("invalid_operations", `${where}: una missione non può dipendere da sé stessa.`, { httpStatus: 400 });
     } else if (op.op === "addChecklist") use(op.task, where);
-    else if (op.op === "update" && !Object.keys(op.fields).length) throw new AiError("invalid_operations", `${where}: nessun campo da modificare.`, { httpStatus: 400 });
+    else if (op.op === "setRecurrence") {
+      use(op.task, where);
+      parseRecurrenceRule(op.rule);
+    } else if (op.op === "patchOccurrence") {
+      parseOccurrenceKey(op.occurrenceKey);
+      parseOccurrencePatch(op.patch);
+    } else if (op.op === "update" && !Object.keys(op.fields).length) throw new AiError("invalid_operations", `${where}: nessun campo da modificare.`, { httpStatus: 400 });
   });
+}
+
+const weekdayShort = ["", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"] as const;
+function describeRecurrenceRule(rule: ReturnType<typeof parseRecurrenceRule>) {
+  if (rule.kind === "daily") return rule.interval === 1 ? "Ogni giorno" : `Ogni ${rule.interval} giorni`;
+  if (rule.kind === "weekly") {
+    const days = (rule.weekdays ?? []).map((d) => weekdayShort[d] ?? String(d)).join(", ");
+    const base = rule.interval === 1 ? "Ogni settimana" : `Ogni ${rule.interval} settimane`;
+    return days ? `${base} (${days})` : base;
+  }
+  if (rule.kind === "monthly") return rule.interval === 1 ? "Ogni mese" : `Ogni ${rule.interval} mesi`;
+  return `${rule.timesPerWeek ?? 1} volte a settimana`;
 }
 
 const emptyResult = (): Omit<ProposalApplyResult, "operationId" | "appliedAt"> => ({ refs: {}, created: [], updated: [], dependencies: [], checklistItems: [], schedules: [], undo: "not_supported" });
@@ -137,9 +175,26 @@ async function applyMissionOperations(db: Queryable, operations: MissionOperatio
       const taskId = resolve(op.task); const dependsOn = resolve(op.dependsOn);
       await addDependencyRecord(db, taskId, dependsOn, {}, "jarvis");
       result.dependencies.push({ taskId, dependsOn });
-    } else {
+    } else if (op.op === "addChecklist") {
       const taskId = resolve(op.task);
       for (const text of op.items) result.checklistItems.push((await addChecklistRecord(db, taskId, text, "jarvis")).id);
+    } else if (op.op === "setRecurrence") {
+      const taskId = resolve(op.task);
+      const parsedRule = parseRecurrenceRule(op.rule);
+      await saveRecurrenceRule(db, taskId, parsedRule, {
+        expectedVersion: op.expectedVersion,
+        effectiveFrom: op.effectiveFrom,
+        origin: "jarvis",
+      });
+      if (!result.created.includes(taskId) && !result.updated.includes(taskId)) result.updated.push(taskId);
+    } else if (op.op === "patchOccurrence") {
+      const key = parseOccurrenceKey(op.occurrenceKey);
+      const parsedPatch = parseOccurrencePatch(op.patch);
+      await patchOccurrence(db, op.task, key, parsedPatch, op.expectedVersion, true, {
+        reschedule: op.reschedule,
+        origin: "jarvis",
+      });
+      if (!result.updated.includes(op.task)) result.updated.push(op.task);
     }
   }
   return result;
@@ -157,6 +212,8 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
     if (op.op === "update") { ids.add(op.id); if (op.fields.parentId) ids.add(op.fields.parentId); }
     if (op.op === "addDependency") for (const value of [op.task, op.dependsOn]) if (!value.startsWith("$")) ids.add(value);
     if (op.op === "addChecklist" && !op.task.startsWith("$")) ids.add(op.task);
+    if (op.op === "setRecurrence" && !op.task.startsWith("$")) ids.add(op.task);
+    if (op.op === "patchOccurrence") ids.add(op.task);
   }
   const { rows } = await db.query<TaskRef>("select id,title,version,deleted_at,parent_id,status from the_plan.tasks where id=any($1::uuid[])", [[...ids]]);
   const known = new Map(rows.map((row) => [row.id, row]));
@@ -182,7 +239,7 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
           and lower(title)=lower($1) and parent_id is not distinct from $2::uuid limit 1`, [op.fields.title, parent]);
         if (same.rows[0]) conflicts.push(`Esiste già una missione attiva «${op.fields.title}» nello stesso punto (${same.rows[0].id}): verifica che non sia un duplicato.`);
       }
-      preview.push({ text: `Crea «${op.fields.title}»${parent ? ` sotto ${name(parent)}` : ""}${op.fields.dueOn ? ` · scadenza ${op.fields.dueOn}` : ""}${op.fields.priority ? ` · priorità ${op.fields.priority}` : ""}${op.checklist?.length ? ` · ${op.checklist.length} voci di checklist` : ""}`, entity: "task", targetId: null, ref: op.ref });
+      preview.push({ text: `Crea «${op.fields.title}»${parent ? ` sotto ${name(parent)}` : ""}${op.fields.scheduledOn ? ` · pianificata per ${op.fields.scheduledOn}` : ""}${op.fields.dueOn ? ` · scadenza ${op.fields.dueOn}` : ""}${op.fields.priority ? ` · priorità ${op.fields.priority}` : ""}${op.checklist?.length ? ` · ${op.checklist.length} voci di checklist` : ""}`, entity: "task", targetId: null, ref: op.ref });
     } else if (op.op === "update") {
       const current = known.get(op.id)!;
       if (op.expectedVersion === undefined) (op as { expectedVersion: number }).expectedVersion = current.version;
@@ -191,8 +248,43 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
       preview.push({ text: `Modifica «${current.title}» → ${changes}`, entity: "task", targetId: op.id, ref: null });
     } else if (op.op === "addDependency") {
       preview.push({ text: `${name(op.task)} dipenderà da ${name(op.dependsOn)}`, entity: "dependency", targetId: op.task.startsWith("$") ? null : op.task, ref: op.task.startsWith("$") ? op.task : null });
-    } else {
+    } else if (op.op === "addChecklist") {
       preview.push({ text: `Aggiunge a ${name(op.task)} la checklist: ${op.items.map((item) => `«${item}»`).join(", ")}`, entity: "checklist", targetId: op.task.startsWith("$") ? null : op.task, ref: op.task.startsWith("$") ? op.task : null });
+    } else if (op.op === "setRecurrence") {
+      const rule = parseRecurrenceRule(op.rule);
+      const info = previewRecurrence(rule, 16);
+      if (!op.task.startsWith("$")) {
+        const state = await getRuleState(db, op.task);
+        if (op.expectedVersion === undefined) (op as { expectedVersion: number | null }).expectedVersion = state.version;
+        else if (op.expectedVersion !== state.version) conflicts.push(`La ricorrenza di ${name(op.task)} è cambiata dopo la lettura (versione ${state.version ?? "nessuna"}, attesa ${op.expectedVersion ?? "nessuna"}).`);
+      }
+      const span = info.totalCount !== null && info.firstDate && info.lastDate
+        ? `${info.totalCount} occorrenze (${info.firstDate} → ${info.lastDate})`
+        : `dal ${rule.anchorDate}${rule.endDate ? ` al ${rule.endDate}` : ""}`;
+      preview.push({
+        text: `Ricorrenza ${name(op.task)}: ${describeRecurrenceRule(rule)} · ${span}${op.effectiveFrom ? ` · dal ${op.effectiveFrom} in poi` : ""}`,
+        entity: "recurrence",
+        targetId: op.task.startsWith("$") ? null : op.task,
+        ref: op.task.startsWith("$") ? op.task : null,
+      });
+    } else if (op.op === "patchOccurrence") {
+      const key = parseOccurrenceKey(op.occurrenceKey);
+      const parsedPatch = parseOccurrencePatch(op.patch);
+      const prior = await getException(db, op.task, key);
+      const currentVersion = prior?.version ?? 0;
+      if (op.expectedVersion === undefined) (op as { expectedVersion: number }).expectedVersion = currentVersion;
+      else if (op.expectedVersion !== currentVersion) conflicts.push(`La seduta ${key} di ${name(op.task)} è cambiata dopo la lettura (versione ${currentVersion}, attesa ${op.expectedVersion}).`);
+      const detail = parsedPatch.scheduledDate
+        ? `sposta seduta ${key} → ${parsedPatch.scheduledDate}`
+        : parsedPatch.status
+          ? `seduta ${key} → ${parsedPatch.status}`
+          : `aggiorna seduta ${key}`;
+      preview.push({
+        text: `${name(op.task)}: ${detail} (solo questa seduta)`,
+        entity: "occurrence",
+        targetId: op.task,
+        ref: null,
+      });
     }
   }
   return { operations, preview, conflicts };
@@ -672,6 +764,19 @@ export function diffMissionOperations(previous: MissionOperation[], next: Missio
     ...renames.map((entry) => `«${entry.from}» → «${entry.to}»${changed.includes(entry.to) ? ", con nuovi dettagli" : ""}`),
     changes.length ? `${changes.length === 1 ? "Modificata" : "Modificate"} ${quote(changes)}` : "",
   ].filter(Boolean);
+  const prevRecurrence = previous.filter((op) => op.op === "setRecurrence");
+  const nextRecurrence = next.filter((op) => op.op === "setRecurrence");
+  if (stable(prevRecurrence) !== stable(nextRecurrence)) {
+    const desc = nextRecurrence.map((op) => {
+      try { return describeRecurrenceRule(parseRecurrenceRule(op.rule)); } catch { return "ricorrenza"; }
+    }).join(", ");
+    parts.push(nextRecurrence.length ? `Aggiornata ricorrenza: ${desc}` : "Rimossa ricorrenza dalla bozza");
+  }
+  const prevOcc = previous.filter((op) => op.op === "patchOccurrence");
+  const nextOcc = next.filter((op) => op.op === "patchOccurrence");
+  if (stable(prevOcc) !== stable(nextOcc)) {
+    parts.push("Aggiornata modifica della singola seduta");
+  }
   if (!parts.length && stable(previous) !== stable(next)) parts.push("Modificati collegamenti o dettagli della bozza");
   return { added, removed, renamed, changed, summary: parts.join(" · ") || "Nessuna modifica alle missioni" };
 }

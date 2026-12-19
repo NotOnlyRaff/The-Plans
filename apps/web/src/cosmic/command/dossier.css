@@ -21,3 +21,6 @@
 .dossier .architect-conflict div{display:flex;gap:8px;flex-wrap:wrap}
 .dossier .architect-conflict h2{font-size:1.04rem}
 .dos-step button{overflow-wrap:anywhere;min-width:0}
+.dossier .dos-date-wrap{display:flex;align-items:center;gap:6px}
+.dossier .dos-date-wrap input{flex:1 1 auto;min-width:0}
+.dossier .dos-clear-date{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,0.04);color:#c2d9ea}

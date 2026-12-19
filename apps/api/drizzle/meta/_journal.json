@@ -225,6 +225,13 @@
       "when": 1797562790813,
       "tag": "0031_ai_reasoning_effort",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797646500000,
+      "tag": "0032_recurrence_sessions",
+      "breakpoints": true
     }
   ]
 }

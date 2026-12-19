@@ -59,7 +59,7 @@ export class MockProvider implements AiProvider {
     // Sprint 09.0 · «#mock:long» davanti a una richiesta di piano: risposta lunga da leggere e poi la vera bozza del planner.
     const longPlan = command === "long" && !toolResult ? simulatedPlanner(last.replace(/#mock:[a-z-]+/gu, "").trim(), request.instructions) : undefined;
     const scripted = this.script.shift() ?? (toolResult
-      ? simulatedSearchResult(last)
+      ? simulatedToolResult(last, request.input, request.instructions)
       : longPlan !== undefined ? withLongReading(longPlan)
       : scriptedCommand(command, last) ?? (command ? undefined : simulatedPlanner(last, request.instructions)));
     const words = scripted !== undefined
@@ -203,8 +203,280 @@ function simulatedSearchResult(turn: string) {
   }
 }
 
-type PlanOp = { op: string; ref?: string; parentRef?: string; parentId?: string | null; fields?: Record<string, unknown>; checklist?: string[]; areaAssumed?: boolean; task?: string; dependsOn?: string; items?: string[] };
-type Draft = { draftId: string; revision: number; status: string; title: string; operations: PlanOp[] };
+type PlanOp = {
+  op: string;
+  ref?: string;
+  parentRef?: string;
+  parentId?: string | null;
+  id?: string;
+  expectedVersion?: number | null;
+  fields?: Record<string, unknown>;
+  checklist?: string[];
+  areaAssumed?: boolean;
+  task?: string;
+  dependsOn?: string;
+  items?: string[];
+  rule?: Record<string, unknown>;
+  effectiveFrom?: string | null;
+  occurrenceKey?: string;
+  patch?: Record<string, unknown>;
+  reschedule?: boolean;
+};
+type Draft = { draftId: string; revision: number; status: string; title: string; operations?: PlanOp[]; missionId?: string };
+
+const italianMonths: Record<string, number> = {
+  gennaio: 1, gen: 1, febbraio: 2, feb: 2, marzo: 3, mar: 3, aprile: 4, apr: 4,
+  maggio: 5, mag: 5, giugno: 6, giu: 6, luglio: 7, lug: 7, agosto: 8, ago: 8,
+  settembre: 9, set: 9, ottobre: 10, ott: 10, novembre: 11, nov: 11, dicembre: 12, dic: 12,
+};
+
+const italianWeekdays: [RegExp, number][] = [
+  [/(?<![\p{L}])luned[ìi](?![\p{L}])/u, 1],
+  [/(?<![\p{L}])marted[ìi](?![\p{L}])/u, 2],
+  [/(?<![\p{L}])mercoled[ìi](?![\p{L}])/u, 3],
+  [/(?<![\p{L}])gioved[ìi](?![\p{L}])/u, 4],
+  [/(?<![\p{L}])venerd[ìi](?![\p{L}])/u, 5],
+  [/(?<![\p{L}])sabato(?![\p{L}])/u, 6],
+  [/(?<![\p{L}])domenica(?![\p{L}])/u, 7],
+];
+
+const areaPatterns: [RegExp, string][] = [
+  [/\b(?:the\s+body|body|allenamento|fisico)\b/iu, "allenamento-fisico"],
+  [/\b(?:the\s+academy|academy|universit[àa])\b/iu, "universita"],
+  [/\b(?:the\s+briefcase|briefcase|lavoro)\b/iu, "lavoro"],
+  [/\b(?:the\s+break|break|musica)\b/iu, "musica"],
+  [/\b(?:the\s+cypher|cypher|rap)\b/iu, "rap"],
+  [/\b(?:the\s+mind|mind|mentale)\b/iu, "lavoro-mentale"],
+];
+
+function todayFromInstructions(instructions: string): string {
+  const match = /Oggi è (\d{4}-\d{2}-\d{2})/u.exec(instructions);
+  return match?.[1] ?? new Date().toISOString().slice(0, 10);
+}
+
+function pad2(n: number) { return String(n).padStart(2, "0"); }
+
+function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+}
+
+function isoWeekday(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+function nextWeekdayFrom(baseIso: string, weekday: number): string {
+  const current = isoWeekday(baseIso);
+  let delta = (weekday - current + 7) % 7;
+  if (delta === 0) delta = 7;
+  return addDaysIso(baseIso, delta);
+}
+
+function parseItalianDate(dayStr: string, monthStr: string, yearStr: string | undefined, fallbackYear: number): string | null {
+  const day = Number(dayStr);
+  const month = italianMonths[monthStr.toLowerCase()];
+  if (!month || !Number.isInteger(day) || day < 1 || day > 31) return null;
+  const year = yearStr ? Number(yearStr) : fallbackYear;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function extractWeekdays(text: string): number[] {
+  const found: number[] = [];
+  for (const [pattern, num] of italianWeekdays) if (pattern.test(text)) found.push(num);
+  return [...new Set(found)].sort((a, b) => a - b);
+}
+
+function parseRecurringRequest(text: string, instructions: string): { title: string; rationale: string; operations: PlanOp[] } | null {
+  const lower = text.toLocaleLowerCase("it-IT");
+  if (/\bin\s+poi\b/u.test(lower)) return null;
+  const weekdays = extractWeekdays(lower);
+  if (!weekdays.length) return null;
+  const hasRange = /\bdal\s+\d{1,2}\s+[a-zàèéìòù]+/u.test(lower) || /\bper\s+(?:una|due|tre|quattro|\d+)\s+settiman/u.test(lower) || /\bricorrent/u.test(lower) || /\bogni\s+giornata\b/u.test(lower);
+  if (!hasRange) return null;
+  const today = todayFromInstructions(instructions);
+  const baseYear = Number(today.slice(0, 4));
+
+  const fromMatch = /\bdal\s+(\d{1,2})\s+([a-zàèéìòù]+)(?:\s+(\d{4}))?/u.exec(lower);
+  const anchorDate = fromMatch ? (parseItalianDate(fromMatch[1]!, fromMatch[2]!, fromMatch[3], baseYear) ?? today) : today;
+  const anchorYear = Number(anchorDate.slice(0, 4));
+  const anchorMonth = Number(anchorDate.slice(5, 7));
+
+  let endDate: string | null = null;
+  const toMatch = /\bal\s+(\d{1,2})\s+([a-zàèéìòù]+)(?:\s+(\d{4}))?/u.exec(lower);
+  if (toMatch) {
+    const endMonth = italianMonths[toMatch[2]!.toLowerCase()] ?? anchorMonth;
+    const inferredYear = toMatch[3] ? Number(toMatch[3]) : (endMonth < anchorMonth ? anchorYear + 1 : anchorYear);
+    endDate = parseItalianDate(toMatch[1]!, toMatch[2]!, String(inferredYear), inferredYear);
+  } else {
+    const weeksMatch = /\bper\s+(una|due|tre|quattro|cinque|sei|\d+)\s+settiman/u.exec(lower);
+    if (weeksMatch) {
+      const count = numberWords[weeksMatch[1]!] ?? Number(weeksMatch[1]);
+      if (count > 0) endDate = addDaysIso(anchorDate, count * 7 - 1);
+    }
+  }
+
+  const areaId = areaPatterns.find(([pattern]) => pattern.test(text))?.[1];
+  const priority = /priorit[àa]\s+(?:massima|critica)|massima\s+priorit[àa]/u.test(lower)
+    ? "CRITICAL"
+    : /priorit[àa]\s+alta|alta\s+priorit[àa]/u.test(lower)
+      ? "HIGH"
+      : /priorit[àa]\s+bassa/u.test(lower)
+        ? "LOW"
+        : "MEDIUM";
+
+  const title = areaId === "allenamento-fisico"
+    ? "Sessione di allenamento ricorrente"
+    : "Missione ricorrente programmata";
+
+  const stepTitles = /\btre\s+passi\s+di\s+prova\b/u.test(lower)
+    ? ["Riscaldamento e mobilità", "Blocco principale di lavoro", "Defaticamento e registro"]
+    : ["Preparazione della seduta", "Esecuzione principale", "Verifica e chiusura"];
+
+  const operations: PlanOp[] = [
+    {
+      op: "create",
+      ref: "$serie",
+      fields: {
+        title,
+        description: "Serie ricorrente con completamento separato per ogni giornata.",
+        ...(areaId ? { areaId } : {}),
+        priority,
+      },
+    },
+    ...stepTitles.map((stepTitle, idx) => ({
+      op: "create",
+      ref: `$passo${idx + 1}`,
+      parentRef: "$serie",
+      fields: {
+        title: stepTitle,
+        ...(areaId ? { areaId } : {}),
+        priority,
+      },
+    })),
+    {
+      op: "setRecurrence",
+      task: "$serie",
+      rule: {
+        kind: "weekly",
+        anchorDate,
+        interval: 1,
+        weekdays,
+        endDate,
+      },
+    },
+  ];
+
+  return {
+    title,
+    rationale: "Serie ricorrente con passi separati per ogni seduta: completando una giornata le successive restano da iniziare.",
+    operations,
+  };
+}
+
+function simulatedToolResult(turn: string, input: StreamRequest["input"], instructions: string): string | undefined {
+  const previousUser = [...input].reverse().find((item) => item.role === "user" && !item.content.startsWith("[RISULTATI DEGLI STRUMENTI LOCALI"))?.content ?? "";
+  const lowerPrev = previousUser.toLocaleLowerCase("it-IT");
+  const today = todayFromInstructions(instructions);
+
+  // Follow-up for missions.get (used when updating an existing recurrence rule from a date onwards)
+  if (turn.includes("[missions.get · completed]")) {
+    const jsonLine = turn.split("\n")[2] ?? "";
+    try {
+      const detail = JSON.parse(jsonLine) as { id: string; title: string; version: number; recurrence?: { rule: Record<string, unknown> | null; version: number | null } };
+      const fromRuleEdit = /\bdal\s+(\d{1,2})\s+([a-zàèéìòù]+)(?:\s+(\d{4}))?\s+in\s+poi\b/u.exec(lowerPrev);
+      if (fromRuleEdit && detail.recurrence?.rule) {
+        const weekdays = extractWeekdays(lowerPrev);
+        const rule = detail.recurrence.rule;
+        const anchorYear = Number(String(rule.anchorDate ?? today).slice(0, 4));
+        const anchorMonth = Number(String(rule.anchorDate ?? today).slice(5, 7));
+        const effMonth = italianMonths[fromRuleEdit[2]!.toLowerCase()] ?? anchorMonth;
+        const effYear = fromRuleEdit[3] ? Number(fromRuleEdit[3]) : (effMonth < anchorMonth ? anchorYear + 1 : anchorYear);
+        const effectiveFrom = parseItalianDate(fromRuleEdit[1]!, fromRuleEdit[2]!, String(effYear), effYear) ?? today;
+        const updatedRule = { ...rule, kind: "weekly", weekdays: weekdays.length ? weekdays : rule.weekdays };
+        return `[Simulatore] Preparo la modifica della serie «${detail.title}» dal ${effectiveFrom} in poi, conservando intatto lo storico precedente.${actionBlock("proposals.missions", {
+          title: `Aggiorna serie «${detail.title}» dal ${effectiveFrom}`,
+          rationale: `Modifica valida da ${effectiveFrom} in poi; le sedute precedenti restano invariate.`,
+          operations: [{
+            op: "setRecurrence",
+            task: detail.id,
+            rule: updatedRule,
+            effectiveFrom,
+            expectedVersion: detail.recurrence.version,
+          }],
+        })}`;
+      }
+    } catch { /* fall through */ }
+  }
+
+  // Follow-up for missions.search when acting on an existing mission (reschedule, mid-series edit, scheduledOn/dueOn)
+  if (turn.includes("[missions.search · completed]")) {
+    const isMoveOcc = /\bsposta\s+(?:solo\s+)?(?:la\s+)?seduta\b/u.test(lowerPrev);
+    const isMidSeries = /\bdal\s+\d{1,2}\s+[a-zàèéìòù]+(?:\s+\d{4})?\s+in\s+poi\b/u.test(lowerPrev);
+    const isPlanAndDue = /\b(?:la\s+faccio|pianificat)\b.*\b(?:entro|scadenza)\b/u.test(lowerPrev);
+    const isClearDue = /\btogli\s+(?:la\s+)?scadenza\b/u.test(lowerPrev);
+
+    if (isMoveOcc || isMidSeries || isPlanAndDue || isClearDue) {
+      const jsonLine = turn.split("\n")[2] ?? "";
+      try {
+        const result = JSON.parse(jsonLine) as { missions?: Array<{ id: string; title: string; version: number; hasRecurrence?: boolean }> };
+        const candidates = (result.missions ?? []).filter((m) => (isMoveOcc || isMidSeries ? m.hasRecurrence !== false : true));
+        if (!candidates.length) {
+          return "[Simulatore] Non ho trovato missioni corrispondenti su cui applicare la modifica.";
+        }
+        if (candidates.length > 1) {
+          const list = candidates.slice(0, 5).map((m) => `• ${m.title}`).join("\n");
+          return `[Simulatore] Ho trovato più missioni corrispondenti. Quale vuoi modificare?\n${list}`;
+        }
+        const target = candidates[0]!;
+        if (isMoveOcc) {
+          const m = /\b(?:dell'|del\s+)(\d{1,2})\s+([a-zàèéìòù]+)(?:\s+(\d{4}))?\s+al\s+(\d{1,2})(?:\s+([a-zàèéìòù]+))?(?:\s+(\d{4}))?/u.exec(lowerPrev);
+          if (m) {
+            const baseYear = Number(today.slice(0, 4));
+            const fromMonth = italianMonths[m[2]!.toLowerCase()] ?? 1;
+            const inferredFromYear = m[3] ? Number(m[3]) : (fromMonth < Number(today.slice(5, 7)) ? baseYear + 1 : baseYear);
+            const fromIso = parseItalianDate(m[1]!, m[2]!, String(inferredFromYear), inferredFromYear);
+            const toMonthName = m[5] ?? m[2]!;
+            const toYear = m[6] ? Number(m[6]) : inferredFromYear;
+            const toIso = parseItalianDate(m[4]!, toMonthName, String(toYear), toYear);
+            if (fromIso && toIso) {
+              return `[Simulatore] Preparo lo spostamento della sola seduta del ${fromIso} al ${toIso} per «${target.title}». Le altre date restano invariate.${actionBlock("proposals.missions", {
+                title: `Sposta seduta ${fromIso} → ${toIso}`,
+                rationale: `Sposta solo la seduta del ${fromIso} al ${toIso}, mantenendo le altre occorrenze come previste.`,
+                operations: [{ op: "patchOccurrence", task: target.id, occurrenceKey: fromIso, patch: { scheduledDate: toIso } }],
+              })}`;
+            }
+          }
+        }
+        if (isMidSeries) {
+          return `[Simulatore] Leggo la regola attuale di «${target.title}» prima di preparare la modifica.${actionBlock("missions.get", { id: target.id })}`;
+        }
+        if (isPlanAndDue) {
+          const days = extractWeekdays(lowerPrev);
+          const schedDay = days[0] ?? 5;
+          const dueDay = days[1] ?? 7;
+          const scheduledOn = nextWeekdayFrom(today, schedDay);
+          const dueOn = nextWeekdayFrom(scheduledOn, dueDay);
+          return `[Simulatore] Imposto «${target.title}» come pianificata per il ${scheduledOn} con scadenza entro il ${dueOn}.${actionBlock("proposals.missions", {
+            title: `Date per «${target.title}»`,
+            rationale: `Distinzione esplicita: pianificata per ${scheduledOn}, scadenza entro ${dueOn}.`,
+            operations: [{ op: "update", id: target.id, expectedVersion: target.version, fields: { scheduledOn, dueOn } }],
+          })}`;
+        }
+        if (isClearDue) {
+          return `[Simulatore] Preparo la rimozione della scadenza di «${target.title}», mantenendo il giorno pianificato.${actionBlock("proposals.missions", {
+            title: `Rimuovi scadenza di «${target.title}»`,
+            rationale: "Rimuove solo la scadenza (dueOn: null) senza alterare il giorno pianificato.",
+            operations: [{ op: "update", id: target.id, expectedVersion: target.version, fields: { dueOn: null } }],
+          })}`;
+        }
+      } catch { /* fall through */ }
+    }
+  }
+  return simulatedSearchResult(turn);
+}
 
 const numberWords: Record<string, number> = { "un'": 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 };
 const ordinals: Record<string, number> = { prima: 0, primo: 0, seconda: 1, secondo: 1, terza: 2, terzo: 2, quarta: 3, quarto: 3, quinta: 4, quinto: 4 };
@@ -247,8 +519,9 @@ function genericPlan(topic: string): { title: string; rationale: string; operati
 }
 
 function childrenOf(draft: Draft) {
-  const root = draft.operations.find((op) => op.op === "create" && !op.parentRef && !op.parentId);
-  return { root, children: draft.operations.filter((op) => op.op === "create" && op.parentRef === root?.ref) };
+  const ops = draft.operations ?? [];
+  const root = ops.find((op) => op.op === "create" && !op.parentRef && !op.parentId);
+  return { root, children: ops.filter((op) => op.op === "create" && op.parentRef === root?.ref) };
 }
 
 function withoutTask(operations: PlanOp[], ref: string, replacement: string | null) {
@@ -287,6 +560,24 @@ function simulatedPlanner(last: string, instructions: string): string | undefine
   if (/sto cercando di capire|sto pensando|non so come/u.test(lower)) {
     return "[Simulatore] Ragioniamoci insieme. Una sola domanda, perché cambia il piano: quanto tempo a settimana puoi dedicarci davvero? Intanto non preparo nessuna bozza.";
   }
+  const recurring = parseRecurringRequest(text, instructions);
+  if (recurring) {
+    return `[Simulatore] Ho preparato la bozza ricorrente con tutte le date calcolate in anteprima: nessuna missione è stata ancora creata.${actionBlock("proposals.missions", recurring)}`;
+  }
+
+  // Sprint 09.1 · Post-creation requests on existing missions (single session move, mid-series edit, scheduledOn/dueOn)
+  const isMoveOcc = /\bsposta\s+(?:solo\s+)?(?:la\s+)?seduta\b/u.test(lower);
+  const isMidSeries = /\bdal\s+\d{1,2}\s+[a-zàèéìòù]+(?:\s+\d{4})?\s+in\s+poi\b/u.test(lower);
+  const isPlanAndDue = /\b(?:la\s+faccio|pianificat)\b.*\b(?:entro|scadenza)\b/u.test(lower);
+  const isClearDue = /\btogli\s+(?:la\s+)?scadenza\b/u.test(lower);
+  if (isMoveOcc || isMidSeries || isPlanAndDue || isClearDue) {
+    const applied = draftsFrom(instructions).find((entry) => entry.missionId && entry.status.startsWith("già creata"));
+    if (applied?.missionId && isMidSeries) {
+      return `[Simulatore] Leggo la regola attuale della serie prima di preparare la modifica.${actionBlock("missions.get", { id: applied.missionId })}`;
+    }
+    return `[Simulatore] Cerco la missione interessata prima di preparare la modifica.${actionBlock("missions.search", { ...(isMoveOcc || isMidSeries ? { view: "recurring" } : {}), activeOnly: true, limit: 10 })}`;
+  }
+
   const direct = /\b(?:crea(?:mi)?|preparami|fammi|organizzami|progettami) (?:un )?piano (?:per|di) (?:fare |realizzare |creare )?(.+)$/u.exec(lower);
   if (direct) {
     const topic = direct[1]!.replace(/[.!?]+$/u, "").trim();
@@ -302,19 +593,42 @@ function simulatedPlanner(last: string, instructions: string): string | undefine
     return undefined;
   }
   const { children } = childrenOf(draft);
+  // Sprint 09.1 · Change weekday inside an open recurring draft (e.g. "cambia il venerdì in sabato")
+  const swapDay = /(?:cambia|sostituisci|sposta)\s+(?:il\s+)?(luned[ìi]|marted[ìi]|mercoled[ìi]|gioved[ìi]|venerd[ìi]|sabato|domenica)\s+(?:in|con|al)\s+(?:il\s+)?(luned[ìi]|marted[ìi]|mercoled[ìi]|gioved[ìi]|venerd[ìi]|sabato|domenica)(?![\p{L}])/u.exec(lower);
+  if (swapDay && draft.operations) {
+    const fromDay = extractWeekdays(swapDay[1]!)[0];
+    const toDay = extractWeekdays(swapDay[2]!)[0];
+    const recIndex = draft.operations.findIndex((op) => op.op === "setRecurrence" && op.rule);
+    if (fromDay && toDay && recIndex >= 0) {
+      const operations = draft.operations.map((op, idx) => {
+        if (idx !== recIndex || !op.rule) return op;
+        const currentDays = Array.isArray(op.rule.weekdays) ? (op.rule.weekdays as number[]) : [];
+        const nextDays = [...new Set(currentDays.map((d) => (d === fromDay ? toDay : d)))].sort((a, b) => a - b);
+        return { ...op, rule: { ...op.rule, weekdays: nextDays } };
+      });
+      const alsoConfirm = /\b(?:crea|conferma|applica)\b/u.test(lower);
+      return revise(
+        draft,
+        operations,
+        alsoConfirm
+          ? `Ho aggiornato la bozza sostituendo ${swapDay[1]} con ${swapDay[2]} e ricalcolando le date. Rileggi la nuova versione e confermala per creare le missioni.`
+          : `Ho aggiornato la stessa bozza sostituendo ${swapDay[1]} con ${swapDay[2]} e ricalcolando l'anteprima delle date.`,
+      );
+    }
+  }
   if (/unisci (?:le )?ultime due/u.test(lower) && children.length >= 2) {
     const [a, b] = children.slice(-2) as [PlanOp, PlanOp];
     const fa = a.fields ?? {}; const fb = b.fields ?? {};
     const minutes = (Number(fa.estimatedMinutes) || 0) + (Number(fb.estimatedMinutes) || 0);
     const merged: PlanOp = { ...a, fields: { ...fa, title: `${String(fa.title)} e ${String(fb.title).charAt(0).toLowerCase()}${String(fb.title).slice(1)}`, ...(minutes ? { estimatedMinutes: minutes } : {}) }, checklist: [...(a.checklist ?? []), ...(b.checklist ?? [])].slice(0, 20) };
     if (!merged.checklist?.length) delete merged.checklist;
-    const operations = withoutTask(draft.operations.map((op) => op === a ? merged : op), b.ref!, a.ref!);
+    const operations = withoutTask((draft.operations ?? []).map((op) => op === a ? merged : op), b.ref!, a.ref!);
     return revise(draft, operations, `Ho unito «${String(fa.title)}» e «${String(fb.title)}» in una sola sotto-missione, con le loro checklist.`);
   }
   if (/contenuti (?:sono )?già pronti|già pronti i contenuti/u.test(lower)) {
     const done = children.find((op) => /contenut/iu.test(String(op.fields?.title)));
     if (!done) return "[Simulatore] Nella bozza non c'è una parte sui contenuti: resta com'è.";
-    return revise(draft, withoutTask(draft.operations, done.ref!, null), `Bene: tolgo «${String(done.fields?.title)}», resta il lavoro su realizzazione e pubblicazione.`);
+    return revise(draft, withoutTask(draft.operations ?? [], done.ref!, null), `Bene: tolgo «${String(done.fields?.title)}», resta il lavoro su realizzazione e pubblicazione.`);
   }
   const hours = /\bsolo (\d+|un'|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci) or[ae]\b/u.exec(lower);
   if (hours) {
@@ -326,7 +640,7 @@ function simulatedPlanner(last: string, instructions: string): string | undefine
   if (remove) {
     const target = children[ordinals[remove[1]!]!];
     if (!target) return "[Simulatore] Non trovo quella sotto-missione nella bozza.";
-    return revise(draft, withoutTask(draft.operations, target.ref!, null), `Ho tolto «${String(target.fields?.title)}».`);
+    return revise(draft, withoutTask(draft.operations ?? [], target.ref!, null), `Ho tolto «${String(target.fields?.title)}».`);
   }
   const rename = /\b(?:cambia|rinomina|modifica) la (prima|seconda|terza|quarta|quinta)(?: (?:in|con) ([^,.]+?))?(?: e poi (crea|creale|crea tutto).*)?$/u.exec(lower);
   if (rename) {
@@ -334,7 +648,7 @@ function simulatedPlanner(last: string, instructions: string): string | undefine
     if (!target) return "[Simulatore] Non trovo quella sotto-missione nella bozza.";
     const original = text.slice(rename.index).match(/ (?:in|con) ([^,.]+?)(?: e poi .*)?$/iu)?.[1]?.trim();
     const title = original ? original.charAt(0).toUpperCase() + original.slice(1) : `${String(target.fields?.title)} (rivista)`;
-    const operations = draft.operations.map((op) => op === target ? { ...op, fields: { ...op.fields, title } } : op);
+    const operations = (draft.operations ?? []).map((op) => op === target ? { ...op, fields: { ...op.fields, title } } : op);
     const then = rename[3] ? " Prima di creare guarda la versione aggiornata: quando va bene scrivi «crea le missioni»." : "";
     return revise(draft, operations, `Ho cambiato «${String(target.fields?.title)}» in «${title}».${then}`);
   }

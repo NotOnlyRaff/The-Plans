@@ -3,7 +3,11 @@ import type { TaskDetail, TaskInput, TaskPriority, TaskStatus, TaskSummary, Task
 import { sectors } from "../../cosmic/sectors";
 import { descendantIdsOf, isTaskActive } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
+import { MissionRecurrencePanel } from "../../missions/MissionRecurrencePanel";
+import { MissionStepsList } from "../../missions/MissionStepsList";
+import { formatCivilDate } from "../../missions/recurrencePreview";
 import { projectionHref } from "../../missions/navigationContext";
+import { romeDate } from "../../temporal/dates";
 import type { WorldManifest } from "../registry";
 import "./world-mission-sheet.css";
 
@@ -306,9 +310,6 @@ function SheetEditor({
   const [tagInput, setTagInput] = useState("");
   const [otherAreaIds, setOtherAreaIds] = useState<string[]>(task?.otherAreaIds ?? []);
   const [estimatedMinutes, setEstimatedMinutes] = useState(task?.estimatedMinutes ? String(task.estimatedMinutes) : "");
-  const [subtaskTitle, setSubtaskTitle] = useState("");
-  const [subtaskBusy, setSubtaskBusy] = useState(false);
-  const [togglingChildId, setTogglingChildId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [conflictLatest, setConflictLatest] = useState<TaskDetail | null>(null);
@@ -440,45 +441,6 @@ function SheetEditor({
     setTagInput("");
   }
 
-  async function handleAddSubtask(event: React.FormEvent) {
-    event.preventDefault();
-    if (!task) return;
-    const clean = subtaskTitle.trim();
-    if (!clean) return;
-    setSubtaskBusy(true);
-    setError("");
-    try {
-      await mutateMission<TaskSummary>("/tasks", "POST", {
-        title: clean,
-        parentId: task.id,
-        areaId: task.areaId ?? world.areaId,
-        ...(task.projectId ? { projectId: task.projectId } : {}),
-      });
-      setSubtaskTitle("");
-      onSaveState("Passo aggiunto");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Aggiunta del passo non riuscita.");
-    } finally {
-      setSubtaskBusy(false);
-    }
-  }
-
-  async function handleToggleSubtask(child: TaskSummary) {
-    const nextStatus: TaskStatus = child.status === "COMPLETED" ? "TODO" : "COMPLETED";
-    setTogglingChildId(child.id);
-    setError("");
-    try {
-      await mutateMission(`/tasks/${child.id}`, "PATCH", {
-        status: nextStatus,
-        version: child.version,
-      });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Aggiornamento del passo non riuscito.");
-    } finally {
-      setTogglingChildId(null);
-    }
-  }
-
   async function handleTrash() {
     if (!task) return;
     setTrashing(true);
@@ -496,8 +458,6 @@ function SheetEditor({
   function toggleOtherArea(areaId: string) {
     setOtherAreaIds((prev) => prev.includes(areaId) ? prev.filter((id) => id !== areaId) : [...prev, areaId]);
   }
-
-  const children = task?.children ?? [];
 
   return (
     <form
@@ -607,7 +567,7 @@ function SheetEditor({
           </div>
 
           <div className="wms-prop">
-            <label htmlFor="wms-scheduled-on">Pianificata il</label>
+            <label htmlFor="wms-scheduled-on">Pianificata per</label>
             <div className="wms-date-wrap">
               <input
                 id="wms-scheduled-on"
@@ -620,6 +580,12 @@ function SheetEditor({
               )}
             </div>
           </div>
+
+          {task?.completedAt && (
+            <p className="wms-prop wms-prop--full" style={{ margin: 0, fontSize: "0.82rem", opacity: 0.8 }}>
+              Data di completamento · {formatCivilDate(romeDate(new Date(task.completedAt)), { weekday: "short", year: true })}
+            </p>
+          )}
 
           <label className="wms-prop wms-prop--full">
             <span>Missione padre</span>
@@ -667,73 +633,20 @@ function SheetEditor({
           </label>
         </section>
 
-        {/* 4. Subtasks / Steps */}
-        {!isNew && (
-          <section className="wms-section" aria-label="Sotto-missioni e passi">
-            <div className="wms-section-head">
-              <span className="wms-section-label">Sotto-missioni / Passi</span>
-              {children.length > 0 && (
-                <span className="wms-counter">
-                  {children.filter((c) => c.status === "COMPLETED").length}/{children.length}
-                </span>
-              )}
-            </div>
+        {/* 3b. Recurrence, Session & History */}
+        {!isNew && task && (
+          <MissionRecurrencePanel task={task} onNotice={onSaveState} />
+        )}
 
-            {children.length > 0 && (
-              <ul className="wms-subtasks">
-                {children.map((child) => {
-                  const childDone = child.status === "COMPLETED";
-                  return (
-                    <li key={child.id} className={childDone ? "is-done" : ""}>
-                      <button
-                        type="button"
-                        className={`wms-subcheck ${childDone ? "wms-subcheck--done" : ""}`}
-                        disabled={togglingChildId === child.id}
-                        aria-label={childDone ? `Riapri ${child.title}` : `Completa ${child.title}`}
-                        aria-pressed={childDone}
-                        onClick={() => void handleToggleSubtask(child)}
-                      >
-                        {childDone ? "✓" : ""}
-                      </button>
-                      <button
-                        type="button"
-                        className="wms-subtask-link"
-                        onClick={() => onOpenTask(child.id)}
-                      >
-                        {child.title}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <div className="wms-inline-add">
-              <input
-                type="text"
-                value={subtaskTitle}
-                onChange={(event) => setSubtaskTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void handleAddSubtask(event);
-                  }
-                }}
-                placeholder="+ Aggiungi passo / sotto-missione…"
-                aria-label="Aggiungi passo o sotto-missione"
-                maxLength={200}
-                disabled={subtaskBusy}
-              />
-              <button
-                type="button"
-                className="wms-btn wms-btn--ghost"
-                disabled={subtaskBusy || !subtaskTitle.trim()}
-                onClick={(event) => void handleAddSubtask(event)}
-              >
-                {subtaskBusy ? "…" : "Aggiungi"}
-              </button>
-            </div>
-          </section>
+        {/* 4. Subtasks / Steps (with reorder + keyboard/touch controls) */}
+        {!isNew && task && (
+          <MissionStepsList
+            task={task}
+            areaId={task.areaId ?? world.areaId}
+            recurring={Boolean(task.hasRecurrence)}
+            onOpenMission={onOpenTask}
+            onNotice={onSaveState}
+          />
         )}
 
         {/* 5. Links & Resources */}

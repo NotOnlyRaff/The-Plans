@@ -1,0 +1,39 @@
+/* Sprint 09.2 · Home: che cosa conta oggi, leggibile dentro la sfera e nella scheda su telefono. */
+.core-readout :is(h2, p) { margin: 0; max-width: 88%; text-wrap: balance; overflow-wrap: anywhere; }
+.core-readout .focus-label { font: 600 clamp(11px, 3.5cqw, 14px)/1.2 "Segoe UI", sans-serif; letter-spacing: .04em; }
+.core-readout .focus-label::after { display: none; }
+.core-readout:has(.focus-label) { gap: 2cqw; font-size: clamp(13px, 4.2cqw, 17px); padding-bottom: 6%; }
+.core-readout .focus-title { font: 600 clamp(18px, 6.6cqw, 25px)/1.16 "Segoe UI", sans-serif; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.core-readout .focus-why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.core-readout:has(.focus-label) strong { font-size: 14cqw; line-height: .95; }
+.core-readout:has(.focus-label) ul { gap: 1.8cqw; width: 84%; }
+.core-readout:has(.focus-label) li, .core-readout:has(.focus-label) li:first-child:last-child { display: block; font-size: 1em; }
+.core-readout li > :is(span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-readout li > span { font-weight: 600; }
+.core-readout li > small { color: #bcd6e2; font-size: .86em; }
+.focus-more, .focus-note { color: #b4d7e4; font-weight: 400; }
+.core-readout :is(p.focus-more, .focus-note, .focus-commitment) { font-size: clamp(12px, 3.6cqw, 15px); }
+.focus-commitment { display: grid; justify-items: center; }
+.focus-commitment > span:not(.sr-only) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-commitment time { color: #97e3ff; font-variant-numeric: tabular-nums; margin-right: .5em; }
+.focus-priority { font-weight: 600; }
+.focus-priority[data-priority="CRITICAL"], .focus-reason:is([data-kind="overdue"], [data-kind="due-today"]) { color: #ffb3a1; font-weight: 650; }
+.focus-priority[data-priority="HIGH"] { color: #ffd48a; }
+
+.focus-card {
+  position: absolute; z-index: 4; inset: auto 16px max(20px, env(safe-area-inset-bottom)); max-width: 520px; margin-inline: auto; display: grid; pointer-events: auto; gap: 3px; padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--sector-accent, #7ce4f4) 45%, transparent); border-radius: 14px;
+  background: #071524f2; color: #eef8fc; font: 400 14px/1.4 "Segoe UI", sans-serif; overflow-wrap: anywhere;
+}
+.focus-card__title { color: inherit; font-size: 17px; font-weight: 600; line-height: 1.25; text-decoration: none; padding-block: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.focus-card a:focus-visible { outline: 2px solid #beeaff; outline-offset: 2px; border-radius: 6px; }
+.focus-card__note { color: #a9c6d2; font-size: 13px; }
+.focus-card > div { display: grid; }
+.focus-card > div + div { margin-top: 5px; }
+.focus-card > div .focus-card__note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.focus-card .focus-commitment { margin: 4px 0 0; justify-items: start; }
+.focus-card__head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.focus-card__world { font-weight: 650; color: color-mix(in srgb, var(--sector-accent) 60%, #fff); }
+.focus-card__go { margin-top: 8px; min-height: 44px; display: grid; place-items: center; border-radius: 10px; color: #fff; font-weight: 600; text-decoration: none; background: color-mix(in srgb, var(--sector-accent) 26%, #071524); }
+/* La scheda del mondo scelto prende il posto di quella della Home. */
+.command-center:has(.focus-card--world) > .focus-card { visibility: hidden; }

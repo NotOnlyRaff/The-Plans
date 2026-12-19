@@ -1,6 +1,7 @@
 import { useId, useState, type CSSProperties, type Ref } from "react";
 import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import type { MissionDraftChange } from "@the-plan/contracts/proposals";
+import { formatCivilDate } from "../missions/recurrencePreview";
 import {
   changeMark, createLabel, draftStatusLabels, draftTree, draftWorld, formatDueOn, formatMinutes, markLabels, missionWorldHref, priorityLabels,
   totalEstimate, type DraftNode, type DraftWorld,
@@ -37,10 +38,12 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
   const applied = proposal.status === "applied";
   const closed = !awaiting && !applied;
   const created = (ref: string) => (applied ? proposal.result?.refs[ref] : undefined) ?? null;
-  const rootId = root ? created(root.ref) : null;
+  const rootId = (root ? created(root.ref) : null) ?? (applied ? proposal.result?.updated[0] ?? null : null);
   const estimate = totalEstimate(tree.roots);
   const estimateText = formatMinutes(estimate.minutes);
+  const scheduled = formatDueOn(root?.scheduledOn ?? null);
   const due = formatDueOn(root?.dueOn ?? null);
+  const rootRecurrence = single?.recurrence ?? null;
   const items = single ? single.children : tree.roots;
   const titleId = `${id}-title`;
   const hintId = `${id}-hint`;
@@ -55,13 +58,46 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
         <span className="jv-draft__state" data-status={proposal.status}><span className="sr-only">Stato: </span>{draftStatusLabels[proposal.status]}</span>
         {world ? <span className="jv-draft__world" title={world.worldTitle ?? undefined}><i aria-hidden="true" /><span className="sr-only">Mondo: </span>{world.title}{assumed && awaiting && <em> · ipotesi</em>}</span>
           : root && <span className="jv-draft__world" data-missing="true"><span className="sr-only">Mondo: </span>Nessun mondo</span>}
-        {(estimateText || due) && <span className="jv-draft__facts">
+        {(estimateText || scheduled || due || root?.priority) && <span className="jv-draft__facts">
+          {root?.priority && <span className="jv-draft__priority" data-priority={root.priority}>Priorità {priorityLabels[root.priority]}</span>}
           {estimateText && <span title="Durata stimata: non è il tempo a disposizione">{estimate.missing ? "almeno " : "stima "}{estimateText}</span>}
+          {scheduled && <span>pianificata {scheduled}</span>}
           {due && <span>scadenza {due}</span>}
         </span>}
       </header>
       <h4 id={titleId} className="jv-draft__title">{single ? single.title : proposal.title}</h4>
       {single?.description && <p className="jv-draft__result"><span className="sr-only">Risultato atteso: </span>{single.description}</p>}
+      {rootRecurrence?.preview && (
+        <div className="jv-draft__recurrence" aria-label="Anteprima serie ricorrente">
+          <div className="jv-draft__rec-head">
+            <strong>{rootRecurrence.preview.summary}</strong>
+            {rootRecurrence.preview.totalCount !== null && (
+              <span className="jv-draft__rec-count">{rootRecurrence.preview.totalCount} occorrenze</span>
+            )}
+          </div>
+          <p className="jv-draft__rec-range">
+            {rootRecurrence.preview.firstDate && (
+              <>Prima seduta: <strong>{formatCivilDate(rootRecurrence.preview.firstDate, { weekday: "short", year: true })}</strong></>
+            )}
+            {rootRecurrence.preview.lastDate && (
+              <> · Ultima seduta: <strong>{formatCivilDate(rootRecurrence.preview.lastDate, { weekday: "short", year: true })}</strong></>
+            )}
+            {rootRecurrence.rule.endDate && (
+              <> · Termine serie: {formatCivilDate(rootRecurrence.rule.endDate, { year: true })}</>
+            )}
+          </p>
+          {rootRecurrence.preview.dates.length > 0 && (
+            <div className="jv-draft__rec-dates">
+              {rootRecurrence.preview.dates.slice(0, 12).map((date, idx) => (
+                <span key={`${date}-${idx}`} className="jv-draft__rec-chip">
+                  {formatCivilDate(date, { weekday: "short" })}
+                </span>
+              ))}
+              {rootRecurrence.preview.truncated && <span className="jv-draft__rec-chip">…</span>}
+            </div>
+          )}
+        </div>
+      )}
       {shownChange && <p className="jv-draft__change"><strong>Aggiornata</strong> · {shownChange.summary}</p>}
       {single?.existingParent && <p className="jv-draft__note">Sarà una sotto-missione di una missione già esistente.</p>}
 
@@ -170,7 +206,11 @@ function WorldLink({ world, taskId }: { world: DraftWorld | null; taskId: string
 
 function appliedSummary(proposal: JarvisProposal, count: number) {
   const saved = proposal.result?.created.length ?? count;
+  const updated = proposal.result?.updated.length ?? 0;
   const when = proposal.result?.appliedAt ? new Date(proposal.result.appliedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : null;
+  if (saved === 0 && updated > 0) {
+    return `Applicata: ${updated} ${updated === 1 ? "missione aggiornata" : "missioni aggiornate"}${when ? ` il ${when}` : ""}.`;
+  }
   return `Creata: ${saved} ${saved === 1 ? "missione salvata" : "missioni salvate"}${when ? ` il ${when}` : ""}.`;
 }
 

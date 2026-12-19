@@ -47,6 +47,15 @@ jobs:
           THE_PLAN_MIGRATION_ADMIN_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/postgres
         run: pnpm verify:migrations
 
+      - name: Prepare dedicated audit_focus DB
+        env:
+          THE_PLAN_ENV: test
+          PGPASSWORD: audit_ci_password
+          DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit_focus
+        run: |
+          psql -h 127.0.0.1 -p 55432 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database audit_focus"
+          pnpm --filter @the-plan/api exec tsx scripts/migrate.ts
+
       - name: Run full API + Web test suites against isolated audit DB
         env:
           THE_PLAN_ENV: test
@@ -60,6 +69,7 @@ jobs:
           THE_PLAN_BREAK_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
           THE_PLAN_CYPHER_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
           THE_PLAN_MIND_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit
+          THE_PLAN_FOCUS_TEST_DATABASE_URL: postgresql://postgres:audit_ci_password@127.0.0.1:55432/audit_focus
         run: |
           pnpm --filter @the-plan/api exec tsx scripts/migrate.ts
           pnpm test

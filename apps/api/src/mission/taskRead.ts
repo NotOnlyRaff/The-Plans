@@ -32,7 +32,8 @@ const taskColumns = `
   (${isOverdue}) as overdue,
   array(select g.name from the_plan.task_tags j join the_plan.tags g on g.id=j.tag_id where j.task_id=t.id order by g.key) as tags,
   (select count(*)::int from the_plan.tasks c where c.parent_id=t.id and c.deleted_at is null and c.status <> 'CANCELLED') as "childCount",
-  (select count(*)::int from the_plan.tasks c where c.parent_id=t.id and c.deleted_at is null and c.status='COMPLETED') as "completedChildren"`;
+  (select count(*)::int from the_plan.tasks c where c.parent_id=t.id and c.deleted_at is null and c.status='COMPLETED') as "completedChildren",
+  exists(select 1 from the_plan.recurrence_rules r where r.task_id=t.id and r.active) as "hasRecurrence"`;
 
 export async function listTasks(db: Queryable, filter: Record<string, unknown> = {}) {
   const conditions = [];
@@ -126,6 +127,16 @@ const hierarchyOf = `with recursive up as (
   )`;
 const hierarchyRelation = `case when t.id in (select id from up) then 'ancestor' when t.id in (select id from down) then 'descendant' end as "hierarchy"`;
 
+/** Sprint 09.1 · optimistic order token of direct live children of a parent mission. */
+export async function childrenOrderToken(db: Queryable, parentId: string) {
+  const { rows } = await db.query<{ token: string }>(
+    `select md5(coalesce(string_agg(id::text || ':' || sort_order::text, ',' order by sort_order, created_at, id), '')) as token
+      from the_plan.tasks where parent_id=$1 and deleted_at is null`,
+    [parentId],
+  );
+  return rows[0]!.token;
+}
+
 export async function taskDetail(pool: Pool, id: string): Promise<TaskDetail> {
   const task = await findTask(pool, id);
   const results = await Promise.all([
@@ -133,7 +144,7 @@ export async function taskDetail(pool: Pool, id: string): Promise<TaskDetail> {
     pool.query<{ url: string }>("select url from the_plan.task_links where task_id=$1 order by url", [id]),
     pool.query<TaskDetail["resources"][number]>(`select r.id,r.title,r.url from the_plan.task_resources j
       join the_plan.resources r on r.id=j.resource_id where j.task_id=$1 and r.archived_at is null order by r.title`, [id]),
-    listTasks(pool, { parentId: id, limit: 500 }),
+    listTasks(pool, { parentId: id, limit: 500, order: "manual" }),
     pool.query<TaskDetail["checklist"][number]>(`select id,text,sort_order as "sortOrder",completed_at as "completedAt",
       promoted_task_id as "promotedTaskId",version from the_plan.task_checklist_items where task_id=$1 order by sort_order,id`, [id]),
     pool.query<TaskDetail["blocking"][number]>(`${hierarchyOf} select t.id,t.title,t.status,t.deleted_at as "deletedAt",${hierarchyRelation}
@@ -145,12 +156,13 @@ export async function taskDetail(pool: Pool, id: string): Promise<TaskDetail> {
     pool.query<TaskDetail["history"][number]>(`select id,action,changes,origin,created_at as "createdAt"
       from the_plan.activity_log where task_id=$1 order by created_at desc,id limit 100`, [id]),
     dependenciesToken(pool, id),
+    childrenOrderToken(pool, id),
   ]);
-  const [areas, links, resources, children, checklist, blocking, dependents, attachments, history, token] = results;
+  const [areas, links, resources, children, checklist, blocking, dependents, attachments, history, token, orderToken] = results;
   return {
     ...task, otherAreaIds: areas.rows.map((row) => row.area_id), links: links.rows.map((row) => row.url),
     resources: resources.rows, children, checklist: checklist.rows, blocking: blocking.rows, dependents: dependents.rows,
-    attachments: attachments.rows, history: history.rows, dependenciesToken: token,
+    attachments: attachments.rows, history: history.rows, dependenciesToken: token, childrenOrderToken: orderToken,
   };
 }
 
