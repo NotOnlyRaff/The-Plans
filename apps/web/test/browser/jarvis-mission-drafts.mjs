@@ -210,7 +210,7 @@ async function acceptance({ page, waitFor, cdp, capture, press, viewport }) {
   await delay(600);
   await capture("5-aperta-nel-reattore", 1440, 900);
   await page("document.querySelector('[data-dock-module=priorities]').click()");
-  await waitFor(`!!document.querySelector('[data-task="${rootId}"]')`, "La missione non è nella vista Missioni del Reattore");
+  await waitFor(`!!document.querySelector('.mp-item[data-row="${rootId}"]')`, "La missione non è nella vista Missioni del Reattore");
   const worldHref = await page(`${card("applied")}.querySelector('a.jv-draft__world-link').getAttribute('href')`);
   assert.match(worldHref, new RegExp(`/missioni\\?task=${rootId}$`, "u"));
   await page(`location.hash = ${q(worldHref)}`);

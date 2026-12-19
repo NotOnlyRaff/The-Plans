@@ -203,6 +203,11 @@ await withChrome("sprint-09-5-b", async ({ cdp, page, capture, waitFor, press })
   await clean("JARVIS");
   step("JARVIS propone il versamento e lo salva solo dopo la conferma");
 
+  // Pannello Missioni: la cifra accanto a priorità e passi, con la sua barra.
+  await click("[data-dock-module=priorities]");
+  await see(".mp-savings", "250,50 / 480,50 €");
+  await shots("pannello-missioni", ".mp-savings");
+
   // Centro economico: collegamento alla missione e saldo non modificabile a mano.
   await click("[data-dock-module=tools]");
   await click(".cc-dock-menu button", "Economia");
