@@ -52,7 +52,9 @@ export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,on
    if(startsAt&&endsAt&&Date.parse(endsAt)<=Date.parse(startsAt))throw Error("La fine deve seguire l’inizio.");
    if(startsAt&&endsAt){
     const existing=await missionRequest<CalendarRange>("/calendar?"+new URLSearchParams({from:startsAt,to:endsAt}));
-    const overlap=existing.busyIntervals.some(b=>b.id!==item?.key&&Date.parse(b.startsAt)<Date.parse(endsAt)&&Date.parse(b.endsAt)>Date.parse(startsAt));
+    // Un nuovo tentativo dopo una risposta persa non segnala come sovrapposto il blocco identico già salvato.
+    const same=kind==="block"&&!item?.record&&chosen?new Set(existing.blocks.filter(b=>b.taskId===chosen&&b.status!=="CANCELLED"&&b.startsAt&&b.endsAt&&Date.parse(b.startsAt)===Date.parse(startsAt)&&Date.parse(b.endsAt)===Date.parse(endsAt)).map(b=>b.id)):new Set<string>();
+    const overlap=existing.busyIntervals.some(b=>b.id!==item?.key&&!same.has(b.id)&&Date.parse(b.startsAt)<Date.parse(endsAt)&&Date.parse(b.endsAt)>Date.parse(startsAt));
     if(overlap&&!window.confirm("Sovrapposizione con un impegno. Mantieni questo orario?"))return false;
    }
    if(kind==="occurrence"){
