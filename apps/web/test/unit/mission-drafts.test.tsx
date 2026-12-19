@@ -217,6 +217,9 @@ describe("scheda della bozza", () => {
     const done = render({ ...edit, status: "applied", result });
     expect(done).toContain("1 missione aggiornata");
     expect(done).toContain("Apri la missione");
+    expect(done).toContain(">Applicata<");
+    expect(done).not.toContain(">Creata<");
+    expect(render({ ...edit, status: "rejected" })).toContain("non è stato modificato nulla");
     expect(done).toContain('data-task-id="task-1"');
   });
 

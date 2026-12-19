@@ -525,7 +525,11 @@ export function HolographicCenter({
         chatInFront={chatInFront}
         onClose={onClose}
         onActivateChat={() => activateChat(!compact || chatInFront)}
-        onOpen={openProjection}
+        onOpen={(id) => {
+          // Sprint 09.4 · «Connessioni» nel Dock mostra sempre gli account, anche se la finestra aveva aperto uno strumento.
+          if (id === "jarvis") setToolRequest((value) => ({ tool: null, tick: (value?.tick ?? 0) + 1 }));
+          openProjection(id);
+        }}
         onTool={(tool) => openTool(tool)}
         onArrange={handleArrange}
         onReset={requestReset}

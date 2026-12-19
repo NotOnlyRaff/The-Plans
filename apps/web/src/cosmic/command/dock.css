@@ -2,6 +2,10 @@
  * Sprint 09.4 · Dock con JARVIS al centro e menu Strumenti
  * ============================================================================ */
 
+/* Il Dock è posizionato con left: 50%: senza una larghezza esplicita il browser lo limiterebbe a metà schermo e i comandi
+ * di destra uscirebbero dallo sfondo. Larghezza del contenuto, entro i margini già fissati da max-width. */
+.cc-dock[data-layout="wide"] { width: max-content; }
+
 /* Tre colonne: le due laterali «1fr» prendono la larghezza della più ampia, così JARVIS resta al centro geometrico. */
 .cc-dock[data-layout="wide"] .cc-dock__bar {
   display: inline-grid;
