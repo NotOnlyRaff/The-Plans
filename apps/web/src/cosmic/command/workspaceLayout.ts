@@ -179,8 +179,8 @@ function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): Projection
     return { x: (width - panelWidth) / 2, y: topSafe, width: panelWidth, height: panelHeight };
   }
   if (id === "jarvis") {
-    // Connessioni: elenco e dettaglio affiancati sopra la fascia del composer.
-    const panelWidth = clamp(width * 0.54, 480, 820);
+    // Sprint 09.4 · Connessioni: una colonna di lettura di circa 560 px (con i margini del pannello) sopra la fascia del composer.
+    const panelWidth = Math.min(width - 32, clamp(width * 0.42, 480, 620));
     const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 590));
     return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 10, width: panelWidth, height: panelHeight };
   }

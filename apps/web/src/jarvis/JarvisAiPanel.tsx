@@ -1,17 +1,17 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Link2, Plus, RefreshCw, Search, SlidersHorizontal, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Link2, RefreshCw, Search, SlidersHorizontal, Square, X } from "lucide-react";
 import { JarvisArc } from "./JarvisArc";
 import { OpenChatsStrip } from "./OpenChatsStrip";
 import { closeChatInStrip, draftKeyFor, loadOpenChats, openChatIn, resolveOpenTabs, saveOpenChats, type OpenChatMap } from "./openChats";
 import type {
-  AiAbortRequest, AiAbortResult, AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
+  AiAbortRequest, AiAbortResult, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
   AiModelList, AiPersona, AiSelection, AiSettings, AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import {
   aiRequest, announceAiChange, connectionName, createDeltaBuffer, effortLabels, findAcceptedSend, formatTokens, formatUsd, mergeConversation,
   newIdempotencyKey, openConversationMemory, pendingSends, providerNames, readiness, streamMessage,
-  UncertainSend, upsertMessages, type PendingSend, connectionNextStep,
+  UncertainSend, upsertMessages, type PendingSend,
 } from "./aiClient";
 import { announceMissionChange, RequestError } from "../missions/missionClient";
 import type { JarvisAgentEvent, JarvisProposal } from "@the-plan/contracts/jarvis-experience";
@@ -19,6 +19,7 @@ import type { MissionDraftChange, ShownMissionDraft } from "@the-plan/contracts/
 import { AgentExperience } from "./AgentExperience";
 import { MissionDraftCard } from "./MissionDraftCard";
 import { WorldProposalCard } from "./WorldProposalCard";
+import { Connections, providerShort } from "./Connections";
 import { worldTitle } from "./worldProposal";
 import { claimsChange, noChangeText } from "./replyOutcome";
 import { shownDrafts } from "./missionDraft";
@@ -1728,7 +1729,11 @@ export function JarvisAiPanel({
       onBackToChat={() => showChat(true)}
       onUse={async (id) => { if (await activate(id, setConnectionsNotice)) showChat(); }}
       onRefreshCatalog={(id) => void refreshCatalog(id)}
-      onTool={(next) => { setConnectionsNotice(undefined); setTool(next); }}
+      onOpenPermissions={(connectionId, highlight) => {
+        setConnectionsNotice(undefined);
+        setPermissionFocus({ connectionId, highlight, tick: Date.now() });
+        setTool("permissions");
+      }}
       onChanged={refreshStatus} onError={setConnectionsNotice} />
   );
 
@@ -1745,11 +1750,6 @@ function closeMenuOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
   event.currentTarget.querySelector("summary")?.focus();
 }
 
-const providerShort: Record<AiConnection["provider"], string> = {
-  "openai-chatgpt-plan": "ChatGPT",
-  "openai-api": "OpenAI API",
-  mock: "Simulatore",
-};
 
 /** Connessione a cui appartiene una conversazione (la prima risposta), anche se la pagina caricata non la contiene. */
 function conversationConnection(conversation: AiConversation): string | null {
@@ -1844,204 +1844,6 @@ function MessageItem({ message, streamingText, usage, onRemembered }: { message:
  * primaria («Collega ChatGPT»), il dettaglio dell'account scelto con stato e azione successiva; le azioni rare e quelle che
  * cancellano qualcosa stanno in «Altre azioni», con le conferme esistenti. Gli altri strumenti di JARVIS sono nel menu.
  */
-function Connections({ status, statusError, notice, mode, switching, run, catalogNote, onBackToChat, onUse, onRefreshCatalog, onTool, onChanged, onError }: {
-  status?: AiStatusResponse; statusError?: string; notice?: string; mode: AiMode; switching: boolean; run: Run | null;
-  catalogNote: { connectionId: string; text: string } | null;
-  onBackToChat: () => void;
-  onUse: (id: string) => Promise<void>; onRefreshCatalog: (id: string) => void; onTool: (tool: Tool) => void;
-  onChanged: () => Promise<void>; onError: (text: string) => void;
-}) {
-  const connections = status?.connections ?? [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [linking, setLinking] = useState(false);
-  const [label, setLabel] = useState("");
-  const [attempt, setAttempt] = useState<AiAuthAttempt | null>(null);
-  const [apiKey, setApiKey] = useState("");
-  const [apiLabel, setApiLabel] = useState("");
-  const chatGpt = status?.providers.find((provider) => provider.id === "openai-chatgpt-plan");
-  const apiProvider = status?.providers.find((provider) => provider.id === "openai-api");
-  const hasMock = status?.providers.some((provider) => provider.id === "mock");
-  const selected = connections.find((connection) => connection.id === selectedId) ?? connections.find((connection) => connection.active) ?? connections[0] ?? null;
-
-  useEffect(() => {
-    if (!attempt || attempt.state !== "waiting") return;
-    const timer = setInterval(() => {
-      void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}`).then((next) => {
-        setAttempt(next);
-        if (next.state !== "waiting") void onChanged();
-      }, () => undefined);
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [attempt, onChanged]);
-
-  /** La finestra si apre subito (gesto dell'utente); poi passa dal redirect locale al consenso OpenAI. */
-  async function login(connectionId?: string) {
-    const popup = window.open("about:blank", "_blank");
-    if (popup) popup.opener = null;
-    try {
-      const next = connectionId
-        ? await aiRequest<AiAuthAttempt>(`/ai/connections/${connectionId}/reauth`, json({}))
-        : await aiRequest<AiAuthAttempt>("/ai/connections/chatgpt/login", json({ label: label.trim() || undefined }));
-      setAttempt(next); setLinking(false); setLabel("");
-      if (popup) popup.location.href = `/api${next.startPath}`;
-      else window.open(`/api${next.startPath}`, "_blank", "noopener");
-      await onChanged();
-    } catch (error) { popup?.close(); onError(errorText(error)); }
-  }
-
-  async function act(path: string, init: RequestInit, confirmText?: string) {
-    if (confirmText && !window.confirm(confirmText)) return false;
-    try {
-      const result = await aiRequest<{ revoked?: boolean } | undefined>(path, init);
-      if (result && result.revoked === false) onError("Revoca non confermata da OpenAI: puoi scollegare l'app anche dalle impostazioni di ChatGPT.");
-      await onChanged();
-      return true;
-    } catch (error) { onError(errorText(error)); return false; }
-  }
-
-  return (
-    <div className="jv-ai jv-conn">
-      <header className="jv-conn__head">
-        <button type="button" className="jv-conn__back" onClick={onBackToChat}>
-          <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
-          <span>Torna alla chat</span>
-        </button>
-        <p>Gli account con cui JARVIS risponde. Quello selezionato è usato nella chat.</p>
-        <div className="jv-conn__head-actions">
-          <button type="button" className="jv-conn__primary" aria-expanded={linking} aria-controls="jarvis-link-chatgpt" disabled={!chatGpt?.enabled}
-            title={chatGpt?.enabled ? undefined : chatGpt?.disabledReason ?? "Accesso ChatGPT non disponibile in questo ambiente"} onClick={() => setLinking((value) => !value)}>
-            <Plus size={15} strokeWidth={1.9} aria-hidden="true" />Collega ChatGPT
-          </button>
-        </div>
-      </header>
-      {!chatGpt?.enabled && <p className="jv-ai__detail jv-conn__unavailable">{chatGpt?.disabledReason ?? (status?.environment === "test" || status?.environment === "demo" ? "In questo ambiente l'accesso ChatGPT non è disponibile: si usa il simulatore." : "Accesso ChatGPT non disponibile.")}</p>}
-      {linking && chatGpt?.enabled && <form id="jarvis-link-chatgpt" className="jv-conn__link" onSubmit={(event) => { event.preventDefault(); void login(); }}>
-        <p>L’accesso richiede l’autorizzazione diretta di OpenAI per questa app: l’abbonamento da solo non la garantisce. Si apre la finestra di OpenAI.</p>
-        <label>Etichetta (facoltativa, per distinguere più account)<input value={label} maxLength={80} onChange={(event) => setLabel(event.target.value)} placeholder="Es. Studio, Lavoro" /></label>
-        <div className="jv-ai__actions"><button type="submit" className="jv-conn__primary">Apri accesso OpenAI</button><button type="button" onClick={() => setLinking(false)}>Annulla</button></div>
-      </form>}
-      {attempt && <p role="status" className="jv-conn__attempt">{attempt.state === "waiting" ? "Autenticazione in corso: completa l'accesso nella finestra OpenAI." : attempt.message}
-        {attempt.state === "waiting" && <button type="button" className="jv-ai__link" onClick={() => void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}/cancel`, json({})).then((next) => { setAttempt(next); void onChanged(); })}>Annulla</button>}</p>}
-      {statusError && <p role="alert" className="jv-ai__alert">{statusError}</p>}
-      {notice && <p role="alert" className="jv-ai__alert">{notice}</p>}
-
-      {!status && !statusError ? <p role="status">Caricamento delle connessioni…</p> : !connections.length ? (
-        <div className="jv-conn__empty">
-          <strong>Nessun account collegato</strong>
-          <p>{chatGpt?.enabled ? "Collega un account ChatGPT per scrivere a JARVIS dalla Chat." : "Aggiungi una connessione da «Altri tipi di connessione» per scrivere a JARVIS."}</p>
-        </div>
-      ) : (
-        <div className="jv-conn__layout">
-          <ul className="jv-conn__list" aria-label="Account collegati">
-            {connections.map((connection) => {
-              const state = readiness(connection, connection.modes[mode].model);
-              return <li key={connection.id}>
-                <button type="button" aria-pressed={selected?.id === connection.id} onClick={() => setSelectedId(connection.id)} data-ready={state.key}>
-                  <span className="jv-conn__name">{connection.label}{connection.active && <span className="jv-conn__in-use">In uso nella chat</span>}</span>
-                  <span className="jv-conn__kind">{providerShort[connection.provider]}{connection.accountEmail ? ` · ${connection.accountEmail}` : connection.keyHint ? ` · chiave …${connection.keyHint}` : ""}</span>
-                  <span className="jv-conn__state"><i aria-hidden="true" />{state.label}{run?.connectionId === connection.id ? " · risposta in corso" : ""}</span>
-                </button>
-              </li>;
-            })}
-          </ul>
-          {selected && <ConnectionDetail key={selected.id} connection={selected} mode={mode} switching={switching} running={run?.connectionId === selected.id}
-            catalogNote={catalogNote?.connectionId === selected.id ? catalogNote.text : null}
-            onUse={() => void onUse(selected.id)} onReauth={() => void login(selected.id)} onRefreshCatalog={() => onRefreshCatalog(selected.id)}
-            onPermissions={() => onTool("permissions")} onAct={act} />}
-        </div>
-      )}
-
-      {(apiProvider || hasMock) && <details className="jv-conn__other">
-        <summary>Altri tipi di connessione</summary>
-        {apiProvider && (
-          <fieldset className="jv-ai__box" disabled={!apiProvider.enabled}>
-            <legend>OpenAI API (a consumo)</legend>
-            {!apiProvider.enabled && <p>{apiProvider.disabledReason}</p>}
-            <p>Chiave di progetto custodita solo nel backend, cifrata con l'account Windows. Verrà mostrata solo con le ultime 4 cifre.</p>
-            <label>Etichetta <input value={apiLabel} maxLength={80} onChange={(event) => setApiLabel(event.target.value)} placeholder="OpenAI API" /></label>
-            <label>Chiave di progetto <input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-…" /></label>
-            <button type="button" disabled={!apiKey} onClick={() => void act("/ai/connections", json({ provider: "openai-api", label: apiLabel.trim() || undefined, apiKey })).then(() => setApiKey(""))}>Aggiungi</button>
-          </fieldset>
-        )}
-        {hasMock && (
-          <fieldset className="jv-ai__box">
-            <legend>Simulatore (solo test/demo)</legend>
-            <p>Nessuna AI reale e nessuna richiesta di rete.</p>
-            <button type="button" onClick={() => void act("/ai/connections", json({ provider: "mock" }))}>Aggiungi simulatore</button>
-          </fieldset>
-        )}
-      </details>}
-    </div>
-  );
-}
-
-function ConnectionDetail({ connection, mode, switching, running, catalogNote, onUse, onReauth, onRefreshCatalog, onPermissions, onAct }: {
-  connection: AiConnection; mode: AiMode; switching: boolean; running: boolean; catalogNote: string | null;
-  onUse: () => void; onReauth: () => void; onRefreshCatalog: () => void; onPermissions: () => void;
-  onAct: (path: string, init: RequestInit, confirmText?: string) => Promise<boolean>;
-}) {
-  const [adminKey, setAdminKey] = useState("");
-  const [newKey, setNewKey] = useState("");
-  const keyRef = useRef<HTMLDetailsElement>(null);
-  const model = connection.modes[mode].model;
-  const ready = readiness(connection, model);
-  const step = connectionNextStep(connection, ready);
-  // Identità e possibilità di inviare sono stati distinti: un account può essere riconosciuto ma non utilizzabile.
-  const identified = !["not_connected", "authenticating"].includes(connection.status);
-  const identity = connection.accountEmail ?? (connection.keyHint ? `chiave …${connection.keyHint}` : connection.provider === "mock" ? "simulatore locale" : null);
-  const primary = {
-    use: <button type="button" className="jv-conn__primary" disabled={switching} onClick={onUse}>Usa nella chat</button>,
-    chat: <button type="button" className="jv-conn__primary" onClick={onUse}>Apri la chat</button>,
-    reauth: <button type="button" className="jv-conn__primary" onClick={onReauth}>Ricollega</button>,
-    key: <button type="button" className="jv-conn__primary" onClick={() => { if (keyRef.current) { keyRef.current.open = true; keyRef.current.querySelector("input")?.focus(); } }}>Sostituisci la chiave</button>,
-    remove: null,
-  }[step.action ?? "remove"];
-  return (
-    <section className="jv-conn__detail" aria-labelledby={`jv-conn-${connection.id}`} data-ready={ready.key}>
-      <header>
-        <h3 id={`jv-conn-${connection.id}`}>{connection.label}</h3>
-        {connection.active && <span className="jv-conn__in-use">In uso nella chat</span>}
-      </header>
-      <dl className="jv-conn__facts">
-        <div><dt>Tipo</dt><dd>{providerNames[connection.provider]}</dd></div>
-        <div><dt>Account</dt><dd>{identified ? `Identificato${identity ? ` · ${identity}` : ""}` : connection.status === "authenticating" ? "Accesso in corso" : "Non identificato"}</dd></div>
-        <div><dt>Invio messaggi</dt><dd data-ok={ready.canSend}>{ready.canSend ? "Possibile" : "Non possibile"} · {ready.label.toLowerCase()}</dd></div>
-        <div><dt>Modello ({modes.find((item) => item.id === mode)!.label.toLowerCase()})</dt><dd>{model ?? "Non scelto"}{connection.modes[mode].reasoningEffort ? ` · ragionamento ${effortLabels[connection.modes[mode].reasoningEffort!].toLowerCase()}` : ""}</dd></div>
-        {running && <div><dt>In corso</dt><dd>Una risposta partita con questo account sta terminando.</dd></div>}
-      </dl>
-      <div className="jv-conn__next" role="status">
-        <p><strong>Prossimo passo.</strong> {step.text}</p>
-        <div className="jv-ai__actions">
-          {primary}
-          {connection.status === "connected" && <button type="button" onClick={onRefreshCatalog}>Aggiorna catalogo</button>}
-          <button type="button" onClick={onPermissions}>Autorizzazioni</button>
-        </div>
-        {catalogNote && <p className="jv-ai__detail" role="status">{catalogNote}</p>}
-      </div>
-      {connection.provider === "openai-api" && (
-        <details ref={keyRef} className="jv-conn__keys">
-          <summary>Chiave API e costi</summary>
-          <div className="jv-ai__keys">
-            <label>Nuova chiave <input type="password" autoComplete="off" value={newKey} onChange={(event) => setNewKey(event.target.value)} placeholder="sk-…" /></label>
-            <button type="button" disabled={!newKey} onClick={() => void onAct(`/ai/connections/${connection.id}/api-key`, { method: "PUT", body: JSON.stringify({ apiKey: newKey }) }).then(() => setNewKey(""))}>Sostituisci</button>
-            <label>Admin key facoltativa (solo lettura costi) <input type="password" autoComplete="off" value={adminKey} onChange={(event) => setAdminKey(event.target.value)} placeholder={connection.hasAdminKey ? "configurata" : "sk-admin-…"} /></label>
-            <button type="button" disabled={!adminKey} onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey }) }).then(() => setAdminKey(""))}>Salva</button>
-            {connection.hasAdminKey && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey: null }) })}>Rimuovi Admin key</button>}
-          </div>
-        </details>
-      )}
-      <details className="jv-menu jv-conn__more" onKeyDown={closeMenuOnEscape}>
-        <summary>Altre azioni</summary>
-        <div className="jv-menu__panel jv-menu__panel--list" role="group" aria-label={`Altre azioni per ${connection.label}`}>
-          {connection.provider === "openai-chatgpt-plan" && step.action !== "reauth" && <button type="button" onClick={onReauth}>Ricollega</button>}
-          {connection.status !== "not_connected" && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/disconnect`, json({}), `Scollegare «${connection.label}»? I token vengono revocati e cancellati.`)}>Scollega</button>}
-          <button type="button" className="jv-conn__danger" onClick={() => void onAct(`/ai/connections/${connection.id}`, { method: "DELETE" }, `Rimuovere «${connection.label}»? Le conversazioni restano in THE PLAN.`)}>Rimuovi</button>
-        </div>
-      </details>
-    </section>
-  );
-}
-
 const billingUrl = "https://platform.openai.com/settings/organization/billing/overview";
 
 function Usage({ status, mode }: { status?: AiStatusResponse; mode: AiMode }) {
