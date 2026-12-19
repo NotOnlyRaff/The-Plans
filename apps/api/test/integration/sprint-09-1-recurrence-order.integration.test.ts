@@ -234,6 +234,30 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
     expect(occurrences.find((o: RecurrenceOccurrence) => o.key === "2026-12-21").status).toBe("completed");
   });
 
+  it("7b. Le sedute passate nate senza passi non ereditano i passi aggiunti dopo e conservano la propria identità", async () => {
+    const parent = await createTask({ title: "Serie nata senza passi", areaId: "allenamento-fisico" });
+    await req("PUT", `/tasks/${parent.id}/recurrence`, {
+      rule: { kind: "weekly", anchorDate: "2026-12-03", interval: 1, weekdays: [4], endDate: "2026-12-31" },
+    });
+    const path = `/tasks/${parent.id}/occurrences`;
+    const read = async () => {
+      const { occurrences } = await req("GET", `${path}?from=2026-12-03&to=2026-12-31&asOf=2026-12-19&includeMoved=true`);
+      return Object.fromEntries(occurrences.map((o: RecurrenceOccurrence) => [o.key, `${o.completedStepCount}/${o.stepCount}`]));
+    };
+    await req("PATCH", `${path}/2026-12-03`, { status: "completed" });
+    expect(await read()).toEqual({ "2026-12-03": "0/0", "2026-12-10": "0/0", "2026-12-17": "0/0", "2026-12-24": "0/0", "2026-12-31": "0/0" });
+
+    const step = await createTask({ title: "Passo aggiunto oggi 1", parentId: parent.id });
+    await createTask({ title: "Passo aggiunto oggi 2", parentId: parent.id });
+    expect(await read()).toEqual({ "2026-12-03": "0/0", "2026-12-10": "0/0", "2026-12-17": "0/0", "2026-12-24": "0/2", "2026-12-31": "0/2" });
+    await req("PATCH", `${path}/2026-12-10/steps/${step.id}`, { completed: true }, 404);
+
+    // Ripianificata dopo l'aggiunta: stessa chiave, stessa data originaria, ancora senza passi.
+    const { occurrence } = await req("PATCH", `${path}/2026-12-17`, { scheduledDate: "2026-12-20", reschedule: true });
+    expect(occurrence).toMatchObject({ key: "2026-12-17", originalDate: "2026-12-17", scheduledDate: "2026-12-20", stepCount: 0 });
+    expect((await read())["2026-12-17"]).toBe("0/0");
+  });
+
   it("8. Riordino delle sottomissioni: 4° → 2°, figlie completate restano al loro posto, sottoinsieme filtrato e conflitto 409", async () => {
     const parent = await createTask({ title: "Missione 5 passi", areaId: "lavoro" });
     const c1 = await createTask({ title: "Passo 1", parentId: parent.id, areaId: "lavoro", priority: "HIGH", dueOn: "2027-01-20" });

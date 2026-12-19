@@ -266,7 +266,8 @@ function buildStepsForOccurrence(params: {
   const storedByStep = new Map(storedSteps.map((row) => [row.stepTaskId, row]));
   const liveById = new Map(liveChildren.map((child) => [child.id, child]));
 
-  if (override?.stepSnapshot && override.stepSnapshot.length > 0) {
+  // Un'istantanea vuota è valida: la seduta è stata fissata quando non aveva passi.
+  if (override?.stepSnapshot) {
     const steps: OccurrenceStepState[] = [...override.stepSnapshot]
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
       .map((snap) => {
@@ -295,13 +296,10 @@ function buildStepsForOccurrence(params: {
     };
   }
 
-  // Untouched occurrence: for past dates, only include steps that existed by that date if any did.
+  // Seduta mai toccata: se è passata valgono solo i passi che esistevano a quella data, anche quando erano zero.
   const occDate = override?.scheduledDate ?? seed.originalDate ?? seed.windowEnd;
   let relevant = liveChildren;
-  if (occDate && occDate < today && liveChildren.length > 0) {
-    const byDate = liveChildren.filter((child) => child.createdDate <= occDate);
-    if (byDate.length > 0) relevant = byDate;
-  }
+  if (occDate && occDate < today) relevant = liveChildren.filter((child) => child.createdDate <= occDate);
 
   const steps: OccurrenceStepState[] = relevant.map((child) => ({
     id: child.id,
@@ -495,7 +493,10 @@ export async function patchOccurrence(
 
   // Freeze step snapshot on completion, skip, or explicit reschedule so historical counts remain immutable.
   let snapshotToFreeze: StepSnapshotItem[] | null = prior?.stepSnapshot ?? null;
-  if (!snapshotToFreeze && liveChildren.length > 0 && (patch.status === "completed" || patch.status === "skipped" || options.reschedule)) {
+  // Una seduta futura ancora senza passi, se spostata, resta aperta ai passi che verranno aggiunti alla serie.
+  const closing = patch.status === "completed" || patch.status === "skipped";
+  const pastSession = (prior?.scheduledDate ?? seed.originalDate ?? seed.windowEnd ?? today) < today;
+  if (!snapshotToFreeze && (closing || (options.reschedule && (liveChildren.length > 0 || pastSession)))) {
     const built = buildStepsForOccurrence({ seed, override: prior, liveChildren, storedSteps: storedByKey.get(key) ?? [], today });
     snapshotToFreeze = built.steps.map(({ id: stepId, title, sortOrder }) => ({ id: stepId, title, sortOrder }));
   }
