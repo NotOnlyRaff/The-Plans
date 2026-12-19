@@ -51,6 +51,12 @@
 .jv-rich { display:grid; gap:8px; color:#e5f8fa; overflow-wrap:anywhere }
 .jv-rich p { white-space:pre-wrap; margin:0 }
 .jv-rich a { color:#8fe3f5; text-decoration:underline; text-underline-offset:2px }
+/* Sprint 09.0 · titoli ed elenchi delle risposte: struttura leggibile senza HTML del modello */
+.jv-rich__heading { font-weight:650; color:#f2fdff; letter-spacing:.01em }
+.jv-rich__list { margin:0; padding-left:1.35em; display:grid; gap:4px }
+.jv-rich__list li { padding-left:.15em }
+.jv-rich__list li::marker { color:#8fe3f5 }
+.jv-rich strong { font-weight:650; color:#f2fdff }
 .jv-rich__code { margin:0; padding:10px 12px; border-radius:8px; background:#020b16; border:1px solid #2c5470; overflow-x:auto; font-size:.86rem; line-height:1.45; white-space:pre; max-width:100% }
 .jv-rich__code:focus-visible { outline:2px solid #8be8e0; outline-offset:2px }
 .jv-ai__waiting { color:#9fd6e2 }
