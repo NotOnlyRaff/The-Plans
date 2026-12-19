@@ -38,7 +38,7 @@ describe("albero della bozza", () => {
     expect(realizza!.after).toEqual(["Definire contenuti"]);
     expect(realizza!.priority).toBeNull();
     expect(tree.roots[0]!.areaAssumed).toBe(true);
-    expect(tree.others).toEqual([]);
+    expect(tree.edits).toEqual([]);
   });
 
   it("l'azione primaria dice che cosa verrà salvato", () => {
@@ -187,6 +187,49 @@ describe("scheda della bozza", () => {
     expect(html).not.toContain("Crea missione con");
     // salvata: il mondo non è più un'ipotesi
     expect(html).not.toContain("ipotesi");
+  });
+
+  it("Sprint 09.4 · una bozza che tocca solo missioni esistenti è una Modifica con prima → dopo", () => {
+    const edit = proposal({
+      title: "Aggiorna «Esame di analisi»",
+      operations: [{ op: "update", id: "task-1", expectedVersion: 3, fields: { dueOn: "2027-01-20", priority: "HIGH" } }],
+      preview: [{
+        text: "Modifica «Esame di analisi» · Scadenza: 12 gen 2027 → 20 gen 2027 · Priorità: Media → Alta", entity: "task", targetId: "task-1", ref: null,
+        changes: [
+          { field: "dueOn", label: "Scadenza", before: "12 gen 2027", after: "20 gen 2027" },
+          { field: "priority", label: "Priorità", before: "Media", after: "Alta" },
+        ],
+      }],
+    });
+    const tree = draftTree(edit);
+    expect(tree.roots).toEqual([]);
+    expect(tree.edits).toHaveLength(1);
+    expect(tree.edits[0]!.target).toBe("Esame di analisi");
+    const html = render(edit);
+    expect(html).toContain('data-draft-kind="edit"');
+    expect(html).toContain(">Modifica<");
+    expect(html).toContain("«Esame di analisi»");
+    expect(html).toMatch(/<del>.*12 gen 2027<\/del>.*<ins>.*20 gen 2027<\/ins>/u);
+    expect(html).toContain("Applica le modifiche");
+    expect(html).not.toContain("Nuove missioni");
+
+    const result = { operationId: "op-2", appliedAt: "2026-12-18T10:06:00.000Z", refs: {}, created: [], updated: ["task-1"], dependencies: [], checklistItems: [], schedules: [], undo: "not_supported" as const };
+    const done = render({ ...edit, status: "applied", result });
+    expect(done).toContain("1 missione aggiornata");
+    expect(done).toContain("Apri la missione");
+    expect(done).toContain('data-task-id="task-1"');
+  });
+
+  it("Sprint 09.4 · bozza mista: sezioni Nuove missioni e Modifiche distinte", () => {
+    const mixed = proposal({
+      operations: [...portfolio, { op: "update", id: "task-9", expectedVersion: 1, fields: { status: "IN_PROGRESS" } }],
+      preview: [{ text: "Modifica «Vecchio sito» · Stato: Da fare → In corso", entity: "task", targetId: "task-9", ref: null, changes: [{ field: "status", label: "Stato", before: "Da fare", after: "In corso" }] }],
+    });
+    const html = render(mixed);
+    expect(html).toContain('data-draft-kind="mixed"');
+    expect(html).toContain("Nuove missioni");
+    expect(html).toContain("Modifiche a missioni esistenti");
+    expect(html).toContain("«Vecchio sito»");
   });
 
   it("scartata: nessuna azione, nulla creato", () => {

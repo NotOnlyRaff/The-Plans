@@ -26,11 +26,13 @@ export interface JarvisSourcesEvent {
 
 export interface JarvisProposalPreview {
   text: string;
-  entity: "task" | "dependency" | "checklist" | "schedule" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic";
+  entity: "task" | "dependency" | "checklist" | "schedule" | "recurrence" | "occurrence" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic" | "world";
   targetId: string | null;
   ref: string | null;
   /** Sprint 06.5 · previous values of the fields a strategic operation changes. */
   before?: string | null;
+  /** Sprint 09.4 · modifiche campo per campo, prima → dopo, già leggibili. */
+  changes?: import("./proposals.js").ProposalFieldChange[];
 }
 
 export interface JarvisProposal {
@@ -51,6 +53,8 @@ export interface JarvisProposal {
   origin?: "agent" | "suggestion" | "owner";
   /** Sprint 08.4 · bozze di missioni: operazioni (albero), esito, conversazione e risposta accanto a cui mostrarle. */
   operations?: import("./proposals.js").MissionOperation[] | null;
+  /** Sprint 09.4 · proposte dei mondi: operazioni, parti non incluse (es. esercizi non trovati nel catalogo). */
+  world?: import("./proposals.js").WorldProposalPayload | null;
   result?: import("./proposals.js").ProposalApplyResult | null;
   conversationId?: string | null;
   anchorMessageId?: string | null;

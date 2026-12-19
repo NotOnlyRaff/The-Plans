@@ -17,6 +17,7 @@ import { temporalInput } from "../../mission/temporalValues.js";
 import { AiError } from "../errors.js";
 import type { AiEnvironment } from "../runtime.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
+import { describeChanges, italianDate, missionChanges, occurrenceStatusLabel, type TaskSnapshot } from "./previewChanges.js";
 import { s, SchemaError } from "./schema.js";
 import { worldProposalHandler } from "../../worlds/proposals.js";
 import { applyStrategy, checkSelection, prepareStrategy, scenarioOperations, strategyOperationsSchema } from "./strategicProposals.js";
@@ -200,7 +201,35 @@ async function applyMissionOperations(db: Queryable, operations: MissionOperatio
   return result;
 }
 
-interface TaskRef { id: string; title: string; version: number; deleted_at: Date | null; parent_id: string | null; status: string }
+interface TaskRef extends TaskSnapshot { id: string; version: number; deleted_at: Date | null }
+
+/** Sprint 09.4 · nomi leggibili di mondi, progetti, obiettivi e missioni citati dalle modifiche (prima e dopo). */
+async function changeNames(db: Db, operations: MissionOperation[], current: TaskRef[]) {
+  const names = new Map<string, string>();
+  const areas = new Set<string>(); const projects = new Set<string>(); const goals = new Set<string>(); const tasks = new Set<string>();
+  const byId = new Map(current.map((row) => [row.id, row]));
+  for (const op of operations) {
+    if (op.op !== "update") continue;
+    const before = byId.get(op.id);
+    const add = (set: Set<string>, value: unknown) => { if (typeof value === "string" && value && !value.startsWith("$")) set.add(value); };
+    if ("areaId" in op.fields) { add(areas, op.fields.areaId); add(areas, before?.area_id); }
+    if ("projectId" in op.fields) { add(projects, op.fields.projectId); add(projects, before?.project_id); }
+    if ("goalId" in op.fields) { add(goals, op.fields.goalId); add(goals, before?.goal_id); }
+    if ("parentId" in op.fields) { add(tasks, op.fields.parentId); add(tasks, before?.parent_id); }
+  }
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const load = async (table: string, ids: Set<string>, cast: string) => {
+    const list = [...ids].filter((id) => cast === "text" || uuid.test(id));
+    if (!list.length) return;
+    const { rows } = await db.query<{ id: string; title: string }>(`select id::text as id, title from the_plan.${table} where id::text = any($1::text[])`, [list]);
+    for (const row of rows) names.set(row.id, `«${row.title}»`);
+  };
+  await load("areas", areas, "text");
+  await load("projects", projects, "uuid");
+  await load("goals", goals, "uuid");
+  await load("tasks", tasks, "uuid");
+  return names;
+}
 
 /** Completa le versioni attese, verifica che ogni ID esista (nessun riferimento inventato) e costruisce l'anteprima leggibile. */
 async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
@@ -215,7 +244,8 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
     if (op.op === "setRecurrence" && !op.task.startsWith("$")) ids.add(op.task);
     if (op.op === "patchOccurrence") ids.add(op.task);
   }
-  const { rows } = await db.query<TaskRef>("select id,title,version,deleted_at,parent_id,status from the_plan.tasks where id=any($1::uuid[])", [[...ids]]);
+  const { rows } = await db.query<TaskRef>(`select id,title,version,deleted_at,parent_id,status,description,notes,area_id,project_id,goal_id,priority,importance,
+      due_on::text as due_on,scheduled_on::text as scheduled_on,estimated_minutes from the_plan.tasks where id=any($1::uuid[])`, [[...ids]]);
   const known = new Map(rows.map((row) => [row.id, row]));
   for (const id of ids) {
     const row = known.get(id);
@@ -223,6 +253,7 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
     if (row.deleted_at) throw new AiError("invalid_operations", `La missione «${row.title.slice(0, 80)}» è nel cestino.`, { httpStatus: 409 });
   }
   const conflicts: string[] = [];
+  const names = await changeNames(db, operations, rows);
   const titles = new Map<string, string>();
   const name = (value: string) => value.startsWith("$") ? `«${titles.get(value) ?? value}»` : `«${known.get(value)?.title ?? value}»`;
   const preview: ProposalPreviewLine[] = [];
@@ -244,8 +275,8 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
       const current = known.get(op.id)!;
       if (op.expectedVersion === undefined) (op as { expectedVersion: number }).expectedVersion = current.version;
       else if (op.expectedVersion !== current.version) conflicts.push(`«${current.title}» è cambiata dopo la lettura (versione ${current.version}, attesa ${op.expectedVersion}).`);
-      const changes = Object.entries(op.fields).map(([key, value]) => `${key}: ${value === null ? "nessuno" : key === "parentId" && typeof value === "string" ? name(value) : String(value)}`).join(", ");
-      preview.push({ text: `Modifica «${current.title}» → ${changes}`, entity: "task", targetId: op.id, ref: null });
+      const changes = missionChanges(current, op.fields, names);
+      preview.push({ text: `Modifica «${current.title}» · ${describeChanges(changes)}`, entity: "task", changes, targetId: op.id, ref: null });
     } else if (op.op === "addDependency") {
       preview.push({ text: `${name(op.task)} dipenderà da ${name(op.dependsOn)}`, entity: "dependency", targetId: op.task.startsWith("$") ? null : op.task, ref: op.task.startsWith("$") ? op.task : null });
     } else if (op.op === "addChecklist") {
@@ -253,17 +284,25 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
     } else if (op.op === "setRecurrence") {
       const rule = parseRecurrenceRule(op.rule);
       const info = previewRecurrence(rule, 16);
+      let previous: string | null = null;
       if (!op.task.startsWith("$")) {
         const state = await getRuleState(db, op.task);
+        previous = state.rule ? describeRecurrenceRule(parseRecurrenceRule(state.rule)) : null;
         if (op.expectedVersion === undefined) (op as { expectedVersion: number | null }).expectedVersion = state.version;
         else if (op.expectedVersion !== state.version) conflicts.push(`La ricorrenza di ${name(op.task)} è cambiata dopo la lettura (versione ${state.version ?? "nessuna"}, attesa ${op.expectedVersion ?? "nessuna"}).`);
       }
       const span = info.totalCount !== null && info.firstDate && info.lastDate
-        ? `${info.totalCount} occorrenze (${info.firstDate} → ${info.lastDate})`
-        : `dal ${rule.anchorDate}${rule.endDate ? ` al ${rule.endDate}` : ""}`;
+        ? `${info.totalCount} sedute (${italianDate(info.firstDate)} → ${italianDate(info.lastDate)})`
+        : `dal ${italianDate(rule.anchorDate)}${rule.endDate ? ` al ${italianDate(rule.endDate)}` : ""}`;
+      const next = describeRecurrenceRule(rule);
+      const scope = op.effectiveFrom
+        ? `vale dalle sedute del ${italianDate(op.effectiveFrom)} in poi; le precedenti restano come sono`
+        : previous ? "vale per tutta la serie" : null;
+      const changes = [{ field: "rule", label: "Regola", before: previous, after: next }];
       preview.push({
-        text: `Ricorrenza ${name(op.task)}: ${describeRecurrenceRule(rule)} · ${span}${op.effectiveFrom ? ` · dal ${op.effectiveFrom} in poi` : ""}`,
+        text: `Ricorrenza ${name(op.task)}: ${previous ? `${previous} → ${next}` : next} · ${span}${scope ? ` · ${scope}` : ""}`,
         entity: "recurrence",
+        changes,
         targetId: op.task.startsWith("$") ? null : op.task,
         ref: op.task.startsWith("$") ? op.task : null,
       });
@@ -274,14 +313,16 @@ async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
       const currentVersion = prior?.version ?? 0;
       if (op.expectedVersion === undefined) (op as { expectedVersion: number }).expectedVersion = currentVersion;
       else if (op.expectedVersion !== currentVersion) conflicts.push(`La seduta ${key} di ${name(op.task)} è cambiata dopo la lettura (versione ${currentVersion}, attesa ${op.expectedVersion}).`);
-      const detail = parsedPatch.scheduledDate
-        ? `sposta seduta ${key} → ${parsedPatch.scheduledDate}`
-        : parsedPatch.status
-          ? `seduta ${key} → ${parsedPatch.status}`
-          : `aggiorna seduta ${key}`;
+      const day = key.split("~")[0]!;
+      const changes = [];
+      if (parsedPatch.scheduledDate !== undefined) changes.push({ field: "scheduledDate", label: "Data", before: italianDate(prior?.scheduledDate ?? day), after: italianDate(parsedPatch.scheduledDate ?? day) });
+      if (parsedPatch.scheduledTime !== undefined) changes.push({ field: "scheduledTime", label: "Ora", before: prior?.scheduledTime ?? null, after: parsedPatch.scheduledTime ?? null });
+      if (parsedPatch.status !== undefined) changes.push({ field: "status", label: "Stato", before: occurrenceStatusLabel(prior?.status ?? "pending"), after: occurrenceStatusLabel(parsedPatch.status) });
+      if (parsedPatch.notes !== undefined) changes.push({ field: "notes", label: "Note", before: prior?.notes || null, after: parsedPatch.notes || null });
       preview.push({
-        text: `${name(op.task)}: ${detail} (solo questa seduta)`,
+        text: `${name(op.task)} · seduta del ${italianDate(day)}: ${changes.length ? describeChanges(changes) : "nessuna modifica"} (solo questa seduta)`,
         entity: "occurrence",
+        changes,
         targetId: op.task,
         ref: null,
       });

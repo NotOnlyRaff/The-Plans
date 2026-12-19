@@ -115,3 +115,8 @@
 .jv-ai__permission-table tr[data-highlight="true"] th,
 .jv-ai__permission-table tr[data-highlight="true"] td { background: rgba(242, 183, 102, 0.14); }
 .jv-ai__permission-table tr[data-highlight="true"] th { box-shadow: inset 3px 0 0 #f2b766; }
+
+/* Sprint 09.4 · E4 · esito onesto sotto una risposta che dichiara una modifica mai preparata. */
+.jv-outcome { display: flex; gap: 10px; align-items: flex-start; margin: -4px 0 6px; padding: 8px 12px; border: 1px solid #f2c66d66; border-radius: 10px; background: #2a210f4d; list-style: none; }
+.jv-outcome > span { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: #f2c66d; color: #1d1608; font-size: .72rem; font-weight: 700; }
+.jv-outcome p { margin: 0; color: #f6e6bf; font-size: .86rem; line-height: 1.45; }

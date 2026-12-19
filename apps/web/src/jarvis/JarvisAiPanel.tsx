@@ -18,8 +18,11 @@ import type { JarvisAgentEvent, JarvisProposal } from "@the-plan/contracts/jarvi
 import type { MissionDraftChange, ShownMissionDraft } from "@the-plan/contracts/proposals";
 import { AgentExperience } from "./AgentExperience";
 import { MissionDraftCard } from "./MissionDraftCard";
+import { WorldProposalCard } from "./WorldProposalCard";
+import { worldTitle } from "./worldProposal";
+import { claimsChange, noChangeText } from "./replyOutcome";
 import { shownDrafts } from "./missionDraft";
-import { confirmMissionDraft, DraftChanged } from "./proposalClient";
+import { confirmMissionDraft, confirmReviewedProposal, DraftChanged } from "./proposalClient";
 import { RichText } from "./RichText";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
@@ -394,7 +397,7 @@ export function JarvisAiPanel({
   // (stato, missione, mondo). Se non entra tutta, la vista si ferma sul suo inizio invece che in fondo.
   const seenDrafts = useRef<{ conversationId: string; keys: Set<string> }>({ conversationId: "", keys: new Set() });
   useLayoutEffect(() => {
-    const drafts = proposalList.items.filter((item) => item.kind === "missions");
+    const drafts = proposalList.items.filter((item) => item.kind === "missions" || item.kind === "world");
     const keys = new Set(drafts.map((item) => `${item.id}:${item.revision}:${item.status}`));
     const previous = seenDrafts.current;
     seenDrafts.current = { conversationId: proposalList.conversationId, keys };
@@ -728,7 +731,7 @@ export function JarvisAiPanel({
     const messages = conversation?.messages ?? [];
     const ids = new Set(messages.map((message) => message.id));
     const newest = messages.at(-1)?.createdAt ?? "";
-    const missing = proposalList.items.filter((item) => item.kind === "missions" && item.anchorMessageId && !ids.has(item.anchorMessageId) && (item.updatedAt ?? "") > newest)
+    const missing = proposalList.items.filter((item) => (item.kind === "missions" || item.kind === "world") && item.anchorMessageId && !ids.has(item.anchorMessageId) && (item.updatedAt ?? "") > newest)
       .map((item) => `${item.id}:${item.revision}:${item.status}`).filter((key) => !syncedDrafts.current.has(key));
     if (!missing.length) return;
     for (const key of missing) syncedDrafts.current.add(key);
@@ -900,6 +903,26 @@ export function JarvisAiPanel({
     }
   }
 
+  /** Sprint 09.4 · E3 · «Salva in THE BODY»: il pulsante è la conferma esplicita, con revisione e impronta viste. */
+  async function confirmWorld(proposal: JarvisProposal) {
+    if (draftBusy) return;
+    const world = worldTitle(proposal.world?.worldId);
+    setDraftBusy(proposal.id); setDraftNotice(null);
+    setAnnouncement(`Salvataggio in ${world}…`);
+    try {
+      await confirmReviewedProposal(proposal, () => true);
+      replaceProposal(await aiRequest<JarvisProposal>(`/ai/proposals/${proposal.id}`));
+      window.dispatchEvent(new Event("the-plan:data-change"));
+      setAnnouncement(`Salvata in ${world} e verificata dal server.`);
+    } catch (error) {
+      setDraftNotice({ id: proposal.id, text: `${errorText(error)} Nulla è stato dichiarato salvato.` });
+      setAnnouncement(`Non salvata in ${world}.`);
+    } finally {
+      setDraftBusy(null);
+      if (shownConversation.current) void refreshProposals(shownConversation.current);
+    }
+  }
+
   async function discardDraft(proposal: JarvisProposal) {
     if (draftBusy) return;
     setDraftBusy(proposal.id); setDraftNotice(null);
@@ -1047,13 +1070,14 @@ export function JarvisAiPanel({
 
   // Sprint 08.4 · ogni bozza accanto alla risposta che la introduce (o che l'ha creata); una bozza ancora confermabile la cui
   // risposta non è fra i messaggi caricati resta in fondo, così non sparisce mai dalla conversazione.
-  const otherProposals = useMemo(() => proposals.filter((proposal) => proposal.kind !== "missions"), [proposals]);
+  // Sprint 09.4 · E3: anche le proposte dei mondi sono schede nel flusso; restano nel riepilogo solo pianificazione e strategia.
+  const otherProposals = useMemo(() => proposals.filter((proposal) => proposal.kind !== "missions" && proposal.kind !== "world"), [proposals]);
   const draftPlacement = useMemo(() => {
     const ids = new Set(thread.map((message) => message.id));
     const anchored = new Map<string, JarvisProposal[]>();
     const loose: JarvisProposal[] = [];
     const newest = thread.at(-1)?.createdAt ?? "";
-    const drafts = proposals.filter((proposal) => proposal.kind === "missions" && proposal.operations?.length)
+    const drafts = proposals.filter((proposal) => (proposal.kind === "missions" && proposal.operations?.length) || (proposal.kind === "world" && proposal.world))
       .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
     for (const proposal of drafts) {
       const anchor = proposal.anchorMessageId;
@@ -1063,6 +1087,8 @@ export function JarvisAiPanel({
     }
     return { anchored, loose };
   }, [proposals, thread]);
+  /** Sprint 09.4 · E4: risposte che hanno prodotto una proposta di qualsiasi tipo (bozza, piano, strategia, mondo). */
+  const proposedReplies = useMemo(() => new Set(proposals.map((proposal) => proposal.anchorMessageId).filter(Boolean)), [proposals]);
   const needsByMessage = useMemo(() => {
     const map = new Map<string, AgentPermissionNeed[]>();
     if (outcomes.conversationId !== conversation?.id) return map;
@@ -1078,6 +1104,15 @@ export function JarvisAiPanel({
   };
   const draftLock = mismatch ? "Questa chat appartiene a un altro account: per creare le missioni apri una nuova chat con l'account attuale."
     : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai crearla al termine della risposta." : null;
+  const worldItem = (proposal: JarvisProposal) => <li key={`world-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
+    <WorldProposalCard proposal={proposal} busy={draftBusy === proposal.id}
+      locked={mismatch ? "Questa chat appartiene a un altro account: apri una nuova chat con l'account attuale per salvare."
+        : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai salvarla al termine della risposta."
+        : draftBusy && draftBusy !== proposal.id ? "Salvataggio di un'altra bozza in corso." : null}
+      notice={draftNotice?.id === proposal.id ? draftNotice.text : null}
+      onConfirm={() => void confirmWorld(proposal)} onReject={() => void discardDraft(proposal)} />
+  </li>;
+  const proposalItem = (proposal: JarvisProposal) => proposal.kind === "world" ? worldItem(proposal) : draftItem(proposal);
   const draftItem = (proposal: JarvisProposal) => <li key={`draft-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
     <MissionDraftCard proposal={proposal} change={draftChanges[proposal.id] ?? null} busy={draftBusy === proposal.id}
       locked={draftLock ?? (draftBusy && draftBusy !== proposal.id ? "Creazione di un'altra bozza in corso." : null)}
@@ -1183,13 +1218,17 @@ export function JarvisAiPanel({
                     streamingText={viewRun && message.id === viewRun.messageId ? viewRun.text : null}
                     usage={usage?.messageId === message.id && !viewRun ? usage : null}
                   />
-                  {draftPlacement.anchored.get(message.id)?.map(draftItem)}
+                  {draftPlacement.anchored.get(message.id)?.map(proposalItem)}
+                  {message.role === "assistant" && message.status === "completed" && !(viewRun && message.id === viewRun.messageId)
+                    && proposalList.conversationId === conversation?.id && !proposalList.unavailable && outcomes.conversationId === conversation?.id
+                    && !proposedReplies.has(message.id) && !needsByMessage.has(message.id) && claimsChange(message.content)
+                    && <li className="jv-outcome" data-outcome="none" role="note"><span aria-hidden="true">!</span><p>{noChangeText}</p></li>}
                   {needsByMessage.get(message.id)?.map((need) => <PermissionNeedCard key={`${need.runId}-${need.tool}`} need={need}
                     onOpenPermissions={(item) => onOpenTool?.("permissions", { connectionId: item.connectionId, highlight: item.missing })}
                     onRetry={retryFor(message.id)} />)}
                 </Fragment>
               ))}
-              {draftPlacement.loose.map(draftItem)}
+              {draftPlacement.loose.map(proposalItem)}
               {viewRun?.phase === "sending" && (
                 <li className="jv-ai__message" data-role="user" data-status="sending">
                   <p className="jv-ai__text">{viewRun.content}</p>

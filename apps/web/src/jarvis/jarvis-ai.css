@@ -379,11 +379,11 @@
 .jv-draft__detail dt { color: #8fb0bc; }
 .jv-draft__detail dd { margin: 0; overflow-wrap: anywhere; }
 .jv-draft__detail .jv-ai__link { justify-self: start; color: #9de2eb; }
-.jv-draft__checklist p, .jv-draft__others p { margin: 0 0 2px; color: #8fb0bc; font-size: .8rem; }
-.jv-draft__checklist ul, .jv-draft__others ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.jv-draft__checklist p, .jv-draft__section { margin: 0 0 2px; color: #8fb0bc; font-size: .8rem; }
+.jv-draft__checklist ul, .jv-draft__edits ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .jv-draft__checklist li { position: relative; padding-left: 20px; overflow-wrap: anywhere; }
 .jv-draft__checklist li::before { content: ""; position: absolute; left: 2px; top: .42em; width: 9px; height: 9px; border: 1px solid #8fb0bc; border-radius: 2px; }
-.jv-draft__others li { overflow-wrap: anywhere; }
+.jv-draft__edits li { overflow-wrap: anywhere; }
 .jv-draft__foot { display: grid; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #7fc7d622; }
 .jv-draft__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .jv-ai.jv-chat .jv-draft button { min-height: 38px; padding: 6px 14px; border-radius: 10px; }
@@ -1285,3 +1285,30 @@
     transition: none !important;
   }
 }
+
+/* Sprint 09.4 · E1/E2 · bozze di modifica: prima → dopo, valori attuali barrati e proposti in evidenza. */
+.jv-draft__kind { padding: 2px 8px; border: 1px solid #f2c66d80; border-radius: 999px; color: #f6dca4; font-size: .76rem; letter-spacing: .02em; }
+.jv-draft__section { margin: 4px 0 0; }
+.jv-draft__edits ul { gap: 8px; }
+.jv-draft__edit-row { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid #7dbcc42e; border-radius: 10px; background: #0b1d2a8c; }
+.jv-draft__edit-head { margin: 0; color: #8fb0bc; font-size: .8rem; }
+.jv-draft__edit-head strong { color: #dcf3f8; font-weight: 600; }
+.jv-draft__edit-text { margin: 0; color: var(--jv-soft, #a9c6d2); font-size: .84rem; }
+.jv-draft__diff { display: grid; gap: 3px; margin: 0; }
+.jv-draft__diff > div { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 10px; align-items: baseline; }
+.jv-draft__diff dt { color: #8fb0bc; font-size: .82rem; }
+.jv-draft__diff dd { margin: 0; color: #e6f7fb; font-size: .9rem; overflow-wrap: anywhere; }
+.jv-draft__diff del { color: #9fb5bf; text-decoration-color: #f2a07a; text-decoration-thickness: 1px; }
+.jv-draft__diff ins { color: #8be8e0; font-weight: 600; text-decoration: none; }
+.jv-draft__diff em { color: #8fb0bc; font-style: normal; font-size: .8rem; }
+@media (max-width: 520px) { .jv-draft__diff > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Sprint 09.4 · E3 · proposte dei mondi nella chat. */
+.jv-world .jv-draft__world i { background: #f08a6c; box-shadow: 0 0 8px #f08a6c; }
+.jv-world__lead { margin: 0; color: #e6f7fb; font-size: .92rem; overflow-wrap: anywhere; }
+.jv-world__lines { display: grid; gap: 3px; margin: 0; padding: 0 0 0 14px; color: #cfe8ee; font-size: .86rem; }
+.jv-world__lines li { overflow-wrap: anywhere; }
+.jv-world__missing { display: grid; gap: 3px; padding: 8px 10px; border: 1px dashed #f2c66d80; border-radius: 10px; background: #2a210f40; }
+.jv-world__missing p { margin: 0; color: #f6dca4; font-size: .82rem; font-weight: 600; }
+.jv-world__missing ul { margin: 0; padding: 0 0 0 14px; color: #f3e6c4; font-size: .86rem; }
+.jv-world__missing small { color: #cdbb92; font-size: .78rem; }

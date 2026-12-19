@@ -3,8 +3,8 @@ import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import type { MissionDraftChange } from "@the-plan/contracts/proposals";
 import { formatCivilDate } from "../missions/recurrencePreview";
 import {
-  changeMark, createLabel, draftStatusLabels, draftTree, draftWorld, formatDueOn, formatMinutes, markLabels, missionWorldHref, priorityLabels,
-  totalEstimate, type DraftNode, type DraftWorld,
+  changeMark, createLabel, draftStatusLabels, draftTree, draftWorld, editLabel, formatDueOn, formatMinutes, markLabels, missionWorldHref, priorityLabels,
+  totalEstimate, type DraftEdit, type DraftNode, type DraftWorld,
 } from "./missionDraft";
 
 /**
@@ -39,6 +39,9 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
   const closed = !awaiting && !applied;
   const created = (ref: string) => (applied ? proposal.result?.refs[ref] : undefined) ?? null;
   const rootId = (root ? created(root.ref) : null) ?? (applied ? proposal.result?.updated[0] ?? null : null);
+  /** Sprint 09.4 · E2: una bozza che tocca solo missioni esistenti è una «Modifica», non una creazione. */
+  const editsOnly = tree.roots.length === 0 && tree.edits.length > 0;
+  const editTargets = [...new Map(tree.edits.map((edit) => [edit.targetId, edit.target])).entries()];
   const estimate = totalEstimate(tree.roots);
   const estimateText = formatMinutes(estimate.minutes);
   const scheduled = formatDueOn(root?.scheduledOn ?? null);
@@ -52,10 +55,11 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
   const style = world ? { "--draft-accent": world.accent } as CSSProperties : undefined;
 
   return (
-    <article className="jv-draft" data-status={proposal.status} aria-labelledby={titleId} aria-busy={busy || undefined} style={style}
+    <article className="jv-draft" data-status={proposal.status} data-draft-kind={editsOnly ? "edit" : tree.edits.length ? "mixed" : "create"} aria-labelledby={titleId} aria-busy={busy || undefined} style={style}
       data-proposal-id={proposal.id} data-revision={proposal.revision}>
       <header className="jv-draft__head">
         <span className="jv-draft__state" data-status={proposal.status}><span className="sr-only">Stato: </span>{draftStatusLabels[proposal.status]}</span>
+        {editsOnly && <span className="jv-draft__kind">Modifica</span>}
         {world ? <span className="jv-draft__world" title={world.worldTitle ?? undefined}><i aria-hidden="true" /><span className="sr-only">Mondo: </span>{world.title}{assumed && awaiting && <em> · ipotesi</em>}</span>
           : root && <span className="jv-draft__world" data-missing="true"><span className="sr-only">Mondo: </span>Nessun mondo</span>}
         {(estimateText || scheduled || due || root?.priority) && <span className="jv-draft__facts">
@@ -65,7 +69,7 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
           {due && <span>scadenza {due}</span>}
         </span>}
       </header>
-      <h4 id={titleId} className="jv-draft__title">{single ? single.title : proposal.title}</h4>
+      <h4 id={titleId} className="jv-draft__title">{single ? single.title : editsOnly && editTargets.length === 1 && editTargets[0]![1] ? `«${editTargets[0]![1]}»` : proposal.title}</h4>
       {single?.description && <p className="jv-draft__result"><span className="sr-only">Risultato atteso: </span>{single.description}</p>}
       {rootRecurrence?.preview && (
         <div className="jv-draft__recurrence" aria-label="Anteprima serie ricorrente">
@@ -103,15 +107,16 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
 
       {closed ? <p className="jv-draft__note">{closedText(proposal)}</p> : <>
         {single && single.checklist.length > 0 && <Checklist items={single.checklist} label="Checklist della missione" />}
+        {tree.edits.length > 0 && tree.roots.length > 0 && <p className="jv-draft__section">Nuove missioni</p>}
         {items.length > 0
           ? <ol className="jv-draft__tree" aria-label={single ? `Sotto-missioni (${items.length})` : `Missioni (${items.length})`}>
             {items.map((node) => <DraftRow key={node.ref} node={node} parentArea={root?.areaId ?? null} change={shownChange} created={created} onOpenMission={onOpenMission} />)}
           </ol>
           : single && <p className="jv-draft__note">Missione unica, senza sotto-missioni.</p>}
         {estimate.missing > 0 && estimateText && <p className="jv-draft__note">{estimate.missing === 1 ? "Una missione è" : `${estimate.missing} missioni sono`} ancora senza stima.</p>}
-        {tree.others.length > 0 && <div className="jv-draft__others">
-          <p>Modifiche a missioni esistenti</p>
-          <ul>{tree.others.map((line, index) => <li key={index}>{line}</li>)}</ul>
+        {tree.edits.length > 0 && <div className="jv-draft__edits">
+          {tree.roots.length > 0 && <p className="jv-draft__section">Modifiche a missioni esistenti</p>}
+          <ul>{tree.edits.map((edit) => <EditRow key={edit.key} edit={edit} showTarget={!editsOnly || editTargets.length > 1} />)}</ul>
         </div>}
       </>}
 
@@ -141,8 +146,9 @@ export function MissionDraftCard({ proposal, change, busy, locked, notice, onCre
       {applied && <footer className="jv-draft__foot">
         <p className="jv-draft__done" role="status">{appliedSummary(proposal, tree.count)}</p>
         <div className="jv-draft__actions">
-          {rootId && <button ref={openRef} type="button" className="jv-draft__create" data-task-id={rootId} onClick={() => onOpenMission(rootId)}>Apri missione</button>}
-          {rootId && <WorldLink world={world} taskId={rootId} />}
+          {rootId && <button ref={openRef} type="button" className="jv-draft__create" data-task-id={rootId} onClick={() => onOpenMission(rootId)}>{editsOnly ? "Apri la missione" : "Apri missione"}</button>}
+          {editsOnly && editTargets.slice(1).map(([taskId, target]) => <button key={taskId} type="button" className="jv-ai__link" data-task-id={taskId} onClick={() => onOpenMission(taskId)}>Apri «{target ?? "missione"}»</button>)}
+          {rootId && !editsOnly && <WorldLink world={world} taskId={rootId} />}
         </div>
       </footer>}
     </article>
@@ -189,6 +195,22 @@ function DraftRow({ node, parentArea, change, created, onOpenMission }: {
       </details> : <div className="jv-draft__row">{head}</div>}
     </li>
   );
+}
+
+/** Sprint 09.4 · E1: una modifica con i valori attuali barrati e quelli proposti in evidenza. */
+function EditRow({ edit, showTarget }: { edit: DraftEdit; showTarget: boolean }) {
+  return <li className="jv-draft__edit-row" data-kind={edit.kind} data-task-id={edit.targetId}>
+    <p className="jv-draft__edit-head"><span>{editLabel(edit)}</span>{showTarget && edit.target && <strong> «{edit.target}»</strong>}</p>
+    {edit.changes.length > 0
+      ? <dl className="jv-draft__diff">{edit.changes.map((change) => <div key={change.field} data-field={change.field} data-same={change.before === change.after || undefined}>
+        <dt>{change.label}</dt>
+        <dd>{change.before === change.after
+          ? <>{change.after ?? "nessuno"} <em>(invariato)</em></>
+          : <><del><span className="sr-only">prima: </span>{change.before ?? "nessuno"}</del><span aria-hidden="true"> → </span><ins><span className="sr-only">dopo: </span>{change.after ?? "nessuno"}</ins></>}</dd>
+      </div>)}</dl>
+      : <p className="jv-draft__edit-text">{edit.text}</p>}
+    {edit.kind === "recurrence" && <p className="jv-draft__edit-text">{edit.text.split(" · ").slice(1).join(" · ")}</p>}
+  </li>;
 }
 
 function Checklist({ items, label }: { items: string[]; label: string }) {
