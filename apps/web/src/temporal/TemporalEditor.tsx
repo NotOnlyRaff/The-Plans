@@ -4,9 +4,16 @@ import {announceMissionChange,missionRequest,mutateMission,useMissionData,versio
 import {discardDraft,leaveEditor,saveDraft,useDraftForm} from "../missions/draftGuard";
 import {ConflictPanel} from "../missions/ConflictPanel";
 import {sectors} from "../cosmic/sectors";
-import {localValue,romeInstant} from "./dates";
+import {localValue,plusDay,romeDate,romeInstant} from "./dates";
 export type CalendarItem={key:string;title:string;kind:"block"|"event"|"occurrence"|"deadline";date:string;start?:string|null;end?:string|null;taskId?:string|null;areaId?:string|null;version:number;status?:string;record?:ScheduleBlock|CalendarEvent;occurrenceKey?:string;windowStart?:string|null;windowEnd?:string|null};
 export type CalendarSelection={date:string;hour?:number;instant?:string;item?:CalendarItem};
+/** Sprint 09.3 · un nuovo tentativo dopo una risposta persa non crea un secondo blocco identico della stessa missione. */
+async function alreadySaved(body:Partial<TemporalInput>){
+ const day=body.date??(body.startsAt?romeDate(new Date(body.startsAt)):null);
+ if(!day)return false;
+ const range=await missionRequest<CalendarRange>("/calendar?"+new URLSearchParams({from:day,to:plusDay(day,1),taskId:body.taskId!}));
+ return range.blocks.some(b=>b.status!=="CANCELLED"&&(b.date??null)===(body.date??null)&&(b.startsAt?Date.parse(b.startsAt):null)===(body.startsAt?Date.parse(body.startsAt):null)&&(b.endsAt?Date.parse(b.endsAt):null)===(body.endsAt?Date.parse(body.endsAt):null));
+}
 export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,onFindAlternative}:{selection:CalendarSelection;taskId?:string;areaId?:string;onClose:()=>void;onFindAlternative?:(item:CalendarItem)=>void;onOpenMission?:(id:string)=>void}){
  const {date,item,hour,instant:targetInstant}=selection;
  const [kind,setKind]=useState<CalendarItem["kind"]|"new-task">(item?.kind??(taskId?"block":"event"));
@@ -45,7 +52,9 @@ export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,on
    if(startsAt&&endsAt&&Date.parse(endsAt)<=Date.parse(startsAt))throw Error("La fine deve seguire l’inizio.");
    if(startsAt&&endsAt){
     const existing=await missionRequest<CalendarRange>("/calendar?"+new URLSearchParams({from:startsAt,to:endsAt}));
-    const overlap=existing.busyIntervals.some(b=>b.id!==item?.key&&Date.parse(b.startsAt)<Date.parse(endsAt)&&Date.parse(b.endsAt)>Date.parse(startsAt));
+    // Un nuovo tentativo dopo una risposta persa non segnala come sovrapposto il blocco identico già salvato.
+    const same=kind==="block"&&!item?.record&&chosen?new Set(existing.blocks.filter(b=>b.taskId===chosen&&b.status!=="CANCELLED"&&b.startsAt&&b.endsAt&&Date.parse(b.startsAt)===Date.parse(startsAt)&&Date.parse(b.endsAt)===Date.parse(endsAt)).map(b=>b.id)):new Set<string>();
+    const overlap=existing.busyIntervals.some(b=>b.id!==item?.key&&!same.has(b.id)&&Date.parse(b.startsAt)<Date.parse(endsAt)&&Date.parse(b.endsAt)>Date.parse(startsAt));
     if(overlap&&!window.confirm("Sovrapposizione con un impegno. Mantieni questo orario?"))return false;
    }
    if(kind==="occurrence"){
@@ -57,6 +66,7 @@ export function TemporalEditor({selection,taskId,areaId,onClose,onOpenMission,on
      allDay:!timed&&f.has("allDay"),areaId:kind==="event"?(text("areaId")||null):null,...(kind==="event"?{occupancy:text("occupancy") as TemporalInput["occupancy"]}:{}),
      flexibility:text("flexibility") as TemporalInput["flexibility"],...(item?.record?{version:expectedVersion.current,occurrenceKey:("occurrenceKey" in item.record ? item.record.occurrenceKey : undefined)}:{})};
     if(kind==="new-task")await mutateMission("/calendar/quick-task","POST",{task:{title:text("title"),areaId:text("areaId")||null},schedule:body});
+    else if(kind==="block"&&!item?.record&&body.taskId&&await alreadySaved(body))announceMissionChange();
     else await mutateMission((kind==="event"?"/calendar-events":"/schedule-blocks")+(item?.record?"/"+item.key:""),item?.record?"PATCH":"POST",body);
    }
    onClose();return true;
