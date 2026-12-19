@@ -72,13 +72,21 @@ function readLayout(payload: unknown): WorkspaceLayout | undefined {
   if (!missions) return;
   const order = storedOrder.filter(isProjectionId);
   if (order.length !== storedOrder.length || new Set(order).size !== order.length) return;
-  const layout = { windows, missions, order, active: null, focus: null } as WorkspaceLayout;
+  const rawLayout = { windows, missions, order, active: null, focus: null } as WorkspaceLayout;
   const known = [...projectionIds, ...Object.keys(missions).map(missionProjectionId)];
   if (order.some((id) => !known.includes(id))) return;
-  if (known.some((id) => order.includes(id) !== (projectionStatus(layout, id) !== "closed"))) return;
-  if (active !== null && (!isProjectionId(active) || projectionStatus(layout, active) !== "open" || active !== order.filter((id) => projectionStatus(layout, id) === "open").at(-1))) return;
+  if (known.some((id) => order.includes(id) !== (projectionStatus(rawLayout, id) !== "closed"))) return;
+  if (active !== null && (!isProjectionId(active) || projectionStatus(rawLayout, active) !== "open" || active !== order.filter((id) => projectionStatus(rawLayout, id) === "open").at(-1))) return;
   if (focus !== null && (!isProjectionId(focus) || focus !== active)) return;
-  return { windows, missions, order, active, focus };
+
+  // Migrazione trasparente di vecchi layout con «chat» come finestra galleggiante:
+  // ora la chat è permanente sulla plancia, mentre gli altri moduli conservano geometrie e stati.
+  const migratedWindows: WorkspaceLayout["windows"] = { ...windows, chat: { status: "closed", rect: null } };
+  const migratedOrder = order.filter((id) => id !== "chat");
+  const migratedTop = [...migratedOrder].reverse().find((id) => projectionStatus({ ...rawLayout, windows: migratedWindows }, id) === "open") ?? null;
+  const migratedActive = active === "chat" ? migratedTop : active;
+  const migratedFocus = focus === "chat" ? null : focus;
+  return { windows: migratedWindows, missions, order: migratedOrder, active: migratedActive, focus: migratedFocus };
 }
 
 export function loadWorkspaceLayout(storage?: WorkspaceStorage): WorkspaceLayout {

@@ -43,7 +43,7 @@ export type WorkspaceLayout = {
 
 export type WorkspaceAction =
   | { type: "open" | "close" | "minimize" | "activate" | "focus"; id: ProjectionId }
-  | { type: "overview" | "reset" }
+  | { type: "overview" | "reset" | "activateChat" | "enterChat" }
   | { type: "arrange"; viewport: Viewport }
   | { type: "setRect"; id: ProjectionId; rect: ProjectionRect; viewport: Viewport; mode?: RectMode }
   | { type: "openMission"; taskId: string; title?: string; origin: ProjectionOrigin | null }
@@ -96,18 +96,19 @@ function withWindow(layout: WorkspaceLayout, id: ProjectionId, change: { status?
 }
 
 /**
- * Sprint 08.2 · Opens cleanly with a single spacious, centered Missioni tab.
- * Timeline, JARVIS and Moduli 3D open on demand from the unified floating dock.
+ * Direction B · Consolle continua: la conversazione JARVIS è la superficie permanente del Reattore.
+ * Tutti i moduli galleggianti partono chiusi e si aprono sopra la conversazione su richiesta,
+ * conservando la propria geometria salvata.
  */
 export function createWorkspaceLayout(): WorkspaceLayout {
   const windows = Object.fromEntries(
-    projectionIds.map((id) => [id, { status: id === "priorities" ? "open" : "closed", rect: null }]),
+    projectionIds.map((id) => [id, { status: "closed", rect: null }]),
   ) as WorkspaceLayout["windows"];
   return {
     windows,
     missions: {},
-    order: ["priorities"],
-    active: "priorities",
+    order: [],
+    active: null,
     focus: null,
   };
 }
@@ -116,13 +117,20 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Fascia inferiore riservata su desktop al composer permanente, alla striscia chat e al Dock. */
+export function reservedBottomBand(viewport: Viewport): number {
+  if (viewport.width <= 850) return Math.min(120, viewport.height * 0.23);
+  if (viewport.height >= 720) return 236;
+  return Math.min(210, Math.max(120, viewport.height * 0.28));
+}
+
 export function clampProjectionRect(rect: ProjectionRect, viewport: Viewport, mode: RectMode = "move"): ProjectionRect {
   const left = Math.min(16, viewport.width * 0.045);
   const right = viewport.width - left;
-  const top = Math.min(68, viewport.height * 0.14);
-  const bottom = viewport.height - Math.min(120, viewport.height * 0.23);
+  const top = Math.min(62, viewport.height * 0.12);
+  const bottom = viewport.height - reservedBottomBand(viewport);
   const minWidth = Math.min(248, right - left);
-  const minHeight = Math.min(270, bottom - top);
+  const minHeight = Math.min(250, Math.max(180, bottom - top));
 
   if (mode === "resize") {
     const x = clamp(rect.x, left, right - minWidth);
@@ -147,48 +155,47 @@ export function clampProjectionRect(rect: ProjectionRect, viewport: Viewport, mo
 
 function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): ProjectionRect {
   const { width, height } = viewport;
-  const topSafe = clamp(height * 0.105, 72, 108);
-  const maxUsableH = Math.max(340, height - topSafe - 118);
+  const topSafe = clamp(height * 0.072, 60, 72);
+  const maxUsableH = Math.max(280, height - topSafe - reservedBottomBand(viewport));
 
   if (id === "priorities") {
-    const panelWidth = clamp(width * 0.62, 560, 960);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.70, 440, 680));
+    const panelWidth = clamp(width * 0.60, 560, 920);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 600));
     return { x: (width - panelWidth) / 2, y: topSafe, width: panelWidth, height: panelHeight };
   }
   if (id === "timeline") {
     const panelWidth = clamp(width * 0.56, 520, 880);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.68, 420, 650));
-    return { x: width - panelWidth - Math.max(24, width * 0.04), y: topSafe + 10, width: panelWidth, height: panelHeight };
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 590));
+    return { x: width - panelWidth - Math.max(24, width * 0.04), y: topSafe + 8, width: panelWidth, height: panelHeight };
   }
   if (id === "chat") {
-    // Superficie centrale e ampia: la colonna di lettura resta comoda anche con la cronologia aperta.
-    const panelWidth = Math.min(width - 32, clamp(width * 0.66, 620, 1080));
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.76, 460, 760));
+    const panelWidth = Math.min(width - 32, clamp(width * 0.62, 580, 960));
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 600));
     return { x: (width - panelWidth) / 2, y: topSafe, width: panelWidth, height: panelHeight };
   }
   if (id === "jarvis") {
-    // Connessioni: elenco e dettaglio affiancati quando lo spazio lo consente.
-    const panelWidth = clamp(width * 0.5, 460, 780);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.7, 420, 660));
-    return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 18, width: panelWidth, height: panelHeight };
+    // Connessioni: elenco e dettaglio affiancati sopra la fascia del composer.
+    const panelWidth = clamp(width * 0.54, 480, 820);
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 590));
+    return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 10, width: panelWidth, height: panelHeight };
   }
   if (id === "modules") {
     const panelWidth = clamp(width * 0.54, 500, 840);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 620));
-    return { x: Math.max(28, width * 0.05), y: topSafe + 14, width: panelWidth, height: panelHeight };
+    const panelHeight = Math.min(maxUsableH, clamp(height * 0.60, 380, 560));
+    return { x: Math.max(28, width * 0.05), y: topSafe + 10, width: panelWidth, height: panelHeight };
   }
 
   const strategic = (strategicProjectionIds as readonly string[]).indexOf(id);
   if (strategic >= 0) {
-    const step = 24 * (strategic % missionSlots);
+    const step = 20 * (strategic % missionSlots);
     const panelWidth = clamp(width * 0.54, 460, 900);
-    return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.7) };
+    return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.64) };
   }
 
-  // Mission detail projection: wide, centered, cascading so multiple projections never overlap identically.
-  const step = 28 * (slot % missionSlots);
-  const panelWidth = clamp(width * 0.46, 440, 780);
-  return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.68) };
+  // Mission detail projection: wide, centered, cascading above the permanent composer band.
+  const step = 24 * (slot % missionSlots);
+  const panelWidth = clamp(width * 0.48, 440, 780);
+  return { x: (width - panelWidth) / 2 + step, y: topSafe + step, width: panelWidth, height: Math.min(maxUsableH, height * 0.64) };
 }
 
 export function projectionRect(layout: WorkspaceLayout, id: ProjectionId, viewport: Viewport) {
@@ -212,10 +219,10 @@ export function computeArrangedRects(openIds: readonly ProjectionId[], viewport:
   if (!count || viewport.width <= 0 || viewport.height <= 0) return map;
 
   const padX = Math.max(22, viewport.width * 0.028);
-  const top = Math.max(72, viewport.height * 0.095);
-  const bottom = viewport.height - Math.max(114, viewport.height * 0.135);
+  const top = Math.max(62, viewport.height * 0.072);
+  const bottom = viewport.height - reservedBottomBand(viewport);
   const availW = Math.max(260, viewport.width - padX * 2);
-  const availH = Math.max(280, bottom - top);
+  const availH = Math.max(250, bottom - top);
   const gap = 16;
 
   if (count === 1) {
@@ -288,6 +295,20 @@ export function workspaceReducer(layout: WorkspaceLayout, action: WorkspaceActio
       return createWorkspaceLayout();
     case "overview":
       return layout.focus ? { ...layout, focus: null } : layout;
+    case "activateChat":
+      return layout.active === null && layout.focus === null ? layout : { ...layout, active: null, focus: null };
+    case "enterChat": {
+      // Ingresso ordinario: porta la conversazione in primo piano, conserva le geometrie salvate dei moduli
+      // e minimizza eventuali Dossier aperti così restano recuperabili dal Dock senza coprire la chat.
+      const windows = Object.fromEntries(
+        projectionIds.map((id) => [id, { status: "closed", rect: layout.windows[id].rect }]),
+      ) as WorkspaceLayout["windows"];
+      const missions = Object.fromEntries(
+        Object.entries(layout.missions).map(([taskId, win]) => [taskId, { ...win, status: "minimized" }]),
+      ) as Record<string, MissionWindow>;
+      const order = layout.order.filter((id) => missionTaskId(id) !== null);
+      return { windows, missions, order, active: null, focus: null };
+    }
     case "arrange": {
       const { viewport } = action;
       const openIds = layout.order.filter((id) => projectionStatus(layout, id) === "open");
@@ -309,6 +330,8 @@ export function workspaceReducer(layout: WorkspaceLayout, action: WorkspaceActio
     case "open":
     case "focus": {
       const { id } = action;
+      // La chat è la superficie permanente: aprirla porta in primo piano la conversazione senza creare finestre duplicate.
+      if (id === "chat") return layout.active === null && layout.focus === null ? layout : { ...layout, active: null, focus: null };
       const status = projectionStatus(layout, id);
       // A mission projection that was closed has no window any more: it is reopened with openMission.
       if (status === "closed" && missionTaskId(id) !== null) return layout;
@@ -332,6 +355,7 @@ export function workspaceReducer(layout: WorkspaceLayout, action: WorkspaceActio
       return { ...layout, missions: { ...layout.missions, [action.taskId]: { ...current, title: action.title } } };
     }
     case "activate":
+      if (action.id === "chat") return layout.active === null && layout.focus === null ? layout : { ...layout, active: null, focus: null };
       if (projectionStatus(layout, action.id) !== "open") return layout;
       return raise(layout, action.id, layout.focus === action.id ? action.id : null);
     case "close":

@@ -4,6 +4,7 @@ import {
   computeArrangedRects,
   createWorkspaceLayout,
   projectionRect,
+  reservedBottomBand,
   workspaceReducer,
 } from "../../src/cosmic/command/workspaceLayout";
 import { loadWorkspaceLayout, saveWorkspaceLayout } from "../../src/cosmic/command/workspaceStorage";
@@ -18,19 +19,26 @@ function memoryStorage() {
   };
 }
 
-describe("workspace olografico", () => {
-  it("parte con una sola tab Missioni ampia e centrata e apre i 4 pilastri", () => {
+describe("workspace olografico (Direction B · JARVIS permanente)", () => {
+  it("parte sulla superficie permanente JARVIS con moduli chiusi e li apre sopra la fascia composer", () => {
     const initial = createWorkspaceLayout();
-    expect(initial.order).toEqual(["priorities"]);
-    expect(initial.active).toBe("priorities");
-    expect(initial.windows.priorities.status).toBe("open");
+    expect(initial.order).toEqual([]);
+    expect(initial.active).toBeNull();
+    expect(initial.windows.priorities.status).toBe("closed");
     expect(initial.windows.timeline.status).toBe("closed");
 
-    const initRect = projectionRect(initial, "priorities", viewport);
-    expect(initRect.width).toBeGreaterThanOrEqual(viewport.width * 0.56);
-    expect(initRect.width).toBeLessThanOrEqual(viewport.width * 0.70);
+    const withMissions = workspaceReducer(initial, { type: "open", id: "priorities" });
+    expect(withMissions.order).toEqual(["priorities"]);
+    expect(withMissions.active).toBe("priorities");
+    expect(withMissions.windows.priorities.status).toBe("open");
 
-    const withTimeline = workspaceReducer(initial, { type: "open", id: "timeline" });
+    const initRect = projectionRect(withMissions, "priorities", viewport);
+    expect(initRect.width).toBeGreaterThanOrEqual(viewport.width * 0.54);
+    expect(initRect.width).toBeLessThanOrEqual(viewport.width * 0.70);
+    // Riserva la fascia inferiore al composer permanente e al Dock
+    expect(initRect.y + initRect.height).toBeLessThanOrEqual(viewport.height - reservedBottomBand(viewport));
+
+    const withTimeline = workspaceReducer(withMissions, { type: "open", id: "timeline" });
     const modules = workspaceReducer(withTimeline, { type: "open", id: "modules" });
     const allOpen = workspaceReducer(modules, { type: "open", id: "jarvis" });
     expect(allOpen.order).toEqual(["priorities", "timeline", "modules", "jarvis"]);
@@ -43,7 +51,8 @@ describe("workspace olografico", () => {
   });
 
   it("porta la proiezione selezionata sopra le altre e la recupera dal dock", () => {
-    const twoOpen = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
+    const twoOpen = workspaceReducer(withMissions, { type: "open", id: "timeline" });
     const active = workspaceReducer(twoOpen, { type: "activate", id: "priorities" });
     expect(active.order).toEqual(["timeline", "priorities"]);
     expect(active.active).toBe("priorities");
@@ -58,16 +67,16 @@ describe("workspace olografico", () => {
     expect(restored).toEqual(active);
   });
 
-  it("dispone automaticamente le tab aperte senza sovrapposizioni con l'azione arrange", () => {
-    // 1 tab → centrata e ampia
-    const oneArranged = workspaceReducer(createWorkspaceLayout(), { type: "arrange", viewport });
+  it("dispone automaticamente le tab aperte senza sovrapposizioni sopra la fascia composer con arrange", () => {
+    const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
+    const oneArranged = workspaceReducer(withMissions, { type: "arrange", viewport });
     const r1 = projectionRect(oneArranged, "priorities", viewport);
     expect(r1.width).toBeGreaterThanOrEqual(800);
     expect(Math.abs((r1.x + r1.width / 2) - viewport.width / 2)).toBeLessThan(2);
+    expect(r1.y + r1.height).toBeLessThanOrEqual(viewport.height - reservedBottomBand(viewport));
 
-    // 2 tab → affiancate 50/50 senza sovrapposizioni, azzerando Focus
     const twoFocused = workspaceReducer(
-      workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" }),
+      workspaceReducer(withMissions, { type: "open", id: "timeline" }),
       { type: "focus", id: "timeline" },
     );
     const twoArranged = workspaceReducer(twoFocused, { type: "arrange", viewport });
@@ -77,7 +86,6 @@ describe("workspace olografico", () => {
     expect(leftRect.x + leftRect.width).toBeLessThan(rightRect.x);
     expect(Math.abs(leftRect.width - rightRect.width)).toBeLessThan(2);
 
-    // 3 tab → colonna primaria sinistra + due impilate a destra, nessuna sovrapposizione
     const threeMap = computeArrangedRects(["priorities", "timeline", "jarvis"], viewport);
     const a = threeMap.get("priorities")!;
     const b = threeMap.get("timeline")!;
@@ -85,7 +93,6 @@ describe("workspace olografico", () => {
     expect(a.x + a.width).toBeLessThan(b.x);
     expect(b.y + b.height).toBeLessThan(c.y);
 
-    // 4 tab → griglia 2×2
     const fourMap = computeArrangedRects(["priorities", "timeline", "jarvis", "modules"], viewport);
     expect(fourMap.size).toBe(4);
     expect(fourMap.get("priorities")!.x + fourMap.get("priorities")!.width).toBeLessThan(fourMap.get("timeline")!.x);
@@ -93,7 +100,8 @@ describe("workspace olografico", () => {
   });
 
   it("mantiene la geometria di Overview al passaggio da e verso Focus", () => {
-    const layout = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
+    const layout = workspaceReducer(withMissions, { type: "open", id: "timeline" });
     const focused = workspaceReducer(layout, { type: "focus", id: "priorities" });
     expect(focused.active).toBe("priorities");
     expect(focused.focus).toBe("priorities");
@@ -105,12 +113,13 @@ describe("workspace olografico", () => {
     expect(workspaceReducer(focused, { type: "open", id: "timeline" }).focus).toBeNull();
   });
 
-  it("vincola il drag e mantiene fisso l'angolo opposto al resize", () => {
+  it("vincola il drag sopra la fascia composer e mantiene fisso l'angolo opposto al resize", () => {
     const moved = clampProjectionRect({ x: -350, y: 1200, width: 400, height: 320 }, viewport);
-    expect(moved).toEqual({ x: 16, y: 460, width: 400, height: 320 });
+    const maxBottom = viewport.height - reservedBottomBand(viewport);
+    expect(moved).toEqual({ x: 16, y: maxBottom - 320, width: 400, height: 320 });
 
     const resized = clampProjectionRect({ ...moved, width: 2800, height: 30 }, viewport, "resize");
-    expect(resized).toEqual({ x: 16, y: 460, width: 1408, height: 270 });
+    expect(resized).toEqual({ x: 16, y: maxBottom - 320, width: 1408, height: 250 });
   });
 
   it("mantiene la finestra raggiungibile dopo una riduzione del viewport", () => {
@@ -118,26 +127,27 @@ describe("workspace olografico", () => {
     const layout = workspaceReducer(withTimeline, {
       type: "setRect",
       id: "timeline",
-      rect: { x: 880, y: 470, width: 500, height: 305 },
+      rect: { x: 880, y: 340, width: 500, height: 305 },
       viewport,
     });
 
     const small = { width: 390, height: 460 };
     const rect = projectionRect(layout, "timeline", small);
     expect(rect.width).toBeGreaterThanOrEqual(248);
-    expect(rect.height).toBeGreaterThanOrEqual(270);
+    expect(rect.height).toBeGreaterThanOrEqual(250);
     expect(rect.x + rect.width).toBeLessThan(small.width);
     expect(rect.y + rect.height).toBeLessThan(small.height);
     expect(projectionRect(layout, "timeline", viewport)).toEqual({
       x: expect.closeTo(880),
-      y: expect.closeTo(470),
+      y: expect.closeTo(340),
       width: expect.closeTo(500),
       height: expect.closeTo(305),
     });
   });
 
   it("ricorda geometria, minimizzazione, ordine e modulo attivo e persiste il reset", () => {
-    const withTimeline = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "timeline" });
+    const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
+    const withTimeline = workspaceReducer(withMissions, { type: "open", id: "timeline" });
     const moved = workspaceReducer(withTimeline, {
       type: "setRect",
       id: "timeline",
@@ -179,33 +189,56 @@ describe("workspace olografico", () => {
     expect(loadWorkspaceLayout(storage)).toEqual(createWorkspaceLayout());
   });
 
-  it("la Chat è una proiezione centrale e ampia; un layout salvato prima della Chat si carica e la ritrova chiusa", () => {
-    const withChat = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "chat" });
-    const rect = projectionRect(withChat, "chat", viewport);
-    expect(rect.width).toBeGreaterThanOrEqual(viewport.width * 0.6);
-    expect(Math.abs(rect.x + rect.width / 2 - viewport.width / 2)).toBeLessThan(2);
-
+  it("migra un vecchio layout con chat aperta come finestra: produce una sola chat e conserva le geometrie degli altri moduli", () => {
     const storage = memoryStorage();
-    const legacy = createWorkspaceLayout();
-    const { chat: _chat, ...windows } = legacy.windows;
-    void _chat;
-    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: { ...legacy, windows } }));
+    const base = createWorkspaceLayout();
+    const savedMissionsRect = { x: 0.1, y: 0.08, width: 0.45, height: 0.55 };
+    const legacy = {
+      ...base,
+      windows: {
+        ...base.windows,
+        priorities: { status: "open" as const, rect: savedMissionsRect },
+        chat: { status: "open" as const, rect: { x: 0.18, y: 0.1, width: 0.64, height: 0.72 } },
+      },
+      order: ["priorities", "chat"],
+      active: "chat",
+      focus: null,
+    };
+    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: legacy }));
+
     const loaded = loadWorkspaceLayout(storage);
-    expect(loaded.windows.chat.status).toBe("closed");
-    expect(loaded.windows.priorities.status).toBe("open");
+    expect(loaded.windows.chat).toEqual({ status: "closed", rect: null });
+    expect(loaded.order).toEqual(["priorities"]);
+    expect(loaded.active).toBe("priorities");
+    expect(loaded.windows.priorities).toEqual({ status: "open", rect: savedMissionsRect });
   });
 
-  it("riaprendo il Reattore torna l'ultima vista usata (Missioni dopo la Chat, oppure la Chat)", () => {
-    const storage = memoryStorage();
-    let layout = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "chat" });
-    layout = workspaceReducer(layout, { type: "open", id: "priorities" });
-    saveWorkspaceLayout(layout, storage);
-    expect(loadWorkspaceLayout(storage).active).toBe("priorities");
+  it("activateChat porta avanti la chat preservando i moduli montati; enterChat riporta alla chat conservando le geometrie salvate", () => {
+    const withMissions = workspaceReducer(createWorkspaceLayout(), { type: "open", id: "priorities" });
+    const moved = workspaceReducer(withMissions, {
+      type: "setRect",
+      id: "priorities",
+      rect: { x: 120, y: 90, width: 620, height: 480 },
+      viewport,
+    });
+    const chatFront = workspaceReducer(moved, { type: "activateChat" });
+    expect(chatFront.active).toBeNull();
+    expect(chatFront.focus).toBeNull();
+    // Il modulo resta montato ("open") per non perdere ricerche/bozze mentre si torna alla chat
+    expect(chatFront.windows.priorities.status).toBe("open");
 
-    layout = workspaceReducer(layout, { type: "activate", id: "chat" });
-    saveWorkspaceLayout(layout, storage);
-    const reopened = loadWorkspaceLayout(storage);
-    expect(reopened.active).toBe("chat");
-    expect(reopened.windows.chat.status).toBe("open");
+    // Riapertura ordinaria del Reattore: entra sulla chat, chiude i moduli ma conserva la geometria salvata
+    const entered = workspaceReducer(moved, { type: "enterChat" });
+    expect(entered.active).toBeNull();
+    expect(entered.windows.priorities.status).toBe("closed");
+    expect(entered.windows.priorities.rect).toEqual(moved.windows.priorities.rect);
+
+    const reopenedMissions = workspaceReducer(entered, { type: "open", id: "priorities" });
+    expect(projectionRect(reopenedMissions, "priorities", viewport)).toEqual({
+      x: expect.closeTo(120),
+      y: expect.closeTo(90),
+      width: expect.closeTo(620),
+      height: expect.closeTo(480),
+    });
   });
 });

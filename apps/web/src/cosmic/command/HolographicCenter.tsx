@@ -73,13 +73,20 @@ export function HolographicCenter({
   areaStats?: Record<string, AreaTaskStats>;
 }) {
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
-  const [chatDrafts] = useState(() => new Map<string,string>());
+  const [chatDrafts] = useState(() => new Map<string, string>());
   const [jarvisTargets, setJarvisTargets] = useState<{ chat: HTMLElement | null; connections: HTMLElement | null }>({ chat: null, connections: null });
+  const bindChatSlot = useCallback((element: HTMLElement | null) => {
+    setJarvisTargets((value) => value.chat === element ? value : { ...value, chat: element });
+  }, []);
+  const bindConnectionsSlot = useCallback((element: HTMLElement | null) => {
+    setJarvisTargets((value) => value.connections === element ? value : { ...value, connections: element });
+  }, []);
   const jarvisSlots = useMemo<JarvisSlots>(() => ({
-    chat: (element) => setJarvisTargets((value) => value.chat === element ? value : { ...value, chat: element }),
-    connections: (element) => setJarvisTargets((value) => value.connections === element ? value : { ...value, connections: element }),
-  }), []);
+    chat: bindChatSlot,
+    connections: bindConnectionsSlot,
+  }), [bindChatSlot, bindConnectionsSlot]);
   const [jarvisStarted, setJarvisStarted] = useState(false);
+  const [rawKeyboardOpen, setRawKeyboardOpen] = useState(false);
   const [viewport, setViewport] = useState<Viewport>(() => ({
     width: window.innerWidth, height: window.innerHeight,
   }));
@@ -87,19 +94,29 @@ export function HolographicCenter({
   const sceneRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<HTMLDialogElement>(null);
   const resetCancelRef = useRef<HTMLButtonElement>(null);
+  const prevOpenRef = useRef(false);
+  const explicitRequestRef = useRef(false);
   const compact = viewport.width <= 850;
-  const ids = allProjectionIds(layout);
-  const visibleMobile = layout.focus ?? layout.active ?? ids.find((id) => projectionStatus(layout, id) === "open");
+  const keyboardOpen = open && compact && rawKeyboardOpen;
+  const ids = allProjectionIds(layout).filter((id) => id !== "chat");
+  const openTabs = open ? ids.filter((id) => projectionStatus(layout, id) === "open") : [];
+  const openCount = openTabs.length;
+  const chatInFront = layout.active === null;
+  const visibleMobile = chatInFront ? null : (layout.focus ?? layout.active ?? openTabs[0] ?? null);
+
+  // Monta la singola sessione JARVIS alla prima apertura del Reattore e la mantiene viva per tutta la permanenza.
+  if (open && !jarvisStarted) setJarvisStarted(true);
 
   useEffect(() => {
-    const scene=sceneRef.current;
-    const screen=window.visualViewport;
+    const scene = sceneRef.current;
+    const screen = window.visualViewport;
     if (!scene || !screen || !open || !compact) return;
     function fit() {
       if (!screen || !scene) return;
-      const keyboard = screen.scale === 1 && screen.height < window.innerHeight - 80;
-      scene.style.height = keyboard ? screen.height+"px" : "";
-      scene.style.top = keyboard ? screen.offsetTop+"px" : "";
+      const keyboard = screen.scale === 1 && screen.height < window.innerHeight - 90;
+      setRawKeyboardOpen(keyboard);
+      scene.style.height = keyboard ? `${screen.height}px` : "";
+      scene.style.top = keyboard ? `${screen.offsetTop}px` : "";
     }
     fit();
     screen.addEventListener("resize", fit);
@@ -107,9 +124,11 @@ export function HolographicCenter({
     return () => {
       screen.removeEventListener("resize", fit);
       screen.removeEventListener("scroll", fit);
-      scene.style.height = ""; scene.style.top = "";
+      scene.style.height = "";
+      scene.style.top = "";
+      setRawKeyboardOpen(false);
     };
-  },[open,compact]);
+  }, [open, compact]);
 
   const gestures = useProjectionGestures({
     getViewport: () => viewport,
@@ -133,15 +152,24 @@ export function HolographicCenter({
     saveWorkspaceLayout(layout);
   }, [layout]);
 
-  // Riaprendo il Reattore si ritrova l'ultima vista usata: il focus va lì, non sulla scena vuota.
+  // A ogni apertura ordinaria del Reattore porta la conversazione permanente in primo piano,
+  // conservando le geometrie salvate dei moduli. Le azioni esplicite (#/?proiezione=<id>) raggiungono la destinazione.
   useEffect(() => {
-    if (!open) return;
-    const scene = sceneRef.current;
-    const target = scene?.querySelector<HTMLElement>("[data-projection][data-focused=true], [data-projection][data-active=true]:not([data-compact-hidden=true])");
-    (target ?? scene)?.focus({ preventScroll: true });
-  }, [open]);
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!open || wasOpen) return;
+    if (explicitRequestRef.current) {
+      explicitRequestRef.current = false;
+      return;
+    }
+    dispatch({ type: "enterChat" });
+    if (compact) {
+      // Sul telefono mostra prima la scena senza sollevare subito la tastiera.
+      sceneRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, compact]);
 
-  // Global Escape handler while Reactor is open: always exits Focus mode first before closing the Reactor.
+  // Ordine stratificato di Escape: dialog / menu / popover locali -> drag -> Focus -> modulo in primo piano -> chiudi Reattore.
   useEffect(() => {
     if (!open) return;
     function onWindowKeyDown(event: KeyboardEvent) {
@@ -149,18 +177,19 @@ export function HolographicCenter({
       if (event.target instanceof Element) {
         if (event.target.closest(".mic-pill-wrap[data-open='true']")) return;
         const menu = event.target.closest("details[open]");
-        if (menu instanceof HTMLDetailsElement) { menu.open=false; menu.querySelector("summary")?.focus(); return; }
-
+        if (menu instanceof HTMLDetailsElement) { menu.open = false; menu.querySelector("summary")?.focus(); return; }
       }
+      if (document.querySelector("[data-jv-popover='open']")) return;
       event.preventDefault();
       event.stopPropagation();
       if (gestures.finish(false)) return;
-      if (layout.focus) dispatch({ type: "overview" });
-      else onClose();
+      if (layout.focus) { dispatch({ type: "overview" }); return; }
+      if (layout.active) { dispatch({ type: "activateChat" }); return; }
+      onClose();
     }
     window.addEventListener("keydown", onWindowKeyDown);
     return () => window.removeEventListener("keydown", onWindowKeyDown);
-  }, [open, layout.focus, gestures, onClose]);
+  }, [open, layout.focus, layout.active, gestures, onClose]);
 
   function focusAfterUpdate(selector: string) {
     requestAnimationFrame(() => {
@@ -169,14 +198,28 @@ export function HolographicCenter({
     });
   }
 
+  const activateChat = useCallback((focusComposer = false) => {
+    dispatch({ type: "activateChat" });
+    if (focusComposer) {
+      requestAnimationFrame(() => {
+        const input = sceneRef.current?.querySelector<HTMLTextAreaElement>("#jarvis-ai-input");
+        if (input && !input.disabled) input.focus({ preventScroll: true });
+      });
+    }
+  }, []);
+
   function openProjection(id: ProjectionId, mode: "open" | "focus" = "open", moveFocus = true) {
+    if (id === "chat") {
+      activateChat(moveFocus && !compact);
+      return;
+    }
     dispatch({ type: compact && id === "timeline" ? "focus" : mode, id });
     if (moveFocus) focusAfterUpdate(`[data-projection="${id}"]`);
   }
 
-  // Sprint 06.5 · another surface (e.g. a Guided Analysis) asks for the JARVIS console: open the same projection.
+  // Sprint 06.5 · un'altra superficie (es. Analisi guidata) chiede JARVIS: apre il Reattore e porta la chat davanti.
   useEffect(() => {
-    const show = () => { onOpen(); dispatch({ type: "open", id: "chat" }); };
+    const show = () => { onOpen(); dispatch({ type: "activateChat" }); };
     const listener = (event: Event) => { event.preventDefault(); show(); };
     window.addEventListener(jarvisRequestEvent, listener);
     if (hasJarvisRequest()) show();
@@ -196,6 +239,7 @@ export function HolographicCenter({
   useEffect(() => {
     const request = takeProjectionRequest();
     if (!request) return;
+    explicitRequestRef.current = true;
     onOpen();
     openMission(request.taskId, request.origin ? { kind: "route", route: request.origin } : null);
     if (projectionRouteTask(location.hash)) replaceRoute("#/");
@@ -211,8 +255,13 @@ export function HolographicCenter({
     void leaveEditor(() => {
       dispatch({ type, id });
       if (origin?.kind === "route") returnFromProjection(origin.route);
+      else if (origin?.kind === "projection" && origin.id === "chat") {
+        dispatch({ type: "activateChat" });
+        const draftBtn = taskId ? sceneRef.current?.querySelector<HTMLElement>(`.jv-draft [data-task-id="${taskId}"]`) : null;
+        requestAnimationFrame(() => (draftBtn ?? sceneRef.current?.querySelector<HTMLElement>("#jarvis-ai-input"))?.focus({ preventScroll: true }));
+      }
       else if (origin?.kind === "projection" && projectionStatus(layout, origin.id) !== "closed") openProjection(origin.id);
-      else focusAfterUpdate(type === "minimize" || taskId === null ? `[data-dock-module="${id}"]` : ".cc-dock__item--universe");
+      else focusAfterUpdate(type === "minimize" || taskId === null ? `[data-dock-module="${id}"]` : `[data-dock-module="chat"]`);
     }, projection ?? document);
   }
 
@@ -236,12 +285,6 @@ export function HolographicCenter({
     el.style.setProperty("--pointer-y", `${py.toFixed(1)}%`);
   }
 
-  const openTabs = open ? ids.filter((id) => projectionStatus(layout, id) === "open") : [];
-  const openCount = openTabs.length;
-  const jarvisShown = openTabs.includes("chat") || openTabs.includes("jarvis");
-  // Una volta aperta, la sessione JARVIS resta viva finché c'è il Reattore: chiudere Chat o Connessioni non ferma la risposta.
-  if (jarvisShown && !jarvisStarted) setJarvisStarted(true);
-
   return (
     <div
       ref={sceneRef}
@@ -250,6 +293,9 @@ export function HolographicCenter({
       className="cc-scene"
       data-open={open}
       data-focus={layout.focus ?? "overview"}
+      data-chat-front={chatInFront}
+      data-has-overlays={openCount > 0}
+      data-keyboard={keyboardOpen}
       aria-hidden={!open}
       inert={!open}
       onPointerMove={(event) => {
@@ -311,13 +357,25 @@ export function HolographicCenter({
         </button>
       </header>
 
-      {/* Spatial 3D Movable Tabs */}
+      {/* Permanent JARVIS Surface (Direction B · Consolle continua) */}
+      <section
+        className="cc-jarvis-stage"
+        aria-label="Conversazione permanente con JARVIS"
+        data-front={chatInFront}
+        data-under-overlay={!chatInFront && openCount > 0}
+        aria-hidden={compact && !chatInFront}
+        inert={compact && !chatInFront}
+      >
+        <div className="cc-jarvis-stage__slot" ref={bindChatSlot} />
+      </section>
+
+      {/* Spatial 3D Movable Modules above the permanent JARVIS conversation */}
       <AnimatePresence>
         {openTabs.map((id) => {
           const mission = missionTaskId(id) !== null;
           const maximized = layout.focus === id;
-          const active = layout.active === id || (layout.active === null && openCount === 1);
-          const dimmed = layout.focus !== null && !maximized;
+          const active = !chatInFront && layout.active === id;
+          const dimmed = chatInFront || (layout.focus !== null && !maximized);
           const hiddenOnCompact = compact && visibleMobile !== id;
           const rect = projectionRect(layout, id, viewport);
           const effectiveRect = maximized && !compact ? focusRect(viewport) : rect;
@@ -335,11 +393,13 @@ export function HolographicCenter({
               data-active={active}
               data-focused={maximized}
               data-dimmed={dimmed}
+              data-parked={chatInFront}
               data-compact-hidden={hiddenOnCompact}
+              aria-hidden={chatInFront || hiddenOnCompact}
               inert={dimmed || hiddenOnCompact}
               style={frameStyle(effectiveRect, layout.order.indexOf(id), bgAngle)}
               initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.965, y: 12 }}
-              animate={{ opacity: dimmed ? 0.16 : 1, scale: 1, y: 0 }}
+              animate={{ opacity: chatInFront ? 0 : dimmed ? 0.16 : 1, scale: chatInFront ? 0.97 : 1, y: 0 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
               transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 320, damping: 30, mass: 0.85 }}
               onFocusCapture={(event) => {
@@ -387,7 +447,11 @@ export function HolographicCenter({
             drafts={chatDrafts}
             chatTarget={jarvisTargets.chat}
             connectionsTarget={jarvisTargets.connections}
-            onShow={(view) => openProjection(view === "chat" ? "chat" : "jarvis")}
+            chatActive={open && chatInFront}
+            compact={compact}
+            keyboardOpen={keyboardOpen}
+            onShow={(view) => view === "chat" ? activateChat(!compact) : openProjection("jarvis")}
+            onFocusChat={() => { if (!chatInFront) dispatch({ type: "activateChat" }); }}
             onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id: "chat" })}
           />
         </Suspense>
@@ -397,7 +461,9 @@ export function HolographicCenter({
       <CommandDock
         layout={layout}
         compact={compact}
+        chatInFront={chatInFront}
         onClose={onClose}
+        onActivateChat={() => activateChat(!compact)}
         onOpen={openProjection}
         onArrange={handleArrange}
         onReset={requestReset}

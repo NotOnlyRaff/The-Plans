@@ -1,31 +1,34 @@
-import { Boxes, CalendarClock, Hexagon, LayoutGrid, MessageSquare, Orbit, RotateCcw, Sparkles, Target, type LucideIcon } from "lucide-react";
+import { Boxes, CalendarClock, Hexagon, LayoutGrid, Link2, Orbit, RotateCcw, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { projectionTitles } from "./Projections";
 import { missionProjectionId, projectionStatus, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 
-const pillars: { id: SystemProjectionId; label: string; Icon: LucideIcon }[] = [
+const overlayPillars: { id: SystemProjectionId; label: string; Icon: LucideIcon }[] = [
   { id: "priorities", label: "Missioni", Icon: Target },
   { id: "timeline", label: "Timeline", Icon: CalendarClock },
-  // La conversazione con JARVIS; la tab JARVIS gestisce le connessioni ChatGPT.
-  { id: "chat", label: "Chat", Icon: MessageSquare },
-  { id: "jarvis", label: "JARVIS", Icon: Sparkles },
   { id: "modules", label: "Moduli 3D", Icon: Boxes },
+  { id: "jarvis", label: "Connessioni", Icon: Link2 },
 ];
 
 /**
- * Sprint 08.2 · Single unified floating glass dock at the bottom of the Open Reactor.
- * Houses Universo return, the 4 core pillars, any open mission projection pills, Ordina auto-arrange, and Reset.
+ * Direction B · Single unified floating glass dock at the bottom of the Open Reactor.
+ * Houses Universo return, permanent JARVIS focus, overlay modules (Missioni, Timeline, Moduli 3D, Connessioni),
+ * open mission Dossier pills, Ordina auto-arrange, and Reset.
  */
 export function CommandDock({
   layout,
   compact,
+  chatInFront,
   onClose,
+  onActivateChat,
   onOpen,
   onArrange,
   onReset,
 }: {
   layout: WorkspaceLayout;
   compact: boolean;
+  chatInFront: boolean;
   onClose: () => void;
+  onActivateChat: () => void;
   onOpen: (id: ProjectionId) => void;
   onArrange: () => void;
   onReset: () => void;
@@ -51,10 +54,28 @@ export function CommandDock({
 
         <span className="cc-dock__sep" aria-hidden="true" />
 
-        <div className="cc-dock__group" role="group" aria-label="Pilastri del Reattore">
-          {pillars.map(({ id, label, Icon }) => {
+        <div className="cc-dock__group" role="group" aria-label="Moduli del Reattore">
+          <button
+            className="cc-dock__item cc-dock__item--jarvis"
+            type="button"
+            data-dock-module="chat"
+            data-status="open"
+            onClick={onActivateChat}
+            aria-label={chatInFront ? "Conversazione JARVIS in primo piano" : "Torna alla conversazione con JARVIS"}
+            aria-current={chatInFront ? "true" : undefined}
+            title="JARVIS · Conversazione permanente"
+          >
+            <span className="cc-dock__icon" aria-hidden="true">
+              <Sparkles size={17} strokeWidth={1.6} />
+            </span>
+            <span className="cc-dock__label">JARVIS</span>
+            <span className="cc-dock__dot" aria-hidden="true" />
+          </button>
+
+          {overlayPillars.map(({ id, label, Icon }) => {
             const { status } = layout.windows[id];
             const title = projectionTitles[id];
+            const isCurrent = !chatInFront && layout.active === id;
             const action = status === "open" ? "Porta in primo piano" : status === "minimized" ? "Ripristina" : "Apri";
             const stateDesc = status === "open" ? "Aperta" : status === "minimized" ? "Minimizzata" : "Chiusa";
             return (
@@ -66,7 +87,7 @@ export function CommandDock({
                 data-status={status}
                 onClick={() => onOpen(id)}
                 aria-label={`${action} ${label}${title !== label ? ` · ${title}` : ""}`}
-                aria-current={layout.active === id ? "true" : undefined}
+                aria-current={isCurrent ? "true" : undefined}
                 title={`${title} · ${stateDesc}`}
               >
                 <span className="cc-dock__icon" aria-hidden="true">
@@ -94,7 +115,7 @@ export function CommandDock({
                     className="cc-dock__mission-pill"
                     data-dock-module={id}
                     data-status={win.status}
-                    aria-current={layout.active === id ? "true" : undefined}
+                    aria-current={!chatInFront && layout.active === id ? "true" : undefined}
                     aria-label={`${minimized ? "Ripristina" : "Porta in primo piano"} ${title}`}
                     title={`${title} · ${minimized ? "Minimizzata" : "Aperta"}`}
                     onClick={() => onOpen(id)}

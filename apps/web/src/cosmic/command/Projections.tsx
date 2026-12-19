@@ -1,7 +1,7 @@
 import { clock, printDay, romeDate } from "../../temporal/dates";
 import { QuickMission } from "./QuickMission";
 
-import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefCallback } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefCallback } from "react";
 import {
   Boxes,
   CalendarClock,
@@ -12,13 +12,14 @@ import {
   MessageSquare,
   Minimize2,
   Minus,
+  Plus,
+  Search,
   Sparkles,
   Target,
   X,
 } from "lucide-react";
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import type { AreaTaskStats, GlobalTaskStats, TaskPriority, TaskStatus, TaskSummary } from "@the-plan/contracts";
-import { sectors } from "../sectors";
 import {
   buildMissionHierarchy, progressOf,
   foldMissionText,
@@ -47,7 +48,7 @@ export const projectionTitles = {
   priorities: "Missioni",
   timeline: "Timeline",
   modules: "Moduli 3D",
-  chat: "Chat",
+  chat: "JARVIS",
   jarvis: "Connessioni",
   horizon: "Life Horizon e Obiettivi",
   indicators: "Indicatori",
@@ -62,8 +63,8 @@ const projectionLabels = {
   priorities: { index: "MISSIONI", section: "Mission Control", status: "Sincronizzato con i 6 Mondi" },
   timeline: { index: "TIMELINE", section: "Orizzonte temporale", status: "Europe/Rome" },
   modules: { index: "MODULI 3D", section: "Mondi", status: "Navigazione" },
-  chat: { index: "CHAT", section: "JARVIS", status: "Conversazione" },
-  jarvis: { index: "JARVIS", section: "Account ChatGPT", status: "Gestione connessioni" },
+  chat: { index: "JARVIS", section: "Conversazione", status: "Superficie permanente" },
+  jarvis: { index: "CONNESSIONI", section: "Account JARVIS", status: "Gestione account e modelli" },
   horizon: { index: "HORIZON", section: "Visione e obiettivi" },
   indicators: { index: "INDICATORS", section: "Indicatori" },
   seasons: { index: "SEASONS", section: "Stagioni strategiche" },
@@ -263,9 +264,8 @@ export function ProjectionContent({ id, areaStats, onOpen, jarvisSlots, onOpenMi
     case "priorities": return <MissionContent onOpenMission={onOpenMission} />;
     case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
     case "modules": return <Suspense fallback={<p role="status">Apertura mondi…</p>}><Modules areaStats={areaStats} /></Suspense>;
-    // La sessione JARVIS vive nel Reattore e si proietta qui: chiudere una vista non ferma la risposta né perde la bozza.
-    case "chat": return <JarvisSlot slot="chat" slots={jarvisSlots} />;
     case "jarvis": return <JarvisSlot slot="connections" slots={jarvisSlots} />;
+    case "chat": return null;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;
   }
 }
@@ -288,34 +288,30 @@ interface McTreeBranchItem {
   title: string;
 }
 
+const MISSION_CLOSED_STORAGE_KEY = "the-plan.mc-missions.closed.all.active";
+const MISSION_LIST_PATH = "/tasks?order=importanza&active=true&includeCompletedSubtasks=true";
+
 function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => void }) {
-  const [scope, setScope] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(pageStep);
-  const storageKey = `the-plan.mc-missions.closed.${scope}.active`;
-  const [closedBranches, setClosedBranches] = useState<Set<string>>(() => loadClosedBranches(storageKey));
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [recentCreatedId, setRecentCreatedId] = useState<string | null>(null);
+  const [closedBranches, setClosedBranches] = useState<Set<string>>(() => loadClosedBranches(MISSION_CLOSED_STORAGE_KEY));
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [addingChildForId, setAddingChildForId] = useState<string | null>(null);
   const [addingChildBusy, setAddingChildBusy] = useState(false);
   const [pendingComplete, setPendingComplete] = useState<{ task: TaskSummary; activeDescendantIds: string[] } | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, { message: string; needsDetail?: boolean }>>({});
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+  const composerId = useId();
 
   useEffect(() => {
-    saveClosedBranches(storageKey, closedBranches);
-  }, [storageKey, closedBranches]);
+    saveClosedBranches(MISSION_CLOSED_STORAGE_KEY, closedBranches);
+  }, [closedBranches]);
 
   const stats = useMissionData<GlobalTaskStats>("/tasks/stats");
-  const areaStats = useMissionData<Record<string, AreaTaskStats>>("/areas/stats");
-
-  const tasksPath = useMemo(() => {
-    const params = new URLSearchParams({ order: "importanza" });
-    params.set("active", "true");
-    params.set("includeCompletedSubtasks", "true");
-    if (scope !== "all") params.set("areaId", scope);
-    return `/tasks?${params}`;
-  }, [scope]);
-
-  const tasks = usePagedMissions<TaskSummary>(tasksPath);
+  const tasks = usePagedMissions<TaskSummary>(MISSION_LIST_PATH);
 
   const filtered = useMemo(() => {
     const list = tasks.data ?? [];
@@ -334,16 +330,18 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
     [filtered, tasks.data, query],
   );
 
-  // Paginate on visible roots so expanding a parent always displays all its children cleanly.
-  const shownRoots = hierarchy.slice(0, visibleLimit);
+  // Paginate on visible roots so expanding a parent always displays all its children cleanly,
+  // while ensuring a freshly created mission is immediately reachable in the list.
+  const createdRootIndex = recentCreatedId
+    ? hierarchy.findIndex((node) => node.task.id === recentCreatedId)
+    : -1;
+  const effectiveLimit = createdRootIndex >= visibleLimit ? createdRootIndex + 1 : visibleLimit;
+  const shownRoots = hierarchy.slice(0, effectiveLimit);
   const remaining = Math.max(0, hierarchy.length - shownRoots.length);
 
-  function selectScope(next: string) {
-    setScope(next);
-    setVisibleLimit(pageStep);
-    setClosedBranches(loadClosedBranches(`the-plan.mc-missions.closed.${next}.active`));
-    setPendingComplete(null);
-    setAddingChildForId(null);
+  function closeComposer() {
+    setComposerOpen(false);
+    requestAnimationFrame(() => newButtonRef.current?.focus({ preventScroll: true }));
   }
 
   function markBusy(id: string, busy: boolean) {
@@ -481,11 +479,10 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
     setAddingChildBusy(true);
     clearRowError(parent.id);
     try {
-      const targetAreaId = parent.areaId ?? (scope !== "all" && scope !== "none" ? scope : null);
       await mutateMission<TaskSummary>("/tasks", "POST", {
         title: childTitle,
         parentId: parent.id,
-        areaId: targetAreaId,
+        areaId: parent.areaId ?? null,
         ...(parent.projectId ? { projectId: parent.projectId } : {}),
       });
       ensureExpanded(parent.id);
@@ -497,14 +494,7 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
     }
   }
 
-  const countForArea = (areaId: string) => {
-    const entry = areaStats.data?.[areaId];
-    if (!entry) return 0;
-    return entry.pendingTasks;
-  };
-
   const totalCount = stats.data?.totalActive;
-  const unassignedCount = stats.data?.totalUnassigned;
   const searchActive = Boolean(query.trim());
 
   function renderMcNode(node: MissionTreeNode) {
@@ -520,13 +510,15 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
     const showChildComposer = addingChildForId === task.id;
     const visualDepth = Math.min(node.depth, 2);
 
+    const isRecentCreated = recentCreatedId === task.id;
+
     return (
       <li
         key={task.id}
         className={`cc-mission__branch ${node.depth > 0 ? "cc-mission__branch--child" : ""}`}
         data-depth={visualDepth}
       >
-        <div data-task={task.id} data-progress={progress?.percent} style={progress && !done ? { "--lit": `${progress.percent}%`, "--power": 0.18 + progress.percent / 160 } as React.CSSProperties : undefined} className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""}`}>
+        <div data-task={task.id} data-progress={progress?.percent} style={progress && !done ? { "--lit": `${progress.percent}%`, "--power": 0.18 + progress.percent / 160 } as React.CSSProperties : undefined} className={`cc-mission__task-card ${done ? "cc-mission__task-card--done" : ""} ${node.contextOnly ? "cc-mission__task-card--context" : ""} ${isRecentCreated ? "cc-mission__task-card--recent" : ""}`}>
           <div className="cc-mission__task-head">
             <div className="cc-mission__task-lead">
               {hasVisibleChildren ? (
@@ -670,49 +662,83 @@ function MissionContent({ onOpenMission }: { onOpenMission: (taskId: string) => 
 
   return (
     <div className="cc-mission">
-      <QuickMission scope={scope} />
-      {(stats.error || areaStats.error) && <p role="alert">{stats.error || areaStats.error}</p>}
-      <div className="cc-mission__filters" role="group" aria-label="Filtra per mondo">
-        <button type="button" className="cc-mission__chip" aria-pressed={scope === "all"} onClick={() => selectScope("all")}>
-          Tutti i mondi <span>{totalCount ?? "—"}</span>
-        </button>
-        {sectors.map((sector) => {
-          const meta = worldAreaMeta[sector.id];
-          return (
-            <button
-              key={sector.id}
-              type="button"
-              className="cc-mission__chip"
-              aria-pressed={scope === sector.id}
-              onClick={() => selectScope(sector.id)}
-              title={`${meta?.world ?? sector.title} (${sector.title})`}
-            >
-              <i style={{ background: meta?.accent ?? sector.accent }} aria-hidden="true" />
-              {meta?.short.split(" · ")[0] ?? sector.title} <span>{areaStats.data ? countForArea(sector.id) : "—"}</span>
-            </button>
-          );
-        })}
-        <button type="button" className="cc-mission__chip" aria-pressed={scope === "none"} onClick={() => selectScope("none")}>
-          Senza area <span>{unassignedCount ?? "—"}</span>
-        </button>
-      </div>
+      <header className="cc-mission__head">
+        <div className="cc-mission__head-meta">
+          <h3 className="cc-mission__heading">Missioni attive</h3>
+          <span
+            className="cc-mission__count"
+            aria-label={totalCount !== undefined ? `${totalCount} missioni attive` : "Conteggio missioni attive"}
+          >
+            {totalCount ?? "—"}
+          </span>
+        </div>
 
-      <label className="cc-mission__search">
-        <span className="sr-only">Cerca missione</span>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => { setQuery(event.target.value); setVisibleLimit(pageStep); }}
-          placeholder="Cerca missione per titolo…"
+        <div className="cc-mission__toolbar">
+          <div className="cc-mission__search">
+            <Search size={15} strokeWidth={1.7} className="cc-mission__search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setVisibleLimit(pageStep); }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setQuery("");
+                  setVisibleLimit(pageStep);
+                }
+              }}
+              aria-label="Cerca missione"
+              placeholder="Cerca missione…"
+            />
+            {query && (
+              <button
+                type="button"
+                className="cc-mission__search-clear"
+                aria-label="Pulisci ricerca"
+                onClick={() => { setQuery(""); setVisibleLimit(pageStep); }}
+              >
+                <X size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <button
+            ref={newButtonRef}
+            type="button"
+            className={`cc-new-trigger ${composerOpen ? "is-open" : ""} ${hasDraft && !composerOpen ? "has-draft" : ""}`}
+            aria-expanded={composerOpen}
+            aria-controls={composerId}
+            aria-label={hasDraft && !composerOpen ? "Nuova missione (bozza non salvata)" : undefined}
+            onClick={() => setComposerOpen((prev) => !prev)}
+          >
+            <Plus size={16} strokeWidth={2.1} aria-hidden="true" />
+            <span>Nuova missione</span>
+            {hasDraft && !composerOpen && (
+              <span className="cc-new-trigger__draft" aria-hidden="true">bozza</span>
+            )}
+          </button>
+        </div>
+
+        <QuickMission
+          id={composerId}
+          open={composerOpen}
+          onClose={closeComposer}
+          onOpenMission={onOpenMission}
+          onCreated={(task) => setRecentCreatedId(task.id)}
+          onDraftChange={setHasDraft}
+          searchQuery={query}
+          onClearSearch={() => { setQuery(""); setVisibleLimit(pageStep); }}
         />
-      </label>
+      </header>
 
+      {stats.error && <p role="alert">{stats.error}</p>}
       {tasks.error && <p role="alert">{tasks.error}</p>}
       {tasks.loading && !tasks.data && <p role="status">Caricamento elenco…</p>}
 
       {!tasks.error && !tasks.loading && hierarchy.length === 0 ? (
         <p className="cc-mission__empty">
-          {query ? "Nessuna missione corrisponde alla ricerca." : "Nessuna missione attiva in questo filtro."}
+          {query ? "Nessuna missione corrisponde alla ricerca." : "Nessuna missione attiva."}
         </p>
       ) : (
         <ul className="cc-mission__task-list">
