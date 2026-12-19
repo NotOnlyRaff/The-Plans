@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { registerAttachmentRoutes } from "./mission/attachmentRoutes.js";
 import { registerRecurrenceRoutes } from "./mission/recurrenceRoutes.js";
 import { registerTaskRoutes } from "./mission/taskRoutes.js";
+import { registerFocusRoutes } from "./mission/focusRoutes.js";
 import { registerPlanningRoutes } from "./mission/planningRoutes.js";
 import { registerTemporalRoutes } from "./mission/temporalRoutes.js";
 import { registerWorldRoutes } from "./mission/worldRoutes.js";
@@ -138,6 +139,7 @@ export function createApp({
 
   if (pool) {
     registerTaskRoutes(app, pool);
+    registerFocusRoutes(app, pool);
     registerTemporalRoutes(app, pool);
     registerPlanningRoutes(app, pool);
     registerRecurrenceRoutes(app, pool);
