@@ -75,7 +75,7 @@ describe.skipIf(!url)("Sprint 09.4 · bozze dei mondi ed esito delle risposte (s
     expect(draft).toMatchObject({ kind: "world", status: "awaiting_confirmation", anchorMessageId: done.message.id });
     expect(draft.world.worldId).toBe("body");
     expect(draft.preview[0].text).toBe("Nuova sessione libera «Forza parte alta»: Panca piana, Squat con bilanciere, Rematore con bilanciere");
-    expect(draft.world.unsupported).toEqual(["Esercizio non trovato nel catalogo: «Hip thrust con elastico»"]);
+    expect(draft.world.unsupported).toEqual(["Esercizio non trovato nel catalogo: «Salto con la corda»"]);
     // Nulla è scritto prima della conferma.
     const before = await pool.query("select count(*)::int as n from the_plan.body_sessions where title=$1", ["Forza parte alta"]);
 

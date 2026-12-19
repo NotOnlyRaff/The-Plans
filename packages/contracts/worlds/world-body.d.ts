@@ -364,3 +364,61 @@ export interface BodyImportPreview {
 }
 
 export interface BodyImportResult { runId: string; created: number; updated: number; unchanged: number; skipped: number }
+
+// ── Sprint 09.5.A · bozza di JARVIS ─────────────────────────────────────────
+
+/** Esito di un nome chiesto a JARVIS, ricalcolato dal server sul catalogo e sugli esercizi personali. */
+export interface BodyDraftRequest {
+  name: string;
+  status: "found" | "ambiguous" | "missing" | "new";
+  exerciseId: string | null;
+  exerciseName: string | null;
+  /** Fino a tre candidati vicini (per «ambiguous» sono le scelte da proporre). */
+  candidates: { id: string; nameIt: string }[];
+}
+
+export interface BodyDraftExercise {
+  exerciseId: string;
+  name: string;
+  /** Esercizio personale creato dalla stessa bozza. */
+  isNew: boolean;
+  /** Prescrizione leggibile: «4 × 6–8 · 90 s · RPE 8». Vuota se non indicata. */
+  prescription: string;
+}
+
+export interface BodyDraftSession { title: string; blocks: { label: string; exercises: BodyDraftExercise[] }[] }
+
+export interface BodyDraftDay { label: string; weekday: number | null; weekdayLabel: string | null; sessions: BodyDraftSession[] }
+
+export interface BodyDraftProgram {
+  title: string;
+  kind: BodyProgramSummary["kind"];
+  kindLabel: string;
+  notes: string;
+  /** Fasi e settimane solo se più di una: «Fase 1 · Settimana 2». */
+  groups: { label: string | null; days: BodyDraftDay[] }[];
+  sessionCount: number;
+  exerciseCount: number;
+}
+
+/** Missione collegata proposta insieme alla scheda (F6): una seduta per ogni giorno della scheda, progresso per seduta. */
+export interface BodyDraftMission {
+  title: string;
+  /** «Lun, Mer, Ven dal 21 dic 2026 al 10 gen 2027». */
+  schedule: string;
+  weekdays: number[];
+  startsOn: string;
+  endsOn: string | null;
+  maxOccurrences: number | null;
+  /** Una sessione: i passi sono gli esercizi. Più sessioni: una figlia ricorrente per sessione. */
+  layout: "single" | "per-session";
+  series: { title: string; weekdays: string; steps: string[] }[];
+}
+
+export interface BodyDraftView {
+  requests: BodyDraftRequest[];
+  programs: (BodyDraftProgram & { mission: BodyDraftMission | null })[];
+  sessions: { title: string; plannedFor: string | null; exercises: BodyDraftExercise[] }[];
+  plans: { programTitle: string; path: string; plannedFor: string | null }[];
+  newExercises: { ref: string; nameIt: string; pattern: string }[];
+}

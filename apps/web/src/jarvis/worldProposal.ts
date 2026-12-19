@@ -8,6 +8,8 @@ import { worldHref, worlds } from "../worlds/registry";
 
 /** Prefisso con cui THE BODY segna un esercizio chiesto ma assente dal catalogo (vedi `apps/api/src/worlds/body/agent.ts`). */
 export const unmatchedPrefix = "Esercizio non trovato nel catalogo: ";
+/** Sprint 09.5.A · prefisso di un nome con più esercizi possibili (la scheda lo mostra fra «Da scegliere»). */
+export const ambiguousPrefix = "Esercizio da scegliere: ";
 
 export function worldTitle(worldId: string | null | undefined) {
   if (!worldId) return "Mondo";
@@ -25,10 +27,14 @@ export function leftOut(proposal: Pick<JarvisProposal, "world">) {
   return { notFound, other };
 }
 
+const linkRank = (label: string) => ["Apri la scheda", "Apri la sessione", "Apri la missione", "Apri l'esercizio"].indexOf(label);
+
 export interface WorldRecordLink { id: string; label: string; href: string }
 
-const bodyLinks: Record<string, { label: string; path: (id: string) => string }> = {
+const bodyLinks: Record<string, { label: string; path: (id: string) => string; query?: (id: string) => Record<string, string> }> = {
   createProgram: { label: "Apri la scheda", path: (id) => `schede/${id}` },
+  linkMission: { label: "Apri la missione", path: () => "missioni", query: (id) => ({ task: id }) },
+  createExercise: { label: "Apri l'esercizio", path: (id) => `esercizi/${id}` },
   planSession: { label: "Apri la sessione", path: (id) => `allenamento/${id}` },
   createSession: { label: "Apri la sessione", path: (id) => `allenamento/${id}` },
 };
@@ -40,8 +46,10 @@ export function recordLinks(proposal: Pick<JarvisProposal, "result" | "world">):
   const links: WorldRecordLink[] = [];
   for (const record of written.records) {
     const known = written.worldId === "body" ? bodyLinks[record.op] : undefined;
-    if (known) links.push({ id: record.id, label: known.label, href: worldHref(written.worldId, known.path(record.id)) });
+    if (known) links.push({ id: record.id, label: known.label, href: worldHref(written.worldId, known.path(record.id), known.query?.(record.id)) });
   }
+  // Sprint 09.5.A · la scheda (o la sessione) è il collegamento principale; esercizi personali per ultimi.
+  if (written.worldId === "body") links.sort((a, b) => linkRank(a.label) - linkRank(b.label));
   if (!links.length && written.records.length) links.push({ id: written.worldId, label: `Apri ${worldTitle(written.worldId)}`, href: worldHref(written.worldId) });
   return links;
 }

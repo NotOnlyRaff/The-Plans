@@ -15,7 +15,7 @@ import type { AgentDataCategory, AgentPermissionKey, StrategicRunOptions } from 
 import { strategicInstructions, toolsForMode } from "./strategic.js";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
 import { availableTools, invokeTool, missingPermissions, toolByName, toolCapability, unavailableTools, type ToolResult } from "./tools.js";
-import { conversationMissionDrafts } from "./proposals.js";
+import { conversationMissionDrafts, conversationWorldDrafts } from "./proposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -234,9 +234,12 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       // Sprint 08.4 · bozze di missioni di questa conversazione: solo se il modello può prepararle (lettura e condivisione delle missioni).
       const drafts = tools.some((tool) => tool.name === "proposals.missions") ? await conversationMissionDrafts(pool, environment, conversationId) : [];
       if (drafts.length) sentCategories.add("missions");
+      // Sprint 09.5.A · bozze THE BODY di questa conversazione, se il modello può prepararle.
+      const bodyDrafts = tools.some((tool) => tool.name === "proposals.body") ? await conversationWorldDrafts(pool, environment, conversationId, "body") : [];
+      if (bodyDrafts.length) sentCategories.add("body");
       // Sprint 09.4 · il modello sa cosa non gli è concesso: chiedendolo, il backend registra il rifiuto e la chat spiega il permesso.
       const unavailable = toolsForMode(unavailableTools(permissions), input.strategic ?? null);
-      const instructions = agentInstructions(persona.instructions, tools, today(), drafts, unavailable) + strategicInstructions(input.strategic ?? null);
+      const instructions = agentInstructions(persona.instructions, tools, today(), drafts, unavailable, bodyDrafts) + strategicInstructions(input.strategic ?? null);
 
       yield { type: "activity", v: 1, runId, kind: "generation", status: "started", label: generativeCalls ? "Nuovo passaggio del modello" : "Generazione" };
       const filter = new ActionStreamFilter();
@@ -315,7 +318,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         const shareable = result.categories.every((category) => canShare(current, category));
         if (result.output && shareable) for (const category of result.categories) sentCategories.add(category);
         results.push({ tool: result.tool, status: result.status, message: result.message, data: shareable ? result.output?.data ?? null : "[non condivisibile: autorizzazione di condivisione assente]" });
-        if (result.status !== "completed" || result.category === "read" || result.category === "deterministic") needsFollowUp = true;
+        if (result.status !== "completed" || result.category === "read" || result.category === "deterministic" || result.output?.followUp) needsFollowUp = true;
       }
       if (sharedSources.length) yield { type: "sources", v: 1, runId, sources: dedupe(sharedSources), contextSources: [] };
       if (!needsFollowUp) { status = limitHit ? "limit_reached" : "completed"; stopReason = limitHit ? "max_tool_calls" : null; break; }

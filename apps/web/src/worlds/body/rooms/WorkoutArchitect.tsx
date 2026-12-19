@@ -144,6 +144,7 @@ function ProgramView({ id, navigate }: { id: string; navigate: Navigate }) {
         </div>
       </header>
       {p.notes && <p className="lead">{p.notes}</p>}
+      {p.taskId && <p className="linked-program" role="note"><span>Missione collegata</span><a href={worldHref("body", "missioni", { task: p.taskId })}>Apri la missione · progresso per seduta</a></p>}
       {p.goalId && <p className="body-note">Collegata a un obiettivo dell’area Allenamento Fisico · <a href="#/settori/allenamento-fisico">apri l’area</a></p>}
       <section className="panel" aria-label="Pianifica o avvia">
         <h2>Pianifica o avvia</h2>

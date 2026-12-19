@@ -42,13 +42,13 @@ export function parseExercise(raw: unknown) {
   };
 }
 
-export async function createExercise(db: Queryable, raw: unknown, origin: "personal" | "import" = "personal", id = `u-${randomUUID()}`) {
+export async function createExercise(db: Queryable, raw: unknown, origin: "personal" | "import" = "personal", id = `u-${randomUUID()}`, actor: "owner" | "agent" | "import" = origin === "import" ? "import" : "owner") {
   const e = parseExercise(raw);
   await db.query("insert into the_plan.body_exercises(id,origin,name_it,name_en,pattern,level,laterality,data) values($1,$2,$3,$4,$5,$6,$7,$8)",
     [id, origin, e.nameIt, e.nameEn, e.pattern, e.level, e.laterality, e.data]);
   await writeExerciseMuscles(db, id, e.data.primary, e.data.secondary, e.data.stabilizers);
   if (e.personalNotes) await writeNotes(db, id, e.personalNotes, origin === "import" ? "import" : "owner");
-  await history(db, "exercise", id, "CREATED", origin === "import" ? "import" : "owner", null, { nameIt: e.nameIt });
+  await history(db, "exercise", id, "CREATED", actor, null, { nameIt: e.nameIt });
   return id;
 }
 

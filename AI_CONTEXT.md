@@ -1,9 +1,9 @@
 # THE PLAN — AI CONTEXT & CONTINUITY PROMPT
 
-**Versione:** 1.10.0 · 19 dicembre 2026
+**Versione:** 1.11.0 · 19 dicembre 2026
 **Percorso canonico nel repository:** `AI_CONTEXT.md` (root).
-**Checkpoint del codice:** branch `claude/project-thread-x4zhmm` (ultimo commit di codice `9a12dfe`), costruito su `dev` a `317d375`, che comprende gli Sprint 09.1 e 09.2 (PR #11) e lo Sprint 09.3 · Timeline (PR #12). Contiene lo **Sprint 09.4** (JARVIS al centro del Dock con menu Strumenti, Moduli 3D ritirati, permessi mancanti spiegati in chat, bozze con prima → dopo, proposte di THE BODY in chat, Connessioni ridisegnate). L'unione in `dev` spetta al proprietario tramite PR. Ultima migrazione canonica `0032_recurrence_sessions` (33 migrazioni `0000`–`0032`); il 09.4 non ne aggiunge.
-**Lavoro successivo:** Sprint 09.5 · Missioni specifiche dei mondi (incrementi di risparmio in THE BRIEFCASE; facoltativo THE BODY con missione collegata a una scheda), da concordare con Raffaele. La prova con un account ChatGPT reale è rinviata al 09.6. Il piano completo e lo stato delle fasi sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09.
+**Checkpoint del codice:** branch `claude/project-thread-jg0hnj` (ultimo commit di codice `8a73671`), costruito su `dev` a `4650ab4`, che comprende gli Sprint 09.1–09.4 (PR #11, #12, #13). Contiene lo **Sprint 09.5.A** (schede THE BODY create da JARVIS: nomi degli esercizi risolti dal server, bozza leggibile con giorni e dosi, correzione in chat sulla stessa bozza, esercizi personali nella stessa conferma, missione collegata con progresso per seduta). L'unione in `dev` spetta al proprietario tramite PR. Ultima migrazione canonica `0032_recurrence_sessions` (33 migrazioni `0000`–`0032`); il 09.5.A non ne aggiunge.
+**Lavoro successivo:** Sprint 09.5.B · THE BRIEFCASE (missioni di risparmio con versamenti, storico e progresso verso la cifra obiettivo), da concordare con Raffaele. La prova con un account ChatGPT reale è rinviata al 09.6. Il piano completo e lo stato delle fasi sono in [docs/STATUS.md](docs/STATUS.md), sezione Sprint 09.
 **Natura del documento:** prompt permanente di onboarding e continuità, non un task di implementazione, non un changelog esaustivo.
 **Attendibilità:** la v1.0.0 era una ricostruzione delle conversazioni e dei rapporti. La v1.1.0 è stata aggiornata da Claude con ispezione diretta del repository per gli Sprint 06.3–06.5; le sezioni storiche precedenti restano ricostruzioni da verificare prima di agire.
 
@@ -399,8 +399,9 @@ Checkpoint storico riportato `f5e0829`. Migrazioni `0004`–`0008`; installazion
 
 Questa sezione è **la prima da aggiornare a un checkpoint significativo**. Se il repository è già più avanti, preservare la storia e sostituire i campi correnti sulla base delle evidenze. Non lasciare più "prossimi incarichi" contraddittori in sezioni diverse.
 
-### Stato corrente v1.10.0
+### Stato corrente v1.11.0
 
+- **Sprint 09.5.A** (`8a73671`, branch `claude/project-thread-jg0hnj`, PR verso `dev`). Nessuna migrazione. Schede THE BODY create da JARVIS: i nomi degli esercizi sono risolti dal server (`worlds/body/match.ts`: trovati, da scegliere, mancanti; stessa regola per l'Atlante), la bozza è una scheda leggibile (`world.body`, `BodyDraftView`), si corregge in chat sulla stessa bozza (`reviseWorldProposal`, `proposals.body.revise`), gli esercizi mancanti diventano personali solo su richiesta, e `mission` su `createProgram` crea nella stessa transazione la missione collegata (padre ricorrente o una figlia per sessione, esercizi come passi, `body_programs.task_id`). Baseline `266/266` Web e `394` API (8 saltati).
 - **Sprint 09.4** (`d1905e2`–`9a12dfe`, branch `claude/project-thread-x4zhmm`, PR verso `dev`). Nessuna migrazione. JARVIS al centro del Dock e menu Strumenti; Moduli 3D ritirato. Permessi mancanti con `permission_required` e `GET /ai/conversations/:id/outcomes`. Bozze di modifica con prima → dopo (`ProposalFieldChange`); proposte di THE BODY nella chat con esercizi non trovati; «Nessuna modifica è stata fatta» quando una risposta dichiara una modifica senza proposta. Connessioni ridisegnate. Bozza del composer conservata dopo la ricarica. Collaudo browser 9/9. Limiti in [STATUS](docs/STATUS.md).
 - **Sprint 09.1 e 09.2** (`356b4cc`–`ab5859b`, branch `claude/sprint-09-2-su-091`). Migrazione `0032_recurrence_sessions`, introdotta dal 09.1; il 09.2 non ne aggiunge. Route `GET /missions/overview`, `/missions/focus` e `/missions/focus/:id/steps`. Baseline `234/234` Web e `375/375` API. Il database personale richiede un backup e poi `pnpm db:migrate`. Dettagli, misure e limiti in [STATUS](docs/STATUS.md).
 - **Reattore e chat** (`984660a`). JARVIS distingue le chat aperte, le bozze per conversazione e la nuova chat di ciascun account. Le proposte di missione richiedono conferma. Piano dello Sprint 09 ed esiti del collaudo in [STATUS](docs/STATUS.md).
@@ -440,6 +441,7 @@ La numerazione alternativa suggerita nel rapporto 06.0 non è quella adottata da
 | Missioni in primo piano (09.2) | Da provare su telefono reale, con lettore di schermo e sui dati del proprietario. |
 | Script browser del Reattore | `reactor-console.mjs` corretto nel 09.4 (17/17). `jarvis-strategic.mjs`, `mission-projections.mjs` e `holographic-workspace.mjs` attendono ancora la disposizione precedente al 09.0: aggiornarli o ritirarli. |
 | JARVIS 09.4 | Account ChatGPT reale nel 09.6. Manca un test d'integrazione per un permesso revocato durante una risposta. I comandi locali di testo non hanno un punto d'ingresso nell'interfaccia. Tabella Autorizzazioni stretta nella finestra JARVIS. |
+| THE BODY 09.5.A | L'allenamento live non spunta i passi della seduta della missione collegata. JARVIS non modifica schede già salvate. Account ChatGPT reale nel 09.6. |
 | Docker live completo | Verifica end-to-end rinviata; isolamento senza account riportato in 06.0. |
 | Consultazione documenti, MCP, gestione più ricca delle contraddizioni di memoria | Estensioni aperte, da rivalutare; non improvvisare nuove integrazioni. |
 | Orizzonte temporale 366 giorni, Micro 31 | Limiti dichiarati 06.1; rivalutare supporto pluriennale coerente, senza calcoli inventati. |

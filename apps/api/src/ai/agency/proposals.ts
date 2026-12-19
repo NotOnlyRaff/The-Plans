@@ -19,7 +19,7 @@ import type { AiEnvironment } from "../runtime.js";
 import { canShare, effectivePermissions, localOwner } from "./permissions.js";
 import { describeChanges, italianDate, missionChanges, occurrenceStatusLabel, type TaskSnapshot } from "./previewChanges.js";
 import { s, SchemaError } from "./schema.js";
-import { worldProposalHandler } from "../../worlds/proposals.js";
+import { worldProposalHandler, type WorldProposalHandler } from "../../worlds/proposals.js";
 import { applyStrategy, checkSelection, prepareStrategy, scenarioOperations, strategyOperationsSchema } from "./strategicProposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
@@ -157,7 +157,7 @@ function describeRecurrenceRule(rule: ReturnType<typeof parseRecurrenceRule>) {
 const emptyResult = (): Omit<ProposalApplyResult, "operationId" | "appliedAt"> => ({ refs: {}, created: [], updated: [], dependencies: [], checklistItems: [], schedules: [], undo: "not_supported" });
 
 /** Applica le operazioni con i servizi canonici del Task Engine (stesse validazioni dell'interfaccia). */
-async function applyMissionOperations(db: Queryable, operations: MissionOperation[]) {
+export async function applyMissionOperations(db: Queryable, operations: MissionOperation[]) {
   const result = emptyResult();
   const resolve = (value: string) => value.startsWith("$") ? result.refs[value]! : value;
   for (const op of operations) {
@@ -232,7 +232,7 @@ async function changeNames(db: Db, operations: MissionOperation[], current: Task
 }
 
 /** Completa le versioni attese, verifica che ogni ID esista (nessun riferimento inventato) e costruisce l'anteprima leggibile. */
-async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
+export async function prepareMissionOperations(db: Db, raw: MissionOperation[]) {
   const operations = raw.map((op) => ({ ...op })) as MissionOperation[];
   checkRefs(operations);
   const ids = new Set<string>();
@@ -487,15 +487,65 @@ export async function createWorldProposal(pool: Pool, context: ProposalContext, 
     if (!handler) throw new AiError("invalid_operations", "Mondo sconosciuto.", { httpStatus: 400 });
     const title = titleSchema.parse(input.title, "title");
     const rationale = rationaleSchema.parse(input.rationale ?? "", "rationale");
-    const operations = handler.parse(input.operations);
-    if (!operations.length) throw new AiError("nothing_to_apply", "Nessuna operazione da proporre.", { httpStatus: 422 });
-    if (operations.length > 25) throw new AiError("invalid_operations", "Troppe operazioni in una proposta (massimo 25).", { httpStatus: 400 });
-    const prepared = await handler.prepare(pool, operations);
-    if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
-    const payload: WorldProposalPayload = { worldId: handler.worldId, operations, unsupported: (input.unsupported ?? []).map(String).slice(0, 30) };
-    await dryRun(pool, (db) => handler.apply(db as PoolClient, operations));
-    return await insertProposal(pool, context, { kind: "world", title, rationale, operations: null, planning: null, world: payload, preview: prepared.preview, sources: [...(input.sources ?? []), ...prepared.sources], conflicts: [], ttlHours: 24 * 3 });
+    const built = await buildWorldPayload(pool, handler, input.operations, input.unsupported ?? []);
+    return await insertProposal(pool, context, { kind: "world", title, rationale, operations: null, planning: null, world: built.payload, preview: built.preview, sources: [...(input.sources ?? []), ...built.sources], conflicts: [], ttlHours: 24 * 3 });
   } catch (error) { throw asAiError(error); }
+}
+
+/**
+ * Sprint 09.5.A · payload di un mondo: risoluzione (es. nomi degli esercizi → id), validazione chiusa, anteprima, esecuzione di
+ * prova annullata e descrizione leggibile. Nulla di canonico è scritto qui.
+ */
+async function buildWorldPayload(pool: Pool, handler: WorldProposalHandler, raw: unknown, unsupported: string[]) {
+  const resolved = handler.resolve ? await handler.resolve(pool, raw, unsupported) : { operations: raw, unsupported, detail: undefined };
+  const operations = handler.parse(resolved.operations);
+  if (!operations.length) throw new AiError("nothing_to_apply", "Nessuna operazione da proporre.", { httpStatus: 422 });
+  if (operations.length > 25) throw new AiError("invalid_operations", "Troppe operazioni in una proposta (massimo 25).", { httpStatus: 400 });
+  const prepared = await handler.prepare(pool, operations);
+  if (prepared.conflicts.length) throw new AiError("conflict", prepared.conflicts.join(" "), { httpStatus: 409 });
+  const extra = handler.describe ? await handler.describe(pool, operations, resolved.detail) : {};
+  const payload: WorldProposalPayload = { worldId: handler.worldId, operations, unsupported: resolved.unsupported.map(String).slice(0, 30), ...extra };
+  await dryRun(pool, (db) => handler.apply(db as PoolClient, operations));
+  return { payload, preview: prepared.preview, sources: prepared.sources };
+}
+
+/**
+ * Sprint 09.5.A · nuova revisione di una bozza di un mondo (stessa scheda nella chat, mai una seconda). Stesso controllo di
+ * versione delle missioni: una revisione vecchia è rifiutata, una conferma su una revisione superata pure.
+ */
+export async function reviseWorldProposal(pool: Pool, environment: AiEnvironment, id: string,
+  input: { revision: number; title?: unknown; rationale?: unknown; operations: unknown; unsupported?: string[] },
+  scope: { conversationId?: string | null; runId?: string | null } = {}): Promise<{ proposal: AgentProposal; change: MissionDraftChange | null; unchanged: boolean }> {
+  const current = await getProposal(pool, environment, id);
+  if (current.kind !== "world" || !current.world) throw new AiError("not_editable", "Solo le bozze dei mondi si modificano così.", { httpStatus: 409 });
+  if (scope.conversationId !== undefined && current.conversationId !== scope.conversationId) throw new AiError("invalid_arguments", "Bozza non trovata in questa conversazione.", { httpStatus: 404 });
+  if (!["draft", "awaiting_confirmation"].includes(current.status)) throw new AiError("not_editable", `Bozza non più modificabile (stato: ${current.status}).`, { httpStatus: 409 });
+  if (current.revision !== input.revision) throw new AiError("proposal_changed", `La bozza è cambiata nel frattempo: ora è alla revisione ${current.revision}.`, { httpStatus: 409, details: { currentRevision: current.revision } });
+  try {
+    const handler = worldProposalHandler(current.world.worldId);
+    if (!handler) throw new AiError("invalid_operations", "Mondo sconosciuto.", { httpStatus: 400 });
+    const title = input.title === undefined ? current.title : titleSchema.parse(input.title, "title");
+    const rationale = input.rationale === undefined ? current.rationale : rationaleSchema.parse(input.rationale, "rationale");
+    const built = await buildWorldPayload(pool, handler, input.operations, input.unsupported ?? []);
+    const hash = proposalHash({ kind: "world", title, rationale, operations: null, planning: null, world: built.payload });
+    if (hash === current.hash) return { proposal: current, change: null, unchanged: true };
+    const { rows } = await pool.query<ProposalRow>(`update the_plan.ai_proposals set title=$3,rationale=$4,world=$5,preview=$6,conflicts='[]'::jsonb,hash=$7,revision=revision+1,
+      error=null,run_id=coalesce($8::uuid,run_id),expires_at=greatest(expires_at, now() + interval '1 day'),updated_at=now() where id=$1 and revision=$2 and status in ('draft','awaiting_confirmation') returning id`,
+    [id, current.revision, title, rationale, JSON.stringify(built.payload), JSON.stringify(built.preview), hash, scope.runId ?? null]);
+    if (!rows[0]) throw new AiError("proposal_changed", "La bozza è cambiata nel frattempo.", { httpStatus: 409 });
+    const proposal = await getProposal(pool, environment, id);
+    const diff = handler.diff ? handler.diff(current.world, built.payload) : null;
+    return { proposal, change: diff ? { ...diff, fromRevision: current.revision, toRevision: proposal.revision } : null, unchanged: false };
+  } catch (error) { throw asAiError(error); }
+}
+
+/** Sprint 09.5.A · bozze di un mondo in questa conversazione (le confermabili e quelle chiuse da poco), la più recente per prima. */
+export async function conversationWorldDrafts(db: Db, environment: AiEnvironment, conversationId: string, worldId: string) {
+  await expire(db, environment);
+  const { rows } = await db.query<ProposalRow>(`${proposalSelect} where p.environment=$1 and p.conversation_id=$2 and p.kind='world' and p.world->>'worldId'=$3
+    and (p.status='awaiting_confirmation' or (p.status in ('failed','applied','rejected') and p.updated_at > now() - interval '1 day'))
+    order by (p.status='awaiting_confirmation') desc, p.updated_at desc limit 3`, [environment, conversationId, worldId]);
+  return rows.map(toProposal);
 }
 
 /** A strategic proposal whose scenario has a newer version, or whose goals changed, is stale: re-evaluate instead of applying. */

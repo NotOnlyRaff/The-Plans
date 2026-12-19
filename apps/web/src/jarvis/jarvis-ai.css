@@ -1313,6 +1313,37 @@
 .jv-world__missing ul { margin: 0; padding: 0 0 0 14px; color: #f3e6c4; font-size: .86rem; }
 .jv-world__missing small { color: #cdbb92; font-size: .78rem; }
 
+/* Sprint 09.5.A · scheda THE BODY nella chat: giorni, sedute, esercizi con dose; scelte e missione collegata a parte. */
+.jv-body { display: grid; gap: 10px; min-width: 0; }
+.jv-body__program { display: grid; gap: 8px; min-width: 0; }
+.jv-body__meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.jv-body__meta span { padding: 2px 8px; border: 1px solid #f08a6c55; border-radius: 999px; color: #f7d2c4; font-size: .76rem; letter-spacing: .02em; }
+.jv-body__group-label { margin: 2px 0 0; color: #8fb0bc; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.jv-body__days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.jv-body__day { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid #ffffff14; border-left: 2px solid #f08a6c; border-radius: 10px; background: #0b1a2299; }
+.jv-body__day-title { margin: 0; color: #f2fbff; font-size: .9rem; font-weight: 600; }
+.jv-body__day-title small { color: #8fb0bc; font-weight: 400; }
+.jv-body__session { display: grid; gap: 3px; }
+.jv-body__session-title, .jv-body__block { margin: 0; color: #a9c6d2; font-size: .78rem; }
+.jv-body__exercises { display: grid; gap: 4px; margin: 0; padding: 0 0 0 18px; color: #e6f7fb; font-size: .86rem; }
+.jv-body__exercises li { overflow-wrap: anywhere; }
+.jv-body__exercises li::marker { color: #6f8f9b; font-size: .78rem; }
+.jv-body__name { display: block; }
+.jv-body__dose { display: block; color: #9fd8d2; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.jv-body__badge { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #8be8e022; color: #8be8e0; font-size: .72rem; font-style: normal; }
+.jv-body__empty, .jv-body__found { margin: 0; color: #a9c6d2; font-size: .82rem; }
+.jv-body__mission { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid #8be8e044; border-radius: 10px; background: #0f2a3255; }
+.jv-body__mission p { margin: 0; color: #d8f6fa; font-size: .86rem; }
+.jv-body__mission .jv-body__mission-title { color: #8be8e0; font-weight: 600; }
+.jv-body__hint { color: #a9c6d2 !important; font-size: .8rem !important; }
+.jv-body__series { margin: 0; padding: 0 0 0 16px; color: #d8f6fa; font-size: .84rem; }
+.jv-body__new { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #8be8e033; border-radius: 10px; }
+.jv-body__new p { margin: 0; color: #8be8e0; font-size: .82rem; font-weight: 600; }
+.jv-body__new ul { margin: 0; padding: 0 0 0 14px; color: #e6f7fb; font-size: .86rem; }
+.jv-body__choose { border-color: #8bb8f280; background: #0f1c2a66; }
+.jv-body__choose p { color: #cfe0fb; }
+.jv-body__choose ul { color: #e1ebfa; }
+
 /* Sprint 09.4 · C · Connessioni: una colonna di lettura (≈560 px), l'account in uso in alto, capacità, altri account, collegamento. */
 .jv-conn[data-version="2"] { width: 100%; max-width: 560px; margin-inline: auto; gap: 14px; }
 .jv-conn__title { margin: 0; color: #f2fbff; font-size: 1.05rem; font-weight: 600; }
