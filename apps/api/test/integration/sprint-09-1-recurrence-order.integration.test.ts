@@ -307,8 +307,8 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
   });
 
   it("9–10. JARVIS: bozza ricorrente 9 date, revisione Ven→Sab, blocco modifica+conferma, conferma idempotente, modifiche post-creazione e rollback atomico", async () => {
-    // Disattiva eventuali missioni ricorrenti attive dei test precedenti per evitare ambiguità in questo test
-    await pool.query("update the_plan.tasks set status='CANCELLED', completed_at=null where id=any($1::uuid[])", [createdTaskIds]);
+    // Il simulatore cerca «questa missione» e «la seduta» fra tutte quelle aperte: nella suite completa altri file ne lasciano nel database di prova.
+    await pool.query("update the_plan.tasks set status='CANCELLED', completed_at=null where status not in ('COMPLETED','CANCELLED')");
     createdTaskIds.length = 0;
 
     const conv: AiConversation = await req("POST", "/ai/conversations", {}, 201);
