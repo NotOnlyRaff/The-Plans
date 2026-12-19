@@ -24,6 +24,9 @@ import { RichText } from "./RichText";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
 import { perspectiveLabels, strategicModeLabels } from "./strategicLabels";
+import { jarvisToolLabels, type JarvisTool, type JarvisToolRequest } from "./jarvisTools";
+import { PermissionNeedCard } from "./PermissionNeedCard";
+import type { AgentConversationOutcomes, AgentPermissionNeed } from "@the-plan/contracts/agent";
 import type { MemoryKind } from "@the-plan/contracts/memory";
 
 const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
@@ -69,11 +72,8 @@ interface Run {
 
 interface RunUsage { messageId: string; inputTokens: number | null; outputTokens: number | null; measured: boolean; estimatedCostUsd: number | null }
 
-type Tool = "briefing" | "memory" | "imports" | "permissions" | "usage" | "settings" | "strategy";
-const toolLabels: Record<Tool, string> = {
-  briefing: "Briefing", memory: "Memoria", imports: "Import", permissions: "Autorizzazioni", usage: "Consumi", settings: "Impostazioni", strategy: "Consulenza strategica",
-};
-const toolOrder: Tool[] = ["briefing", "memory", "imports", "permissions", "usage", "settings", "strategy"];
+type Tool = JarvisTool;
+const toolLabels = jarvisToolLabels;
 /** Sotto questa larghezza la superficie usa proporzioni compatte (telefono o pannello stretto). */
 const narrowChat = 760;
 
@@ -93,6 +93,8 @@ export function JarvisAiPanel({
   onShow,
   onFocusChat,
   onOpenMission,
+  toolRequest = null,
+  onOpenTool,
 }: {
   drafts: Map<string, string>;
   /** Superficie permanente della Chat sulla plancia del Reattore. */
@@ -105,6 +107,10 @@ export function JarvisAiPanel({
   onShow: (view: "chat" | "connections") => void;
   onFocusChat?: () => void;
   onOpenMission: (taskId: string) => void;
+  /** Sprint 09.4 · strumento chiesto dall'esterno (Dock, riquadro di un permesso mancante). */
+  toolRequest?: JarvisToolRequest | null;
+  /** Apre uno strumento nella finestra Connessioni, portandola in primo piano. */
+  onOpenTool?: (tool: JarvisTool | null, options?: { connectionId?: string | null; highlight?: string[] }) => void;
 }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
@@ -126,6 +132,8 @@ export function JarvisAiPanel({
   const [usage, setUsage] = useState<RunUsage | null>(null);
   const [agentEvents, setAgentEvents] = useState<{ conversationId: string; events: JarvisAgentEvent[] }>({ conversationId: "", events: [] });
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
+  // Sprint 09.4 · permessi mancanti incontrati dalle risposte (dall'audit del server), per messaggio.
+  const [outcomes, setOutcomes] = useState<{ conversationId: string; needs: AgentPermissionNeed[] }>({ conversationId: "", needs: [] });
   // Sprint 08.4 · proposte della conversazione mostrata (una lettura per tutte): bozze di missioni nel flusso, le altre in «Attività».
   const [proposalList, setProposalList] = useState<{ conversationId: string; items: JarvisProposal[]; unavailable: boolean }>({ conversationId: "", items: [], unavailable: false });
   const [draftChanges, setDraftChanges] = useState<Record<string, MissionDraftChange>>({});
@@ -133,6 +141,15 @@ export function JarvisAiPanel({
   const [draftNotice, setDraftNotice] = useState<{ id: string; text: string } | null>(null);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
+  const [permissionFocus, setPermissionFocus] = useState<{ connectionId: string | null; highlight: string[]; tick: number } | null>(null);
+  // Richiesta dall'esterno applicata durante il render (una volta per numero), senza effetti a cascata.
+  const [handledToolRequest, setHandledToolRequest] = useState(0);
+  if (toolRequest && handledToolRequest !== toolRequest.tick) {
+    setHandledToolRequest(toolRequest.tick);
+    setConnectionsNotice(undefined);
+    setTool(toolRequest.tool);
+    setPermissionFocus(toolRequest.tool === "permissions" ? { connectionId: toolRequest.connectionId ?? null, highlight: toolRequest.highlight ?? [], tick: toolRequest.tick } : null);
+  }
   // Sprint 06.5 · strategic mode of the same JARVIS for the next messages (null = ordinary conversation).
   const [strategic, setStrategic] = useState<StrategicRunOptions | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -338,14 +355,24 @@ export function JarvisAiPanel({
     captureReadingAnchor();
     setProposalList({ conversationId, items, unavailable: false });
   }, [captureReadingAnchor]);
-  const refreshProposals = useCallback((conversationId: string) => aiRequest<JarvisProposal[]>(proposalsPath(conversationId))
-    .then((items) => applyProposals(conversationId, items), () => applyProposals(conversationId, null)), [applyProposals]);
+  const refreshOutcomes = useCallback((conversationId: string) => aiRequest<AgentConversationOutcomes>(`/ai/conversations/${conversationId}/outcomes`)
+    .then((next) => { if (shownConversation.current === conversationId) setOutcomes({ conversationId, needs: next.needs }); }, () => undefined), []);
+  const refreshProposals = useCallback((conversationId: string) => {
+    void refreshOutcomes(conversationId);
+    return aiRequest<JarvisProposal[]>(proposalsPath(conversationId))
+      .then((items) => applyProposals(conversationId, items), () => applyProposals(conversationId, null));
+  }, [applyProposals, refreshOutcomes]);
   const shownId = conversation?.id ?? null;
   useEffect(() => {
     if (!shownId) return;
     shownConversation.current = shownId;
     void aiRequest<JarvisProposal[]>(proposalsPath(shownId)).then((items) => applyProposals(shownId, items), () => applyProposals(shownId, null));
-  }, [shownId, proposalRefreshKey, applyProposals]);
+    void refreshOutcomes(shownId);
+  }, [shownId, proposalRefreshKey, applyProposals, refreshOutcomes]);
+  // Tornando alla chat (per esempio dopo aver concesso un permesso) i riquadri si aggiornano.
+  useEffect(() => {
+    if (chatActive && shownId) void refreshOutcomes(shownId);
+  }, [chatActive, shownId, refreshOutcomes]);
   useEffect(() => {
     if (!shownId) return;
     const onVisible = () => { if (document.visibilityState === "visible") void refreshProposals(shownId); };
@@ -775,7 +802,12 @@ export function JarvisAiPanel({
           }
         } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
           const agentEvent = streamEvent as JarvisAgentEvent;
-          if (agentEvent.type === "activity" && agentEvent.status === "denied") setNotice("Permesso mancante. Controlla lettura e condivisione in JARVIS → Strumenti → Autorizzazioni.");
+          if (agentEvent.type === "permission_required") {
+            const need = agentEvent.need;
+            setOutcomes((value) => value.conversationId === conversationId
+              ? { conversationId, needs: [...value.needs.filter((item) => !(item.runId === need.runId && item.tool === need.tool)), need] }
+              : { conversationId, needs: [need] });
+          }
           if (agentEvent.type === "proposal") onProposalEvent(conversationId, agentEvent);
           if (agentEvent.type === "usage" && runRef.current?.messageId) {
             const messageId = runRef.current.messageId;
@@ -1031,6 +1063,19 @@ export function JarvisAiPanel({
     }
     return { anchored, loose };
   }, [proposals, thread]);
+  const needsByMessage = useMemo(() => {
+    const map = new Map<string, AgentPermissionNeed[]>();
+    if (outcomes.conversationId !== conversation?.id) return map;
+    for (const need of outcomes.needs) if (need.messageId) map.set(need.messageId, [...(map.get(need.messageId) ?? []), need]);
+    return map;
+  }, [outcomes, conversation?.id]);
+  /** La richiesta dell'utente che precede una risposta, da rimettere nel composer (mai inviata da sola). */
+  const retryFor = (messageId: string) => {
+    const index = thread.findIndex((message) => message.id === messageId);
+    const request = index > 0 ? [...thread.slice(0, index)].reverse().find((message) => message.role === "user") : undefined;
+    if (!request) return null;
+    return () => { writeDraft(request.content); showChat(true); };
+  };
   const draftLock = mismatch ? "Questa chat appartiene a un altro account: per creare le missioni apri una nuova chat con l'account attuale."
     : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai crearla al termine della risposta." : null;
   const draftItem = (proposal: JarvisProposal) => <li key={`draft-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
@@ -1139,6 +1184,9 @@ export function JarvisAiPanel({
                     usage={usage?.messageId === message.id && !viewRun ? usage : null}
                   />
                   {draftPlacement.anchored.get(message.id)?.map(draftItem)}
+                  {needsByMessage.get(message.id)?.map((need) => <PermissionNeedCard key={`${need.runId}-${need.tool}`} need={need}
+                    onOpenPermissions={(item) => onOpenTool?.("permissions", { connectionId: item.connectionId, highlight: item.missing })}
+                    onRetry={retryFor(message.id)} />)}
                 </Fragment>
               ))}
               {draftPlacement.loose.map(draftItem)}
@@ -1629,7 +1677,7 @@ export function JarvisAiPanel({
           {tool === "strategy" && <StrategicAdvisor onAsk={(nextMode, text) => { setStrategic({ mode: nextMode, perspectives: [], analysisId: null }); startFreshChat(); writeDraft(text, draftKeyFor(activeId, null)); showChat(); }} />}
           {tool === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
           {tool === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setTool("permissions")} />}
-          {tool === "permissions" && <Permissions connections={connections} />}
+          {tool === "permissions" && <Permissions key={permissionFocus?.tick ?? 0} connections={connections} initialScope={permissionFocus?.connectionId ?? null} highlight={permissionFocus?.highlight ?? []} />}
           {tool === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => { void openConversation(id, messageId); showChat(false); }} />}
         </Suspense>
         {tool === "usage" && <Usage status={status} mode={mode} />}
@@ -1825,12 +1873,6 @@ function Connections({ status, statusError, notice, mode, switching, run, catalo
             title={chatGpt?.enabled ? undefined : chatGpt?.disabledReason ?? "Accesso ChatGPT non disponibile in questo ambiente"} onClick={() => setLinking((value) => !value)}>
             <Plus size={15} strokeWidth={1.9} aria-hidden="true" />Collega ChatGPT
           </button>
-          <details className="jv-menu" onKeyDown={closeMenuOnEscape}>
-            <summary>Strumenti</summary>
-            <div className="jv-menu__panel jv-menu__panel--list" role="group" aria-label="Strumenti di JARVIS">
-              {toolOrder.map((item) => <button key={item} type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement).open = false; onTool(item); }}>{toolLabels[item]}</button>)}
-            </div>
-          </details>
         </div>
       </header>
       {!chatGpt?.enabled && <p className="jv-ai__detail jv-conn__unavailable">{chatGpt?.disabledReason ?? (status?.environment === "test" || status?.environment === "demo" ? "In questo ambiente l'accesso ChatGPT non è disponibile: si usa il simulatore." : "Accesso ChatGPT non disponibile.")}</p>}

@@ -11,6 +11,7 @@ import { readDimensions, strategicAdvisor, strategicModes } from "./strategic.js
 import { effectivePermissions } from "./permissions.js";
 import type { StrategicMode } from "@the-plan/contracts/agent";
 import { toolCatalog } from "./tools.js";
+import { conversationOutcomes } from "./outcomes.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 export function parseUuid(value: unknown, label = "Identificatore") {
@@ -42,6 +43,11 @@ export function registerAgencyRoutes(app: FastifyInstance, pool: Pool, runtime: 
     return listRuns(pool, env(), optionalUuid(request.query.conversationId) ?? null, runtime.startedAt);
   }));
 
+  /** Sprint 09.4 · permessi mancanti incontrati dalle risposte della conversazione: il riquadro della chat sopravvive alla ricarica. */
+  app.get<Params>("/ai/conversations/:id/outcomes", (request, reply) => respond(reply, async () => {
+    await runtime.ready;
+    return conversationOutcomes(pool, env(), parseUuid(request.params.id, "Conversazione"));
+  }));
   app.get<Params>("/ai/proposals", (request, reply) => respond(reply, async () => {
     await runtime.ready;
     const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);

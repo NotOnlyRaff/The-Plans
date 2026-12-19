@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
-import type { AgentPermissionKey, AgentPermissionsResponse, AgentToolInfo } from "@the-plan/contracts/agent";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AgentDataCategory, AgentPermissionKey, AgentPermissionsResponse, AgentToolInfo } from "@the-plan/contracts/agent";
 import type { AiConnection } from "@the-plan/contracts";
 import { aiRequest } from "./aiClient";
+import { shortPermissionLabel } from "./permissionLabels";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Operazione non riuscita.";
 
@@ -10,9 +11,15 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
  * Tre livelli distinti: consultazione locale, condivisione con la connessione AI, preparazione di proposte.
  * Ambito: tutte le connessioni oppure una connessione specifica (che prevale). «Revoca» scrive un divieto esplicito.
  */
-export function Permissions({ connections }: { connections: AiConnection[] }) {
+export function Permissions({ connections, initialScope = null, highlight = [] }: {
+  connections: AiConnection[];
+  /** Sprint 09.4 · ambito iniziale (un account) e permessi da evidenziare, quando si arriva da un riquadro della chat. */
+  initialScope?: string | null;
+  highlight?: string[];
+}) {
   const [data, setData] = useState<AgentPermissionsResponse>();
-  const [scope, setScope] = useState<string>("*");
+  const [scope, setScope] = useState<string>(() => initialScope && connections.some((item) => item.id === initialScope) ? initialScope : "*");
+  const highlightRef = useRef<HTMLTableRowElement | null>(null);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -21,6 +28,10 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
 
   const load = useCallback(() => aiRequest<AgentPermissionsResponse>("/ai/agent/permissions").then((next) => { setData(next); setError(undefined); }, (reason) => setError(errorText(reason))), []);
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (data && highlight.length) highlightRef.current?.scrollIntoView({ block: "center" });
+  }, [data, highlight.length]);
 
   if (error && !data) return <p role="alert" className="jv-ai__alert">{error}</p>;
   if (!data) return <p role="status">Caricamento…</p>;
@@ -40,7 +51,7 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
     try {
       const next = await aiRequest<AgentPermissionsResponse>("/ai/agent/permissions", { method: "PUT", body: JSON.stringify({ permission: key, granted, ...(connectionId ? { connectionId } : {}) }) });
       setData(next); setError(undefined);
-      setSaved(`${granted ? "Concessa" : "Revocata"}: ${permissionLabel(key, next)}${connectionId ? ` per «${connections.find((item) => item.id === connectionId)?.label ?? connectionId}»` : " per tutte le connessioni"}. Effetto dal prossimo passaggio di JARVIS.`);
+      setSaved(`${granted ? "Concessa" : "Revocata"}: ${permissionLabel(key)}${connectionId ? ` per «${connections.find((item) => item.id === connectionId)?.label ?? connectionId}»` : " per tutte le connessioni"}. Effetto dal prossimo passaggio di JARVIS.`);
     } catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
   }
@@ -74,27 +85,31 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
       </label>
       {error && <p role="alert" className="jv-ai__alert">{error}</p>}
       {saved && <p role="status" className="jv-ai__detail">{saved}</p>}
-      <table className="jv-ai__permission-table">
-        <caption className="sr-only">Autorizzazioni per categoria</caption>
-        <thead><tr><th scope="col">Categoria</th><th scope="col">Consultazione locale</th><th scope="col">Condivisione con il modello</th></tr></thead>
-        <tbody>
-          {data.categories.map((category) => (
-            <tr key={category.id}>
-              <th scope="row">{category.label}<small className="jv-ai__detail"> · usata da: {category.consumers.join(", ")}</small></th>
-              {cell(`read.${category.id}`, `Consultazione locale · ${category.label}`)}
-              {cell(`share.${category.id}`, `Condivisione · ${category.label}`)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <fieldset className="jv-ai__box">
-        <legend>Proposte di modifica</legend>
-        <table className="jv-ai__permission-table"><tbody>
-          <tr><th scope="row">Missioni</th>{cell("propose.missions", "Proposte di missione")}</tr>
-          <tr><th scope="row">Pianificazione</th>{cell("propose.planning", "Proposte di pianificazione")}</tr>
-          <tr><th scope="row">Strategia<small className="jv-ai__detail"> · solo in modalità Architect</small></th>{cell("propose.strategy", "Proposte strategiche")}</tr>
-        </tbody></table>
-      </fieldset>
+      {permissionGroups.map((group) => {
+        const rows = group.rows.filter((row) => data.categories.some((category) => category.id === row.category));
+        if (!rows.length) return null;
+        return (
+          <table key={group.title} className="jv-ai__permission-table">
+            <caption>{group.title}</caption>
+            <thead><tr><th scope="col">Dati</th><th scope="col">Consultazione locale</th><th scope="col">Condivisione con il modello</th><th scope="col">Proposte di modifica</th></tr></thead>
+            <tbody>
+              {rows.map((row) => {
+                const category = data.categories.find((item) => item.id === row.category)!;
+                const keys: AgentPermissionKey[] = [`read.${category.id}`, `share.${category.id}`, ...(row.propose ? [row.propose] : [])];
+                const marked = keys.some((key) => highlight.includes(key));
+                return (
+                  <tr key={category.id} data-highlight={marked || undefined} ref={marked ? (element) => { if (element && !highlightRef.current) highlightRef.current = element; } : undefined}>
+                    <th scope="row">{category.label}<small className="jv-ai__detail"> · usata da: {category.consumers.join(", ")}</small></th>
+                    {cell(`read.${category.id}`, `Consultazione locale · ${category.label}`)}
+                    {cell(`share.${category.id}`, `Condivisione · ${category.label}`)}
+                    {row.propose ? cell(row.propose, `${row.proposeLabel} · ${category.label}`) : <td><small className="jv-ai__detail">—</small></td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        );
+      })}
       <fieldset className="jv-ai__box">
         <legend>Conferma delle modifiche</legend>
         <p className="jv-ai__detail">Solo tu, dall'interfaccia: non è un'autorizzazione concedibile a JARVIS né al modello. Ogni proposta mostra l'anteprima e attende la tua approvazione.</p>
@@ -112,7 +127,7 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
             return (
               <tr key={tool.name}>
                 <th scope="row">{tool.name}<small className="jv-ai__detail"> · {tool.description}</small></th>
-                <td>{!tool.modelCallable ? "Riservato a te" : missing.length ? <>Non utilizzabile: manca {missing.map((key) => permissionLabel(key, data)).join(", ")}</> : "Utilizzabile"}</td>
+                <td>{!tool.modelCallable ? "Riservato a te" : missing.length ? <>Non utilizzabile: manca {missing.map((key) => permissionLabel(key)).join(", ")}</> : "Utilizzabile"}</td>
               </tr>
             );
           })}
@@ -123,8 +138,37 @@ export function Permissions({ connections }: { connections: AiConnection[] }) {
 }
 
 /** Nome leggibile di un permesso, per spiegare perché uno strumento o una fonte non è utilizzabile. */
-export function permissionLabel(key: AgentPermissionKey, data: AgentPermissionsResponse) {
-  const [level, category] = key.split(".") as [string, string];
-  const label = data.categories.find((item) => item.id === category)?.label ?? (category === "missions" ? "Missioni" : category === "planning" ? "Pianificazione" : category === "strategy" ? "Strategia" : category);
-  return `${{ read: "Consultazione", share: "Condivisione", propose: "Proposte" }[level] ?? level} · ${label}`;
+export function permissionLabel(key: AgentPermissionKey) {
+  return shortPermissionLabel(key);
 }
+
+/**
+ * Sprint 09.4 · righe raggruppate per destinazione: ogni categoria di dati ha accanto la proposta che la riguarda,
+ * così le proposte dei sei mondi (prima senza controllo nell'interfaccia) si concedono dove servono.
+ */
+const permissionGroups: { title: string; rows: { category: AgentDataCategory; propose?: AgentPermissionKey; proposeLabel?: string }[] }[] = [
+  { title: "Missioni e tempo", rows: [
+    { category: "missions", propose: "propose.missions", proposeLabel: "Proposte di missioni e date" },
+    { category: "calendar", propose: "propose.planning", proposeLabel: "Proposte di pianificazione" },
+    { category: "areas" },
+    { category: "history" },
+  ] },
+  { title: "Strategia ed economia", rows: [
+    { category: "strategy", propose: "propose.strategy", proposeLabel: "Proposte strategiche (solo Architect)" },
+    { category: "economy" },
+  ] },
+  { title: "Mondi", rows: [
+    { category: "body", propose: "propose.body", proposeLabel: "Proposte THE BODY" },
+    { category: "health" },
+    { category: "academy", propose: "propose.academy", proposeLabel: "Proposte THE ACADEMY" },
+    { category: "briefcase", propose: "propose.briefcase", proposeLabel: "Proposte THE BRIEFCASE" },
+    { category: "break", propose: "propose.break", proposeLabel: "Proposte THE BREAK" },
+    { category: "cypher", propose: "propose.cypher", proposeLabel: "Proposte THE CYPHER" },
+    { category: "mind", propose: "propose.mind", proposeLabel: "Proposte THE MIND" },
+  ] },
+  { title: "Memoria e conversazioni", rows: [
+    { category: "memory" },
+    { category: "conversations" },
+    { category: "imports" },
+  ] },
+];

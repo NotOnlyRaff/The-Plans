@@ -62,4 +62,5 @@ export type JarvisAgentEvent = JarvisActivityEvent | JarvisSourcesEvent |
   { type: "proposal"; v: 1; runId: string; proposal: Pick<JarvisProposal, "id" | "kind" | "status" | "title" | "revision" | "hash" | "preview" | "expiresAt"> & { entities: string[] };
     change?: import("./proposals.js").MissionDraftChange | null; result?: import("./proposals.js").ProposalApplyResult | null } |
   { type: "usage"; v: 1; runId: string; connectionId: string; callKind: "inference"; inputTokens: number | null; outputTokens: number | null; estimatedCostUsd: number | null; measured: boolean } |
-  { type: "run"; v: 1; run: { id: string; status: string; stopReason: string | null }; message: unknown };
+  { type: "run"; v: 1; run: { id: string; status: string; stopReason: string | null }; message: unknown } |
+  { type: "permission_required"; v: 1; runId: string; need: import("./agent.js").AgentPermissionNeed };

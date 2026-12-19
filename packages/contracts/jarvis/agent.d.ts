@@ -137,7 +137,33 @@ export type AgentStreamEvent =
     /** Sprint 08.4 · bozza creata da un messaggio («crea le missioni»): esito verificato dal server. */
     result?: import("./proposals.js").ProposalApplyResult | null }
   | { type: "usage"; v: 1; runId: string; connectionId: string; callKind: "inference"; inputTokens: number | null; outputTokens: number | null; estimatedCostUsd: number | null; measured: boolean }
-  | { type: "run"; v: 1; run: AgentRun; message: AiMessage | null };
+  | { type: "run"; v: 1; run: AgentRun; message: AiMessage | null }
+  /** Sprint 09.4 · JARVIS ha chiesto una capacità non concessa: il riquadro della chat dice quale permesso manca e per quale account. */
+  | { type: "permission_required"; v: 1; runId: string; need: AgentPermissionNeed };
+
+/**
+ * Sprint 09.4 · un permesso mancante incontrato da una risposta. Calcolato dal backend (registro degli strumenti e permessi
+ * effettivi), mai dal testo del modello. `resolved` vale nella lettura successiva: true se ora tutto è concesso.
+ */
+export interface AgentPermissionNeed {
+  runId: string;
+  messageId: string | null;
+  tool: string;
+  /** Ciò che lo strumento permette di fare, in parole («preparare schede e sessioni di THE BODY»). */
+  capability: string;
+  missing: AgentPermissionKey[];
+  connectionId: string | null;
+  connectionLabel: string | null;
+  /** Rifiuto per revoca durante la risposta (`permission_revoked`) invece che per permesso mai concesso. */
+  revoked?: boolean;
+  resolved?: boolean;
+}
+
+/** Sprint 09.4 · esiti per risposta di una conversazione (`GET /ai/conversations/:id/outcomes`). */
+export interface AgentConversationOutcomes {
+  conversationId: string;
+  needs: AgentPermissionNeed[];
+}
 
 export interface AgentSettings {
   limits: AgentLimits;

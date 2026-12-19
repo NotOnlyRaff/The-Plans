@@ -68,3 +68,50 @@
 .jv-ai__decision p { margin:0; font-size:.86rem }
 .jv-ai__elsewhere { flex:none; margin:0 }
 @media (prefers-reduced-motion: reduce) { .jv-ai .jv-ai__thread > ol { scroll-behavior:auto } .jv-pulse { animation:none !important } }
+
+/* Sprint 09.4 · riquadro «Permesso necessario» sotto una risposta: dell'interfaccia, non del modello. */
+.jv-need {
+  list-style: none;
+  display: flex;
+  gap: 10px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(242, 183, 102, 0.42);
+  border-radius: 12px;
+  background: linear-gradient(rgba(60, 40, 12, 0.42), rgba(20, 16, 10, 0.36));
+  color: #f4e6cf;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.jv-need[data-resolved="true"] {
+  border-color: rgba(110, 231, 200, 0.42);
+  background: linear-gradient(rgba(12, 56, 48, 0.42), rgba(8, 24, 22, 0.36));
+  color: #d6f6ec;
+}
+.jv-need__icon { flex: none; margin-top: 2px; color: #f2b766; }
+.jv-need[data-resolved="true"] .jv-need__icon { color: #6ee7c8; }
+.jv-need__body { min-width: 0; }
+.jv-need__body p { margin: 0 0 6px; }
+.jv-need__title { font-weight: 600; letter-spacing: 0.01em; }
+.jv-need__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.jv-need__primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid rgba(242, 183, 102, 0.6);
+  border-radius: 999px;
+  background: rgba(242, 183, 102, 0.14);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jv-need[data-resolved="true"] .jv-need__primary { border-color: rgba(110, 231, 200, 0.6); background: rgba(110, 231, 200, 0.12); }
+.jv-need__primary:hover, .jv-need__primary:focus-visible { outline: none; filter: brightness(1.18); box-shadow: 0 0 0 2px rgba(242, 183, 102, 0.3); }
+
+/* Riga evidenziata in Autorizzazioni quando si arriva da un riquadro della chat. */
+.jv-ai__permission-table tr[data-highlight="true"] th,
+.jv-ai__permission-table tr[data-highlight="true"] td { background: rgba(242, 183, 102, 0.14); }
+.jv-ai__permission-table tr[data-highlight="true"] th { box-shadow: inset 3px 0 0 #f2b766; }
