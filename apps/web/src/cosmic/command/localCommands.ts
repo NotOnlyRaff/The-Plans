@@ -16,7 +16,9 @@ export type CommandAction =
 
 type CommandEntry =
   | { name: string; aliases: readonly string[]; action: WorkspaceCommand; message: string }
-  | { name: string; aliases: readonly string[]; action: { kind: "help" } };
+  | { name: string; aliases: readonly string[]; action: { kind: "help" } }
+  /** Sprint 09.4 · comando di una superficie ritirata: risponde dove trovare ora la stessa funzione. */
+  | { name: string; aliases: readonly string[]; action: { kind: "retired" }; message: string };
 
 export const localCommandRegistry = [
   {name:"mostra oggi",aliases:["oggi"],action:{kind:"temporal",view:"day"},message:"Temporal Command: giornata di oggi."},
@@ -40,9 +42,9 @@ export const localCommandRegistry = [
   },
   {
     name: "apri moduli",
-    aliases: ["apri system modules"],
-    action: { kind: "open", projection: "modules" },
-    message: "System Modules aperto.",
+    aliases: ["apri system modules", "apri moduli 3d"],
+    action: { kind: "retired" },
+    message: "Moduli 3D non c'è più: i mondi sono nell'Universo, Strategia, Task Matrix e Calendario negli Strumenti del Dock.",
   },
   {
     name: "apri jarvis",
@@ -107,9 +109,10 @@ export function resolveLocalCommand(input: string): CommandAction {
   if (!entry) {
     return { kind: "message", message: "Comando sconosciuto. Digita “help” per vedere i comandi locali." };
   }
+  if (entry.action.kind === "retired" && "message" in entry) return { kind: "message", message: entry.message };
   if (isHelp(entry)) {
     return { kind: "message", message: `Comandi locali: ${localCommandRegistry.map(({ name }) => name).join(", ")}.` };
   }
 
-  return { ...entry.action, message: entry.message };
+  return { ...(entry.action as WorkspaceCommand), message: (entry as { message: string }).message };
 }

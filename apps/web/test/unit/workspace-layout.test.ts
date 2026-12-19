@@ -39,15 +39,15 @@ describe("workspace olografico (Direction B · JARVIS permanente)", () => {
     expect(initRect.y + initRect.height).toBeLessThanOrEqual(viewport.height - reservedBottomBand(viewport));
 
     const withTimeline = workspaceReducer(withMissions, { type: "open", id: "timeline" });
-    const modules = workspaceReducer(withTimeline, { type: "open", id: "modules" });
-    const allOpen = workspaceReducer(modules, { type: "open", id: "jarvis" });
-    expect(allOpen.order).toEqual(["priorities", "timeline", "modules", "jarvis"]);
+    const horizon = workspaceReducer(withTimeline, { type: "open", id: "horizon" });
+    const allOpen = workspaceReducer(horizon, { type: "open", id: "jarvis" });
+    expect(allOpen.order).toEqual(["priorities", "timeline", "horizon", "jarvis"]);
     expect(allOpen.active).toBe("jarvis");
 
     const closed = workspaceReducer(allOpen, { type: "close", id: "jarvis" });
     expect(closed.windows.jarvis.status).toBe("closed");
-    expect(closed.order).toEqual(["priorities", "timeline", "modules"]);
-    expect(closed.active).toBe("modules");
+    expect(closed.order).toEqual(["priorities", "timeline", "horizon"]);
+    expect(closed.active).toBe("horizon");
   });
 
   it("porta la proiezione selezionata sopra le altre e la recupera dal dock", () => {
@@ -93,7 +93,7 @@ describe("workspace olografico (Direction B · JARVIS permanente)", () => {
     expect(a.x + a.width).toBeLessThan(b.x);
     expect(b.y + b.height).toBeLessThan(c.y);
 
-    const fourMap = computeArrangedRects(["priorities", "timeline", "jarvis", "modules"], viewport);
+    const fourMap = computeArrangedRects(["priorities", "timeline", "jarvis", "horizon"], viewport);
     expect(fourMap.size).toBe(4);
     expect(fourMap.get("priorities")!.x + fourMap.get("priorities")!.width).toBeLessThan(fourMap.get("timeline")!.x);
     expect(fourMap.get("priorities")!.y + fourMap.get("priorities")!.height).toBeLessThan(fourMap.get("jarvis")!.y);
@@ -155,7 +155,7 @@ describe("workspace olografico (Direction B · JARVIS permanente)", () => {
       viewport,
     });
     const hidden = workspaceReducer(moved, { type: "minimize", id: "timeline" });
-    const layout = workspaceReducer(hidden, { type: "focus", id: "modules" });
+    const layout = workspaceReducer(hidden, { type: "focus", id: "horizon" });
     const storage = memoryStorage();
 
     saveWorkspaceLayout(layout, storage);
@@ -265,5 +265,45 @@ describe("workspace olografico (Direction B · JARVIS permanente)", () => {
       width: expect.closeTo(620),
       height: expect.closeTo(480),
     });
+  });
+
+  // Sprint 09.4 · Moduli 3D è ritirato: un layout salvato con «modules» si carica senza perdere le altre finestre.
+  it("carica un layout con Moduli 3D aperto e attivo: Moduli sparisce, l'attiva diventa l'ultima finestra aperta", () => {
+    const storage = memoryStorage();
+    const base = createWorkspaceLayout();
+    const missionsRect = { x: 0.05, y: 0.1, width: 0.35, height: 0.5 };
+    const taskId = "0b7f3c1e-2a4d-4c8e-9f10-1234567890ab";
+    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: {
+      ...base,
+      windows: { ...base.windows, priorities: { status: "open", rect: missionsRect }, timeline: { status: "minimized", rect: null },
+        modules: { status: "open", rect: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } } },
+      missions: { [taskId]: { status: "open", rect: null, title: "Portfolio", origin: null, slot: 0 } },
+      order: ["priorities", `mission:${taskId}`, "timeline", "modules"], active: "modules", focus: "modules",
+    } }));
+    const loaded = loadWorkspaceLayout(storage);
+    expect(loaded).toMatchObject({ order: ["priorities", `mission:${taskId}`, "timeline"], active: `mission:${taskId}`, focus: null });
+    expect(Object.keys(loaded.windows)).not.toContain("modules");
+    expect(loaded.windows.priorities).toEqual({ status: "open", rect: missionsRect });
+    expect(loaded.windows.timeline.status).toBe("minimized");
+    expect(loaded.missions[taskId]?.title).toBe("Portfolio");
+    saveWorkspaceLayout(loaded, storage);
+    expect(loadWorkspaceLayout(storage)).toEqual(loaded);
+  });
+
+  it("carica un layout con Moduli 3D minimizzato in mezzo all'ordine e lascia invariata l'attiva", () => {
+    const storage = memoryStorage();
+    const base = createWorkspaceLayout();
+    storage.setItem("the-plan.workspace-layout.v1", JSON.stringify({ version: 1, layout: {
+      ...base,
+      windows: { ...base.windows, priorities: { status: "open", rect: null }, jarvis: { status: "open", rect: null }, modules: { status: "minimized", rect: null } },
+      order: ["priorities", "modules", "jarvis"], active: "jarvis", focus: null,
+    } }));
+    expect(loadWorkspaceLayout(storage)).toMatchObject({ order: ["priorities", "jarvis"], active: "jarvis", focus: null });
+  });
+
+  it("un id sconosciuto non ritirato continua a invalidare il layout salvato", () => {
+    const base = createWorkspaceLayout();
+    const storage = { getItem: () => JSON.stringify({ version: 1, layout: { ...base, windows: { ...base.windows, ignoto: { status: "open", rect: null } }, order: ["ignoto"], active: "ignoto" } }), setItem: () => undefined };
+    expect(loadWorkspaceLayout(storage)).toEqual(createWorkspaceLayout());
   });
 });

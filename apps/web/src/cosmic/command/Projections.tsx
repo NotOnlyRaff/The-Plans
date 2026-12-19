@@ -2,7 +2,6 @@ import { MissionsPanel, type PanelReturn } from "./MissionsPanel";
 
 import { lazy, Suspense, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefCallback } from "react";
 import {
-  Boxes,
   CalendarClock,
   Compass,
   GripHorizontal,
@@ -17,7 +16,6 @@ import {
 } from "lucide-react";
 import { missionTaskId, type StrategicProjectionId, type ProjectionId, type SystemProjectionId, type WorkspaceLayout } from "./workspaceLayout";
 import { originLabel } from "../../missions/navigationContext";
-const Modules = lazy(() => import("./Modules"));
 const Timeline = lazy(() => import("./Timeline"));
 const MissionProjection = lazy(() => import("./MissionProjection").then(m => ({ default: m.MissionProjection })));
 import "./projection-content.css";
@@ -28,7 +26,6 @@ const StrategicProjection = lazy(() => import("./StrategicProjection").then((mod
 export const projectionTitles = {
   priorities: "Missioni",
   timeline: "Timeline",
-  modules: "Moduli 3D",
   chat: "JARVIS",
   jarvis: "Connessioni",
   horizon: "Life Horizon e Obiettivi",
@@ -43,7 +40,6 @@ export const projectionTitles = {
 const projectionLabels = {
   priorities: { index: "MISSIONI", section: "Mission Control", status: "Sincronizzato con i 6 Mondi" },
   timeline: { index: "TIMELINE", section: "Orizzonte temporale", status: "Europe/Rome" },
-  modules: { index: "MODULI 3D", section: "Mondi", status: "Navigazione" },
   chat: { index: "JARVIS", section: "Conversazione", status: "Superficie permanente" },
   jarvis: { index: "CONNESSIONI", section: "Account JARVIS", status: "Gestione account e modelli" },
   horizon: { index: "HORIZON", section: "Visione e obiettivi" },
@@ -62,7 +58,6 @@ function ProjectionBadgeIcon({ id }: { id: ProjectionId }) {
     case "timeline": return <CalendarClock size={15} strokeWidth={1.6} />;
     case "jarvis": return <Sparkles size={15} strokeWidth={1.6} />;
     case "chat": return <MessageSquare size={15} strokeWidth={1.6} />;
-    case "modules": return <Boxes size={15} strokeWidth={1.6} />;
     default: return <Compass size={15} strokeWidth={1.6} />;
   }
 }
@@ -248,7 +243,6 @@ export function ProjectionContent({ id, onOpen, jarvisSlots, onOpenMission, occu
   switch (id as SystemProjectionId) {
     case "priorities": return <MissionsPanel onOpenMission={onOpenMission} returnTo={panelReturn} />;
     case "timeline": return <Suspense fallback={<p role="status">Apertura calendario…</p>}><Timeline onOpenMission={onOpenMission} /></Suspense>;
-    case "modules": return <Suspense fallback={<p role="status">Apertura mondi…</p>}><Modules /></Suspense>;
     case "jarvis": return <JarvisSlot slot="connections" slots={jarvisSlots} />;
     case "chat": return null;
     default: return <Suspense fallback={<p role="status">Apertura…</p>}><StrategicProjection id={id as StrategicProjectionId} onOpen={onOpen} /></Suspense>;

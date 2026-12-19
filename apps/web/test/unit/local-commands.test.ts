@@ -5,7 +5,6 @@ describe("registro dei comandi locali", () => {
   it.each([
     ["APRI   PRIORITA\u0300", "open", "priorities"],
     [" apri \t calendario  ", "open", "timeline"],
-    ["apri MODULI", "open", "modules"],
     ["apri console", "open", "jarvis"],
     ["FOCUS PRIORITÀ", "focus", "priorities"],
     ["focus calendario", "focus", "timeline"],
@@ -21,6 +20,14 @@ describe("registro dei comandi locali", () => {
     ["apri economic center", "open", "economic"],
   ])("interpreta %s come %s su %s", (command, kind, projection) => {
     expect(resolveLocalCommand(command)).toMatchObject({ kind, projection });
+  });
+
+  it("Sprint 09.4 · Moduli 3D è ritirato: i suoi comandi dicono dove sono ora mondi e Strategia", () => {
+    for (const command of ["apri MODULI", "apri system modules", "apri moduli 3d"]) {
+      const result = resolveLocalCommand(command);
+      expect(result.kind).toBe("message");
+      expect(result.message).toContain("Strumenti");
+    }
   });
 
   it.each([

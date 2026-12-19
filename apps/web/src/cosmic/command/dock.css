@@ -1,0 +1,218 @@
+/* ============================================================================
+ * Sprint 09.4 · Dock con JARVIS al centro e menu Strumenti
+ * ============================================================================ */
+
+/* Tre colonne: le due laterali «1fr» prendono la larghezza della più ampia, così JARVIS resta al centro geometrico. */
+.cc-dock[data-layout="wide"] .cc-dock__bar {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+}
+
+.cc-dock__side {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cc-dock__side--start { justify-content: flex-end; }
+.cc-dock__side--end { justify-content: flex-start; }
+
+.cc-dock__center {
+  display: flex;
+  justify-content: center;
+}
+
+/* JARVIS: il segno d'identità del Reattore, più grande degli altri comandi. */
+.cc-scene .cc-dock__item--jarvis {
+  min-height: 46px;
+  padding: 4px 18px 4px 5px;
+  gap: 9px;
+  color: #e9fbff;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border: 1px solid rgba(132, 234, 248, 0.42);
+  background: radial-gradient(120% 140% at 20% 50%, rgba(66, 196, 226, 0.30), rgba(10, 32, 52, 0.85) 62%);
+  box-shadow: 0 0 0 1px rgba(8, 20, 34, 0.6), 0 8px 26px rgba(40, 190, 230, 0.22);
+}
+
+.cc-scene .cc-dock__item--jarvis:hover,
+.cc-scene .cc-dock__item--jarvis:focus-visible {
+  color: #ffffff;
+  border-color: rgba(160, 244, 255, 0.75);
+  background: radial-gradient(120% 140% at 20% 50%, rgba(80, 214, 240, 0.40), rgba(12, 38, 60, 0.9) 62%);
+}
+
+.cc-scene .cc-dock__item--jarvis[aria-current="true"] {
+  box-shadow: inset 0 0 0 1px rgba(150, 240, 252, 0.4), 0 8px 26px rgba(40, 190, 230, 0.3);
+}
+
+.cc-dock__ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #c9f8ff;
+  background: radial-gradient(circle, rgba(140, 240, 255, 0.28), rgba(10, 30, 48, 0.2) 68%);
+}
+
+.cc-dock__ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: rgba(150, 242, 255, 0.95);
+  border-right-color: rgba(150, 242, 255, 0.35);
+  border-bottom-color: rgba(150, 242, 255, 0.12);
+  border-left-color: rgba(150, 242, 255, 0.55);
+}
+
+.cc-dock__ring::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #0a1a2b;
+  background: #6ee7c8;
+}
+
+.cc-dock__item--jarvis[data-jarvis="busy"] .cc-dock__ring::before {
+  animation: cc-dock-ring 1.4s linear infinite;
+}
+
+.cc-dock__item--jarvis[data-jarvis="busy"] .cc-dock__ring::after { background: #88ecf7; }
+.cc-dock__item--jarvis[data-jarvis="attention"] .cc-dock__ring::after { background: #f2b766; }
+
+@keyframes cc-dock-ring {
+  to { transform: rotate(360deg); }
+}
+
+/* Menu Strumenti, Dossier, Altro: pannello sopra la barra. */
+.cc-dock-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(68vh, 580px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  border: 1px solid rgba(122, 226, 244, 0.26);
+  border-radius: 16px;
+  background: linear-gradient(#10243aef, #08131ff7);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgba(1, 6, 14, 0.7), inset 0 1px 0 rgba(210, 248, 255, 0.1);
+  color: #d8f3fa;
+}
+
+.cc-dock-menu__group + .cc-dock-menu__group,
+.cc-dock-menu > div + .cc-dock-menu__group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(124, 214, 232, 0.14);
+}
+
+.cc-dock-menu__group h3 {
+  margin: 2px 8px 6px;
+  font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #7fb3c4;
+}
+
+.cc-dock-menu__items {
+  display: grid;
+  gap: 1px;
+}
+
+.cc-dock-menu__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: 500 13.5px/1.25 system-ui, -apple-system, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-dock-menu__item small {
+  color: #8fb2bf;
+  font-size: 11.5px;
+}
+
+.cc-dock-menu__item:hover:not(:disabled),
+.cc-dock-menu__item:focus-visible {
+  outline: none;
+  color: #ffffff;
+  background: rgba(124, 228, 244, 0.12);
+  border-color: rgba(124, 228, 244, 0.28);
+}
+
+.cc-dock-menu__item[aria-current="true"] {
+  color: #b8fff6;
+  background: rgba(33, 80, 99, 0.7);
+}
+
+.cc-dock-menu__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cc-dock__item[aria-expanded="true"] {
+  color: #ffffff;
+  background: rgba(124, 228, 244, 0.14);
+  border-color: rgba(132, 234, 248, 0.4);
+}
+
+/* Telefono e finestra stretta: cinque posti uguali, JARVIS nel mezzo, menu come foglio dal basso. */
+.cc-dock[data-layout="compact"] .cc-dock__bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  overflow: visible;
+}
+
+.cc-dock[data-layout="compact"] .cc-dock__item {
+  min-width: 44px;
+  min-height: 48px;
+}
+
+.cc-scene .cc-dock[data-layout="compact"] .cc-dock__item--jarvis {
+  padding: 3px 4px;
+  gap: 2px;
+  letter-spacing: 0.04em;
+  border-radius: 14px;
+}
+
+.cc-dock[data-layout="compact"] .cc-dock__ring {
+  width: 30px;
+  height: 30px;
+}
+
+.cc-dock[data-layout="compact"] .cc-dock-menu {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-height: min(70vh, 520px);
+  border-radius: 18px;
+}
+
+.cc-dock[data-layout="compact"] .cc-dock-menu__item {
+  min-height: 44px;
+}

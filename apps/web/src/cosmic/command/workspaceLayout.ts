@@ -1,4 +1,9 @@
-export const coreProjectionIds = ["priorities", "timeline", "modules", "jarvis"] as const;
+export const coreProjectionIds = ["priorities", "timeline", "jarvis"] as const;
+/**
+ * Sprint 09.4 · proiezioni ritirate (Moduli 3D): un layout salvato che le contiene si legge scartandole, senza perdere
+ * le altre finestre. Elenco esplicito: un id sconosciuto che non sta qui continua a invalidare il layout.
+ */
+export const retiredProjectionIds = ["modules"] as const;
 /** Sprint 06.4 · strategic surfaces open as ordinary projections of the Window Manager; a layout saved before them simply has them closed. */
 export const strategicProjectionIds = ["horizon", "indicators", "seasons", "reviews", "scenarios", "decision-lab", "economic"] as const;
 /** Rifinitura del Reattore · la conversazione con JARVIS al centro: una proiezione a sé, chiusa nei layout salvati prima. */
@@ -178,11 +183,6 @@ function defaultRect(id: ProjectionId, viewport: Viewport, slot = 0): Projection
     const panelWidth = clamp(width * 0.54, 480, 820);
     const panelHeight = Math.min(maxUsableH, clamp(height * 0.64, 400, 590));
     return { x: width - panelWidth - Math.max(28, width * 0.05), y: topSafe + 10, width: panelWidth, height: panelHeight };
-  }
-  if (id === "modules") {
-    const panelWidth = clamp(width * 0.54, 500, 840);
-    const panelHeight = Math.min(maxUsableH, clamp(height * 0.60, 380, 560));
-    return { x: Math.max(28, width * 0.05), y: topSafe + 10, width: panelWidth, height: panelHeight };
   }
 
   const strategic = (strategicProjectionIds as readonly string[]).indexOf(id);
