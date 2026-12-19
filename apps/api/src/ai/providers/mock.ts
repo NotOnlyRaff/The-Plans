@@ -18,6 +18,9 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * #mock:fake-done (risposta che dichiara una modifica senza alcuna azione: la chat deve dire che nulla è cambiato).
  * Sprint 09.5.A · #mock:scheda [missione] (scheda settimanale con esercizi per nome: trovati, uno da scegliere, uno mancante;
  * con «missione» anche la missione collegata) e #mock:scheda-rivedi (stessa bozza, nuova revisione).
+ * Sprint 09.5.B · missioni di risparmio in parole naturali (`simulatedSavings`): «ho messo da parte 100 € per il portatile»,
+ * «ho ripreso 30 € dal portatile», «correggi l'ultimo versamento per il portatile a 120 €», «crea una missione per accumulare
+ * 1.000 € entro marzo».
  * Sprint 08.4 · progettazione in conversazione (`simulatedPlanner`): poche frasi naturali riconosciute per collaudare la chat
  * («creami un piano per un sito portfolio», «unisci le ultime due», «i contenuti sono già pronti»…). Legge le bozze SOLO dalle
  * istruzioni ricevute, come un modello reale; ogni risposta è etichettata «[Simulatore]».
@@ -426,6 +429,9 @@ function simulatedToolResult(turn: string, input: StreamRequest["input"], instru
     return `[Simulatore] ${result.change ? `Bozza aggiornata: ${result.change}.` : "La bozza è qui sotto: nulla è salvato finché non la confermi."}${ambiguous.length ? ` Da scegliere: ${ambiguous.map((item) => `«${item.name}» (${item.candidates.join(" o ")})`).join(", ")}.` : ""}${missing.length ? ` Non ho trovato nel catalogo: ${missing.join(", ")}.` : ""}`;
   }
 
+  const savings = simulatedSavingsResult(turn, previousUser);
+  if (savings) return savings;
+
   // Follow-up for missions.get (used when updating an existing recurrence rule from a date onwards)
   if (turn.includes("[missions.get · completed]")) {
     const jsonLine = turn.split("\n")[2] ?? "";
@@ -594,6 +600,57 @@ function revise(draft: Draft, operations: PlanOp[], text: string) {
   return `[Simulatore] ${text}${actionBlock("proposals.missions.revise", { draftId: draft.draftId, revision: draft.revision, operations })}`;
 }
 
+const euroAmount = String.raw`(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:€|euro\b)`;
+function centsOf(match: RegExpExecArray) {
+  return Number(match[1]!.replaceAll(".", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+}
+/** Sprint 09.5.B · un versamento, un prelievo o una correzione raccontati in chat, con il nome del risparmio dopo l'importo. */
+function savingsRequest(text: string) {
+  const kind = /\bho (?:messo da parte|accantonato|versato|risparmiato)\b/iu.test(text) ? "deposit" as const
+    : /\bho (?:ripreso|prelevato|tolto)\b/iu.test(text) ? "withdraw" as const
+      : /\bcorreggi (?:l'ultimo|l’ultimo|il) versamento\b/iu.test(text) ? "correct" as const : null;
+  const amount = new RegExp(euroAmount, "iu").exec(text);
+  if (!kind || !amount) return null;
+  const name = /\b(?:per (?:il |la |lo |l['’]|i |le )?|dal(?:la |lo |l['’]|l | )|su(?:l |lla )?)([\p{L}][\p{L}\d ]*?)(?= a \d|[.!?,]|$)/iu.exec(text);
+  return { kind, cents: centsOf(amount), q: name?.[1]?.trim() ?? "" };
+}
+const lastDayOfMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+function simulatedSavings(text: string, instructions: string): string | undefined {
+  const goal = new RegExp(String.raw`\bmission\p{L}* (?:per|di) (?:accumulare|raccogliere|risparmiare|mettere da parte) ${euroAmount}(?: per (.+?))?(?:\s+entro\s+(?:(\d{1,2})\s+)?(?:fine\s+)?(\p{L}+)(?:\s+(\d{4}))?)?[.!?]*$`, "iu").exec(text);
+  if (goal) {
+    const today = todayFromInstructions(instructions);
+    const month = italianMonths[(goal[5] ?? "").toLowerCase()];
+    const year = goal[6] ? Number(goal[6]) : Number(today.slice(0, 4)) + (month && month < Number(today.slice(5, 7)) ? 1 : 0);
+    const due = month ? goal[4] ? parseItalianDate(goal[4], goal[5]!, String(year), year) : lastDayOfMonth(year, month) : null;
+    const amount = `${goal[1]}${goal[2] ? `,${goal[2]}` : ""} €`;
+    return `[Simulatore] Preparo la missione di risparmio: nulla verrà scritto senza la tua conferma.${actionBlock("proposals.savings.mission", {
+      title: `Accumulare ${amount}${goal[3] ? ` per ${goal[3]}` : ""}`, targetCents: centsOf(goal), ...(due ? { due } : {}),
+    })}`;
+  }
+  const request = savingsRequest(text);
+  return request ? `[Simulatore] Cerco il risparmio prima di preparare la bozza.${actionBlock("savings.list", request.q ? { q: request.q } : {})}` : undefined;
+}
+function simulatedSavingsResult(turn: string, previousUser: string): string | undefined {
+  if (turn.includes("[proposals.savings")) {
+    return "[Simulatore] Non ho preparato la bozza: guarda il riquadro qui sotto per sapere che cosa manca.";
+  }
+  if (!/\[savings\.list · /u.test(turn)) return undefined;
+  const request = savingsRequest(previousUser);
+  if (!request || !turn.includes(" · completed]")) return "[Simulatore] Non posso leggere i risparmi: guarda il riquadro qui sotto per sapere che cosa manca.";
+  try {
+    const { items = [] } = JSON.parse(turn.split("\n")[2] ?? "") as { items?: { positionId: string; title: string; recent?: { contributionId: string; kind: string; state: string }[] }[] };
+    if (!items.length) return "[Simulatore] Non ho trovato un risparmio con quel nome. Vuoi creare una missione con una cifra obiettivo?";
+    if (items.length > 1) return `[Simulatore] Ho trovato più risparmi. Quale intendi?\n${items.slice(0, 5).map((item) => `• ${item.title}`).join("\n")}`;
+    const target = items[0]!;
+    if (request.kind === "correct") {
+      const latest = target.recent?.find((entry) => entry.kind === "deposit" && entry.state === "active");
+      if (!latest) return "[Simulatore] Non c'è nessun versamento da correggere.";
+      return `[Simulatore] Preparo la correzione per «${target.title}»: nulla è salvato finché non la confermi.${actionBlock("proposals.savings", { title: `Correzione · ${target.title}`, operations: [{ op: "correct", contributionId: latest.contributionId, cents: request.cents }] })}`;
+    }
+    return `[Simulatore] Preparo la bozza per «${target.title}»: nulla è salvato finché non la confermi.${actionBlock("proposals.savings", { title: `${request.kind === "deposit" ? "Versamento" : "Prelievo"} · ${target.title}`, operations: [{ op: request.kind, positionId: target.positionId, cents: request.cents }] })}`;
+  } catch { return "[Simulatore] Non sono riuscito a leggere i risparmi."; }
+}
+
 /** Sprint 08.4 · progettazione simulata: esplorazione, bozza, revisioni a parole, negazioni e ipotesi. Mai una scrittura. */
 function simulatedPlanner(last: string, instructions: string): string | undefined {
   const text = last.trim();
@@ -605,6 +662,8 @@ function simulatedPlanner(last: string, instructions: string): string | undefine
   if (/sto cercando di capire|sto pensando|non so come/u.test(lower)) {
     return "[Simulatore] Ragioniamoci insieme. Una sola domanda, perché cambia il piano: quanto tempo a settimana puoi dedicarci davvero? Intanto non preparo nessuna bozza.";
   }
+  const savings = simulatedSavings(text, instructions);
+  if (savings) return savings;
   const recurring = parseRecurringRequest(text, instructions);
   if (recurring) {
     return `[Simulatore] Ho preparato la bozza ricorrente con tutte le date calcolate in anteprima: nessuna missione è stata ancora creata.${actionBlock("proposals.missions", recurring)}`;
