@@ -221,13 +221,14 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await chooseAccount("Alfa " + suite);
   await page("document.querySelector('.jv-b-strip__new').click()");
   await waitFor("document.querySelectorAll('.jv-ai__message').length === 0", "Chat nuova non pronta");
-  const before = (await api("/ai/conversations")).body.length;
+  // l'elenco è limitato alle più recenti: si contano gli ID nuovi, non la lunghezza
+  const before = new Set((await api("/ai/conversations")).body.map((item) => item.id));
   await type("Sto pensando a come preparare la settimana " + suite);
   await page("(() => { const f = document.querySelector('.jv-b-composer'); f.requestSubmit(); f.requestSubmit(); })()");
   await waitFor("!!sessionStorage.getItem('the-plan:jarvis:open-conversation') && document.querySelectorAll('.jv-ai__message[data-role=assistant]').length === 1", "Risposta non arrivata");
   await waitIdle("doppio invio");
   const doubleId = await shownId();
-  assert.equal((await api("/ai/conversations")).body.length, before + 1, "Doppio invio: una sola conversazione nuova");
+  assert.equal((await api("/ai/conversations")).body.filter((item) => !before.has(item.id)).length, 1, "Doppio invio: una sola conversazione nuova");
   assert.equal((await serverMessages(doubleId)).filter((m) => m.role === "user").length, 1, "Doppio invio: un solo messaggio utente");
   // invio con esito incerto: la richiesta arriva al server ma la risposta si perde → «Riprova» con la stessa chiave
   await page(`(() => {
