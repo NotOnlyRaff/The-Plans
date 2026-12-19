@@ -136,8 +136,15 @@ await withChrome("sprint-03-4-4", async ({ viewport, page, waitFor, capture, cdp
   // 7 · Minimise and restore from the dock.
   await control(beta, "Minimizza");
   await gone(beta);
-  await waitFor(`document.querySelector('.cc-mission-dock__item[data-dock-module="mission:${beta.id}"]')?.dataset.status === 'minimized'`, "Beta minimizzata sul dock");
-  await page(`document.querySelector('.cc-mission-dock__item[data-dock-module="mission:${beta.id}"]').click()`);
+  // Sprint 09.4 · con più Dossier il Dock li raccoglie nel menu «Dossier · N»; con uno solo resta la sua pillola.
+  if (await page(`!!document.querySelector('[data-dock-module="mission:${beta.id}"]')`)) {
+    await waitFor(`document.querySelector('[data-dock-module="mission:${beta.id}"]')?.dataset.status === 'minimized'`, "Beta minimizzata sul dock");
+    await page(`document.querySelector('[data-dock-module="mission:${beta.id}"]').click()`);
+  } else {
+    await page("document.querySelector('[data-dock-module=dossiers]').click()");
+    await waitFor(`document.querySelector('.cc-dock-menu [data-menu-item="${beta.id}"]')?.textContent.includes('Minimizzata')`, "Beta minimizzata nel menu dei Dossier");
+    await page(`document.querySelector('.cc-dock-menu [data-menu-item="${beta.id}"]').click()`);
+  }
   await opened(beta);
   await loaded(beta);
 

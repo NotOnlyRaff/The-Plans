@@ -82,7 +82,7 @@ export function DockMenu({
     </section>
   );
   const item = (entry: DockMenuItem) => (
-    <button key={entry.key} type="button" className="cc-dock-menu__item" aria-current={entry.current ? "true" : undefined} disabled={entry.disabled} onClick={pick(entry.onSelect)}>
+    <button key={entry.key} type="button" className="cc-dock-menu__item" data-menu-item={entry.key} aria-current={entry.current ? "true" : undefined} disabled={entry.disabled} onClick={pick(entry.onSelect)}>
       <span>{entry.label}</span>
       {entry.detail && <small>{entry.detail}</small>}
     </button>

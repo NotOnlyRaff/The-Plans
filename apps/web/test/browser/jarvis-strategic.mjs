@@ -113,14 +113,14 @@ await withChrome("sprint-06-5", async ({ page, waitFor, cdp, capture }) => {
   assert.ok(goals.includes("Traguardo " + suite + " · supporto") && !goals.includes("Traguardo " + suite), "Selezione parziale non rispettata");
 
   // E · local Strategic Advisor and permissions
-  // Rifinitura del Reattore · gli strumenti stanno nella tab JARVIS (Connessioni → Strumenti), non più in una fila di tab.
-  await page("document.querySelector('[data-dock-module=jarvis]').click()");
-  await click(".jv-conn .jv-menu__panel button", "Consulenza strategica");
+  // Sprint 09.4 · gli strumenti di JARVIS stanno nel menu Strumenti del Dock, accanto a Strategia.
+  await page("document.querySelector('[data-dock-module=tools]').click()");
+  await click(".cc-dock-menu button", "Consulenza strategica");
   await click(".jv-strategic button", "Analizza");
   await waitFor("!!document.querySelector('.jv-strategic__findings li')", "Nessun risultato del consulente");
   await waitFor("!!document.querySelector('.jv-strategic__findings li[data-basis=fact]')", "Nessun fatto distinto");
-  await click(".jv-conn__toolbar button", "Connessioni");
-  await click(".jv-conn .jv-menu__panel button", "Autorizzazioni");
+  await page("document.querySelector('[data-dock-module=tools]').click()");
+  await click(".cc-dock-menu button", "Autorizzazioni");
   await text("solo in modalità Architect");
   await text("I dati economici restano economici");
   await capture("advisor", 1280, 900);

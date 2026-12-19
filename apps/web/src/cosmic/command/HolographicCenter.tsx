@@ -27,6 +27,7 @@ import {
   type Viewport,
 } from "./workspaceLayout";
 import { loadWorkspaceLayout, saveWorkspaceLayout } from "./workspaceStorage";
+import { ComposerDrafts } from "../../jarvis/composerDrafts";
 
 // Una sola sessione JARVIS (stato, stream, bozza) mostrata nella Chat e in Connessioni: caricata alla prima apertura.
 const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
@@ -76,7 +77,8 @@ export function HolographicCenter({
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
   const [occurrences, setOccurrences] = useState<Record<string, OccurrenceRequest>>({});
   const [panelReturn, setPanelReturn] = useState<PanelReturn | null>(null);
-  const [chatDrafts] = useState(() => new Map<string, string>());
+  // Sprint 09.4 · F · le bozze del composer sopravvivono alla ricarica (per conversazione e per account).
+  const [chatDrafts] = useState(() => new ComposerDrafts());
   const [jarvisTargets, setJarvisTargets] = useState<{ chat: HTMLElement | null; connections: HTMLElement | null }>({ chat: null, connections: null });
   const bindChatSlot = useCallback((element: HTMLElement | null) => {
     setJarvisTargets((value) => value.chat === element ? value : { ...value, chat: element });

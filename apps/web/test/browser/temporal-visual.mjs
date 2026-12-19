@@ -66,7 +66,8 @@ await withChrome("sprint04-final-visual",async({cdp,page,waitFor,capture,viewpor
  await viewport(1440,900,false,url);await click(".reactor-toggle");
  await waitFor("document.querySelector('#holographic-workspace')?.dataset.open==='true'","Command Center chiuso");
  const command=async value=>{await set("#jarvis-command",value);await page("document.querySelector('#jarvis-command').form.requestSubmit()");};
- for(const value of ["apri priorità","apri calendario","apri moduli","apri jarvis"])await command(value);
+ // Sprint 09.4 · Moduli 3D è ritirato: la quarta proiezione è Life Horizon (Strategia).
+ for(const value of ["apri priorità","apri calendario","apri orizzonte","apri jarvis"])await command(value);
  await waitFor("document.querySelectorAll('.cc-projection').length>=4","Quattro proiezioni non disponibili");
  await command("overview");
  await capture("command-overview",1440,900);
