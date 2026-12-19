@@ -1,8 +1,35 @@
 # Stato di THE PLAN
 
-## Sprint 08 · JARVIS operativo (chiuso localmente su `dev`, non pushato)
+## Sprint 09 · Missioni, tempo e Reattore prima della prima versione
+
+Piano di prodotto richiesto da Raffaele. Le fasi sotto ordinano il backlog e i collaudi; l'implementazione e la scelta degli agenti saranno concordate per fase. La base è il consolidamento dello Sprint 08 a `984660a`. Il precedente impegno su infrastruttura e portabilità resta nel piano di rilascio.
+
+| Fase | Risultato atteso | Prova di accettazione proposta |
+|---|---|---|
+| 09.1 · Serie, date e gerarchia | Creazione di una serie dal Dossier e da JARVIS, con giorni fissi, inizio e fine. Ogni data ha stato, passi e progresso propri. Storico delle sedute completate, parziali e trascorse senza completamento. Distinguere giorno pianificato e scadenza. Modifica della singola data o delle successive con anteprima. Riordino delle figlie tra sorelle anche da tastiera; conservare padre e ordine al ricaricamento. | Serie lun/mer/ven dal 21/12/2026 al 10/01/2027: nove occorrenze. Lunedì completata, mercoledì parziale o saltata, venerdì aperta allo 0%. Spostare venerdì lascia consultabili lunedì e mercoledì. Le figlie completate restano sotto il padre. |
+| 09.2 · Missioni in primo piano | Home e Reattore contano distintamente missioni principali e passi. La sintesi iniziale mostra i padri rilevanti oggi; una figlia richiamata come prossimo passo mantiene il riferimento al padre. Vista Missioni con dettaglio del ramo, stato e priorità leggibili, riordino, filtro mondo compatto e transizioni brevi. Ridisegnare le anteprime dei sei mondi su hover, focus e touch. | Con missioni multi-mondo, figlie completate e più di una pagina, verificare conteggi distinti e ordine stabile. Dal riepilogo al dettaglio e ritorno si mantengono filtro, punto di lettura e gerarchia. |
+| 09.3 · Timeline | Settimana iniziale mobile da oggi a oggi + 6. Mantenere navigabili passato e futuro, distinguere arretrati, senza data, sedute previste, parziali e concluse. Dashboard con carico previsto per giorno e confronto previsto/completato, ricavate dalle stesse occorrenze del Dossier. | Aprendo di giovedì si vedono giovedì–mercoledì. Selezionare un giorno o una barra apre gli elementi che spiegano il totale. Verificare date al cambio di mese, assenza di dati e mobile. |
+| 09.4 · JARVIS, strumenti e mondi | Pulsante JARVIS al centro del Dock e ritorno alla chat con un gesto. Ritirare dalla navigazione Moduli 3D e conservare accesso a Strategia negli Strumenti e compatibilità dei layout. Ridisegnare Connessioni e collaudare collegamento, cambio account, revoca e recupero. Spiegare i permessi mancanti per account e rendere gestibili le proposte dei mondi. JARVIS deve produrre bozze verificabili di modifiche alle date, serie e schede THE BODY, con esito esplicito per esercizi assenti. | Con permesso revocato la chat indica il requisito e porta al controllo giusto. Con autorizzazione, la conferma produce la scheda o la modifica mostrata e rimanda al record reale. |
+| 09.5 · Missioni specifiche dei mondi | THE BRIEFCASE: per una missione di risparmio registrare incrementi con importo e data, storico e progresso verso la cifra obiettivo; verificare il riuso dei movimenti esistenti. Facoltativo THE BODY: missione padre collegata a una scheda o a esercizi del catalogo, con esecuzione per seduta. | Due incrementi alimentano un solo totale; una correzione è tracciabile. Per BODY le spunte di una seduta lasciano intatti scheda originale e storico. |
+| 09.6 · Collaudo pre-versione | Verifica integrata Home → mondo → Missioni → Timeline → JARVIS, desktop e mobile, aggiornamento dati preesistenti, prestazioni con molte missioni e prove su ambiente isolato. Conservare il lavoro di installazione, export, backup/ripristino e portabilità già previsto; concordare i requisiti indispensabili al rilascio. | Ripetere i casi delle fasi precedenti su una stessa base integrata, provare ripristino e concordare con Raffaele i difetti bloccanti prima di dichiarare pronta una versione. |
+
+**Ordine approvato da Raffaele per Home e Reattore.** Mostrare per prime le missioni da svolgere o in scadenza oggi e gli arretrati ancora aperti. In questo gruppo ordinare per criticità decrescente. A parità di criticità precede una missione «In corso». Una figlia urgente fa emergere il padre, con il passo urgente visibile sotto il titolo. Esempio di collaudo: una missione critica in scadenza oggi precede una media iniziata ieri, che resta raggiungibile con «Riprendi».
+
+**Decisione ancora aperta in 09.1:** come recuperare una seduta trascorsa. Preservare la data originaria e il progresso reale anche in caso di ripianificazione. Confrontare le proposte visive prima di intervenire sulle schermate.
+
+## Sprint 08 · Consolle continua, bozze e Missioni · 19 dicembre 2026
+
+Il checkpoint `984660a` segue la PR #9 (`3f944f9`). La superficie centrale di JARVIS conserva le chat aperte e separa le bozze per conversazione e account. La chiusura di una scheda conserva la cronologia. Le bozze di missione introdotte in `dfeaf80` si possono rivedere prima della conferma. La lista Missioni offre ricerca e creazione rapida con il solo titolo. Il mondo si può assegnare dal Dossier. Il Dock distingue JARVIS da Connessioni.
+
+**Verifica pre-push** su Windows con Node 24.22.3 e pnpm 11.25.0. Sono passati `pnpm lint`, `pnpm typecheck`, `pnpm check:infra` (23 API e 7 Web), `pnpm test` (215 Web e 341 API) e `pnpm build`. Sul database sintetico `audit` in ascolto solo su loopback alla porta 55869 sono state applicate 32 migrazioni su 32. Nessun cambio di schema o dipendenze in questo checkpoint. Solo simulatore e fixture. Il collaudo browser dello Sprint 08.3 precede la console attuale e non certifica la nuova disposizione.
+
+Il JS iniziale misura 604,92 kB, 189,98 kB gzip (+1,82 kB gzip rispetto allo Sprint 08.2). I chunk dei pannelli misurano 26,84 kB gzip per JARVIS, 3,82 per il Dossier, 1,77 per la Timeline e 1,02 per Moduli. Vite segnala `index` e `Body3D` sopra 500 kB minificati e gli import sia statici sia dinamici di `Comments.tsx` e `DeskTools.tsx` in THE CYPHER.
+
+## Sprint 08 · JARVIS operativo (pubblicato su `dev`)
 
 Step 0: `864c44b` (lavoro 08.3 di Codex verificato, più due correzioni lint). Sprint 08: `a384afc`. Migrazione nuova: `0031_ai_reasoning_effort` (una colonna testuale facoltativa su `ai_messages`, 32 migrazioni `0000`–`0031`).
+
+**Aggiornamento del 18 dicembre 2026.** Raffaele ha confermato che la prima connessione reale a JARVIS è stata testata con successo. La punta di `dev` su GitHub è stata verificata a `cdcc3c1`. Il seguito concordato è esaminare i difetti visivi del Reattore aperto.
 
 **Verificata** (simulatore, PostgreSQL 18 isolato su `55432` con `audit`, `audit_qa` e `audit_before`; nessun accesso a `5432`/`5433`/`5434` né a `.env`):
 
@@ -30,7 +57,7 @@ Step 0: `864c44b` (lavoro 08.3 di Codex verificato, più due correzioni lint). S
 
 **Implementata ma non verificata:**
 
-- Login, catalogo, streaming, livelli di ragionamento, `Retry-After` e consumi con OpenAI reale (ChatGPT e OpenAI API): nessuna chiamata reale è stata fatta. I modelli e i livelli vengono dalla documentazione ufficiale letta il 18 dicembre 2026.
+- Restano da documentare i singoli scenari di collaudo con OpenAI reale, oltre alla prima connessione confermata dal proprietario. I modelli e i livelli vengono dalla documentazione ufficiale letta il 18 dicembre 2026.
 - Tempo fino al frame dipinto: non misurabile in modo affidabile, perché il pannello del browser usato era nascosto (circa 2 frame al secondo). Le misure sopra si fermano al testo nel DOM.
 
 **Parziale/difettosa:**
@@ -40,7 +67,6 @@ Step 0: `864c44b` (lavoro 08.3 di Codex verificato, più due correzioni lint). S
 
 **Bloccata:**
 
-- Prova reale autorizzata: attende la scelta del percorso (accesso ChatGPT, chiave OpenAI API o entrambi), dell'ambiente e il consenso ai costi.
 - App personale: dopo questo Sprint l'API personale (in `--watch` sul checkout `dev`) segnala `migrations_required`. Serve un backup del database personale e poi `pnpm db:migrate`.
 
 ## Sprint 08.2 (Fase 1) · Rifondazione Grafica & Architetturale del Reattore Aperto: Plancia Olografica 3D (chiuso localmente su `dev`)
