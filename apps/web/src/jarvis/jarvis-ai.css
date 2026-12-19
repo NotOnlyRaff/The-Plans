@@ -1308,6 +1308,17 @@
 .jv-world__lead { margin: 0; color: #e6f7fb; font-size: .92rem; overflow-wrap: anywhere; }
 .jv-world__lines { display: grid; gap: 3px; margin: 0; padding: 0 0 0 14px; color: #cfe8ee; font-size: .86rem; }
 .jv-world__lines li { overflow-wrap: anywhere; }
+/* Sprint 09.5.B · bozza di risparmio */
+.jv-world[data-world="savings"] .jv-draft__world i { background: #f3c46d; box-shadow: 0 0 8px #f3c46d; }
+.jv-savings { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.jv-savings li { display: grid; gap: 7px; padding: 10px 12px; border: 1px solid #f3c46d4d; border-radius: 10px; background: #f3c46d0f; }
+.jv-savings p, .jv-savings dl, .jv-savings dd { margin: 0; }
+.jv-savings__what { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: #f6dca4; font-size: .84rem; }
+.jv-savings__what strong { color: #fff; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.jv-savings dl { display: grid; gap: 4px; font-size: .86rem; }
+.jv-savings dl > div { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); gap: 10px; }
+.jv-savings dt { color: #a9c4cf; }
+.jv-savings dd { color: #e6f7fb; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .jv-world__missing { display: grid; gap: 3px; padding: 8px 10px; border: 1px dashed #f2c66d80; border-radius: 10px; background: #2a210f40; }
 .jv-world__missing p { margin: 0; color: #f6dca4; font-size: .82rem; font-weight: 600; }
 .jv-world__missing ul { margin: 0; padding: 0 0 0 14px; color: #f3e6c4; font-size: .86rem; }

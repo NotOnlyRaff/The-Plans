@@ -4,6 +4,7 @@ import { sectors } from "../../cosmic/sectors";
 import { descendantIdsOf, isTaskActive } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { MissionRecurrencePanel } from "../../missions/MissionRecurrencePanel";
+import { SavingsGoal } from "../../savings/SavingsGoal";
 import { LinkedBodyProgram } from "../body/LinkedProgram";
 import { MissionStepsList } from "../../missions/MissionStepsList";
 import { formatCivilDate } from "../../missions/recurrencePreview";
@@ -636,6 +637,7 @@ function SheetEditor({
 
         {/* 3b. Recurrence, Session & History */}
         {!isNew && task && <LinkedBodyProgram taskId={task.id} areaId={task.areaId} />}
+        {!isNew && task && <SavingsGoal taskId={task.id} status={task.status} onComplete={isCompleted || saving ? undefined : () => void toggleMainCompletion()} />}
         {!isNew && task && (
           <MissionRecurrencePanel task={task} onNotice={onSaveState} />
         )}

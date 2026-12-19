@@ -7,6 +7,7 @@ import { discardDraft, useDraftForm } from "../../missions/draftGuard";
 import { descendantIdsOf, MISSION_PRIORITY_LABELS, MISSION_STATUS_LABELS, progressOf } from "../../missions/missionHierarchy";
 import { missionRequest, mutateMission, RequestError, useMissionData, usePagedMissions } from "../../missions/missionClient";
 import { MissionRecurrencePanel } from "../../missions/MissionRecurrencePanel";
+import { SavingsGoal } from "../../savings/SavingsGoal";
 import { LinkedBodyProgram } from "../../worlds/body/LinkedProgram";
 import { MissionStepsList } from "../../missions/MissionStepsList";
 import { formatCivilDate } from "../../missions/recurrencePreview";
@@ -168,6 +169,11 @@ function Editor({ occurrence, task, current, dirty, saved, mark, reset, onOpenMi
     {(task.startsAt || task.dueAt) && <small>Modificando la data rimuovi il relativo orario. Per cambiare l’ora usa l’editor completo.</small>}
     {current.nextScheduledDate && !current.hasRecurrence && <small>Prossimo blocco in calendario · {current.nextScheduledDate}</small>}
     <LinkedBodyProgram taskId={current.id} areaId={current.areaId} />
+    <SavingsGoal taskId={current.id} status={current.status} onComplete={() => {
+      const field = form.current!.elements.namedItem("status") as HTMLSelectElement;
+      field.value = "COMPLETED"; field.dispatchEvent(new Event("change", { bubbles: true }));
+      form.current!.requestSubmit();
+    }} />
     <MissionRecurrencePanel task={current} occurrence={occurrence} />
     <MissionStepsList task={current} areaId={task.areaId} recurring={Boolean(current.hasRecurrence)} onOpenMission={onOpenMission} />
     <label>Descrizione<textarea name="description" rows={3} defaultValue={task.description}/></label>

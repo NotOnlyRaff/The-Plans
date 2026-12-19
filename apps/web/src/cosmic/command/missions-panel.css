@@ -40,6 +40,7 @@
 .mp-state:is([data-state="Bloccata"], [data-state="In attesa"]) { color: #ffd48a; }
 .mp-progress { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mp-progress i { width: 46px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #7ce4f4 var(--done), #7cd4e633 var(--done)); }
+.mp-savings i { background: linear-gradient(90deg, #f3c46d var(--done), #f3c46d33 var(--done)); }
 .mp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px 62px; }
 .mp-text { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 10px; border: 1px solid #8fc1e040; border-radius: 8px; background: transparent; color: #cfeaf3; font: inherit; font-size: .8rem; cursor: pointer; }
 .mp-text:hover { border-color: #8fc1e080; color: #fff; }

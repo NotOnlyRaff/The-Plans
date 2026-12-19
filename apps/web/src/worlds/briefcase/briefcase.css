@@ -101,6 +101,17 @@
 
 .bc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.1rem; }
 .bc-grid:empty { display: none; }
+/* Sprint 09.5.B · Risparmi */
+.bc-savings { margin: 0; padding: 0; list-style: none; }
+.bc-savings > li { display: grid; min-width: 0; }
+.sav-card { grid-template-rows: auto auto 1fr auto; gap: 0.7rem; }
+.sav-card h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.sav-card__goal { display: grid; align-content: start; gap: 0.5rem; --sav-accent: var(--bc-gold); }
+.sav-card__goal[data-reached] { --sav-accent: var(--bc-sage); }
+.sav-card__goal p { margin: 0; }
+.sav-card__goal .sav-note { color: var(--world-muted); font-size: 0.9rem; }
+.sav-card__goal .sav-amount { font-variant-numeric: tabular-nums; }
+.sav-card__goal .sav-amount strong { font-size: 1.45rem; font-weight: 600; }
 .bc-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.7rem; height: 100%; min-height: 13.5rem; padding: 1.35rem 1.4rem 1.2rem; border: 1px solid var(--world-line); border-radius: 0.85rem; background: linear-gradient(180deg, #241e1a, #1d1815 60%); color: var(--world-ink); text-decoration: none; transition: border-color 160ms, background-color 160ms; }
 .bc-card:hover { border-color: rgba(230, 185, 131, 0.5); }
 .bc-card h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

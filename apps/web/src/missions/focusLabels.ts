@@ -1,4 +1,5 @@
 import type { FocusMission, FocusReason, TaskPriority, TaskStatus } from "@the-plan/contracts";
+import { savedLabel } from "../savings/format";
 
 /** Sprint 09.2 · parole della lettura «che cosa conta oggi», uguali in Home, anteprime dei mondi e pannello Missioni. */
 export const worldMeta: Record<string, { title: string; accent: string }> = {
@@ -56,6 +57,13 @@ export function focusSentence(mission: FocusMission, today?: string) {
   const step = focusStep(mission);
   if (!step) return reason;
   return mission.lead.isStep ? `${reason}: ${step.title}` : `${reason} · prossimo passo: ${step.title}`;
+}
+
+/** Sprint 09.5.B · «150 / 1.000 €» della principale o, se non ne ha, del passo che spiega il posto. Mai insieme ai passi. */
+export const focusSavings = (mission: FocusMission) => mission.savings ?? mission.lead.savings ?? null;
+export function savingsLabel(mission: FocusMission) {
+  const savings = focusSavings(mission);
+  return savings && savedLabel(savings);
 }
 
 export function worldsLabel(areaIds: readonly string[]) {

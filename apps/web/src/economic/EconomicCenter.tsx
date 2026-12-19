@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { DebtResult, EconomicAccount, EconomicEntry, EconomicFlow, EconomicPosition } from "@the-plan/contracts/economic";
 import type { HorizonData } from "@the-plan/contracts/strategic";
 import { announceMissionChange, missionRequest, useMissionData } from "../missions/missionClient";
+import { projectionHref } from "../missions/navigationContext";
 import { formatMoney, inputMoney, parseMoney } from "./money";
 
 const sections = { overview: "Situazione", accounts: "Conti e contanti", entries: "Flussi e saldi", positions: "Debiti, crediti e risparmio" };
@@ -91,6 +92,7 @@ function LedgerList({ entity }: { entity: Entity }) {
           flow.category, formatMoney(flow.cents)].filter(Boolean).join(" · ")
           : position ? `${positionKinds[position.kind]} · ${formatMoney(position.cents)}${position.targetCents !== null ? " / " + formatMoney(position.targetCents) : ""}`
           : item.kind === "cash" ? "Contanti" : "Conto"}</small>
+        {position?.taskId && <a href={projectionHref(position.taskId)}>Missione «{position.taskTitle}»</a>}
         <div className="strat-actions">
           <button type="button" onClick={() => { setEditing(item); setReconcile(undefined); setFormKey((key) => key + 1); }}>Modifica</button>
           {flow && ["planned", "estimated"].includes(flow.state) && !flow.sourceId && !flow.kind.startsWith("aggregate-") && <button type="button" onClick={() => {
@@ -117,6 +119,8 @@ function RecordForm({ entity, editing, reconcile, accounts, positions, save, bus
   const [kind, setKind] = useState(item?.kind ?? { accounts: "account", entries: "income", positions: "debt" }[entity]);
   const flow = item && "cadence" in item ? item : undefined;
   const position = item && "targetCents" in item ? item : undefined;
+  // Sprint 09.5.B · con un registro dei versamenti il saldo non si scrive a mano (anche il server lo rifiuta).
+  const ledger = position?.openingCents != null;
   const [state, setState] = useState(reconcile ? "actual" : flow?.state ?? "actual");
   const [cadence, setCadence] = useState(reconcile ? "once" : flow?.cadence ?? "once");
   const [linked, setLinked] = useState(false);
@@ -177,7 +181,8 @@ function RecordForm({ entity, editing, reconcile, accounts, positions, save, bus
       </select></label>}
     </>}
     {entity === "positions" && <>
-      {moneyField("amount", kind === "debt" ? "Capitale residuo EUR" : kind === "savings" ? "Accantonato EUR" : "Importo EUR", position?.cents)}
+      {ledger ? <label>Accantonato EUR<input name="amount" defaultValue={inputMoney(position?.cents)} readOnly aria-describedby="econ-ledger-note" />
+        <small id="econ-ledger-note">Deriva dai versamenti: si aggiorna dalla missione o da THE BRIEFCASE.</small></label> : moneyField("amount", kind === "debt" ? "Capitale residuo EUR" : kind === "savings" ? "Accantonato EUR" : "Importo EUR", position?.cents)}
       {(kind === "savings" || kind === "reserve") && moneyField("targetCents", "Soglia / target EUR", position?.targetCents)}
       <label>Scadenza facoltativa<input name="due" type="date" defaultValue={position?.due ?? undefined} /></label>
       <label>Precisione data<select name="datePrecision" defaultValue={position?.datePrecision}><option value="exact">Precisa</option><option value="indicative">Indicativa</option></select></label>

@@ -2,7 +2,8 @@ import { useId, useState } from "react";
 import type { JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import type { MissionDraftChange } from "@the-plan/contracts/proposals";
 import { BodyDraftView } from "./BodyDraftView";
-import { ambiguousPrefix, leftOut, recordLinks, worldStatusLabels, worldTitle } from "./worldProposal";
+import { SavingsDraftView } from "./SavingsDraftView";
+import { ambiguousPrefix, leftOut, recordLinks, savingsWorld, worldStatusLabels, worldTitle } from "./worldProposal";
 
 /**
  * Sprint 09.4 · E3 · proposta di un mondo (es. una sessione di THE BODY) nel flusso della chat, accanto alla risposta che la
@@ -30,6 +31,7 @@ export function WorldProposalCard({ proposal, change = null, busy, locked, notic
   const links = applied ? recordLinks(proposal) : [];
   const [head, ...rest] = proposal.preview;
   const body = proposal.world?.body ?? null;
+  const savings = proposal.world?.savings ?? null;
   const shownChange = change && change.toRevision === proposal.revision && proposal.status === "awaiting_confirmation" ? change : null;
   const blocked = busy || Boolean(locked) || proposal.conflicts.length > 0;
   const titleId = `${id}-title`;
@@ -44,7 +46,7 @@ export function WorldProposalCard({ proposal, change = null, busy, locked, notic
       <h4 id={titleId} className="jv-draft__title">{proposal.title}</h4>
       {proposal.rationale && <p className="jv-draft__result">{proposal.rationale}</p>}
       {shownChange && <p className="jv-draft__change" role="status"><strong>Aggiornata</strong> · {shownChange.summary}</p>}
-      {body ? <BodyDraftView body={body} headingId={titleId} /> : <>
+      {body ? <BodyDraftView body={body} headingId={titleId} /> : savings ? <SavingsDraftView draft={savings} /> : <>
       {head && <p className="jv-world__lead">{head.text}</p>}
       {rest.length > 0 && <ul className="jv-world__lines" aria-label="Che cosa verrà salvato">
         {rest.map((line, index) => <li key={index}>{line.text}</li>)}
@@ -71,7 +73,7 @@ export function WorldProposalCard({ proposal, change = null, busy, locked, notic
           <button type="button" className="jv-draft__danger" disabled={busy} onClick={() => { setDiscarding(false); onReject(); }}>Scarta bozza</button>
           <button type="button" onClick={() => setDiscarding(false)}>Annulla</button>
         </div> : <div className="jv-draft__actions">
-          <button type="button" className="jv-draft__create" disabled={blocked} onClick={onConfirm}>{busy ? "Salvataggio…" : `Salva in ${world}`}</button>
+          <button type="button" className="jv-draft__create" disabled={blocked} onClick={onConfirm}>{busy ? "Salvataggio…" : savings ? "Conferma e salva" : `Salva in ${world}`}</button>
           <button type="button" disabled={busy} onClick={() => setDiscarding(true)}>Scarta</button>
         </div>}
         <p className="jv-draft__hint">{locked ?? "Nulla è salvato finché non premi il pulsante. Per cambiare la bozza scrivilo a JARVIS."}</p>
@@ -90,6 +92,10 @@ export function WorldProposalCard({ proposal, change = null, busy, locked, notic
 function appliedText(proposal: JarvisProposal) {
   const count = proposal.result?.world?.records.length ?? proposal.result?.created.length ?? 0;
   const when = proposal.result?.appliedAt ? new Date(proposal.result.appliedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : null;
+  if (proposal.world?.worldId === savingsWorld) {
+    const created = proposal.world.savings?.items.some((item) => item.op === "createMission");
+    return `${created ? "Missione di risparmio creata" : "Risparmio aggiornato"}${when ? ` il ${when}` : ""}.`;
+  }
   return `Salvata in ${worldTitle(proposal.world?.worldId ?? proposal.result?.world?.worldId)}: ${count === 1 ? "1 elemento creato" : `${count} elementi creati`}${when ? ` il ${when}` : ""}.`;
 }
 

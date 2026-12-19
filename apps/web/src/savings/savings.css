@@ -1,0 +1,39 @@
+/* Sprint 09.5.B · obiettivo economico: eredita i colori della superficie che lo ospita e usa un solo accento. */
+.sav { --sav-accent: #f3c46d; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; min-width: 0; padding: 14px; border: 1px solid #f3c46d40; border-radius: 12px; background: #f3c46d0d; color: #e8f1f8; font-size: .92rem; overflow-wrap: anywhere; }
+.sav h3 { margin: 0; color: #f6dca4; font: 600 .95rem/1.3 "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; }
+.sav p { margin: 0; }
+.sav .sav-amount { color: #dbe7ef; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.sav .sav-amount strong { color: #fff; font-size: 1.35rem; font-weight: 650; }
+.sav-bar { height: 7px; border-radius: 7px; background: #f3c46d2b; overflow: hidden; }
+.sav-bar i { display: block; height: 100%; border-radius: inherit; background: var(--sav-accent, #f3c46d); transition: width 240ms ease-out; }
+.sav[data-reached] { --sav-accent: #7be3b3; }
+.sav-note { margin: 0; color: #b9cad6; font-size: .84rem; }
+.sav-alert { margin: 0; color: #ffcab7; font-size: .86rem; }
+.sav-reached { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: #a9f0cd; }
+.sav-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sav button, .sav-add { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 36px; padding: 6px 13px; border: 1px solid #f3c46d59; border-radius: 9px; background: transparent; color: #f7e6c3; font: 500 .86rem/1.2 "Segoe UI", sans-serif; cursor: pointer; }
+.sav button:hover:not(:disabled), .sav-add:hover { border-color: #f3c46dad; background: #f3c46d1a; }
+.sav button:disabled { opacity: .5; cursor: not-allowed; }
+.sav button:focus-visible, .sav-add:focus-visible, .sav :is(input, select):focus-visible { outline: 2px solid #f3c46d; outline-offset: 2px; }
+.sav:not([data-reached]) > .sav-actions button.sav-primary, .sav-fields button.sav-primary, .sav .sav-reached button { border-color: transparent; background: var(--sav-accent); color: #23190a; font-weight: 650; }
+.sav button.sav-primary:hover:not(:disabled), .sav .sav-reached button:hover { background: var(--sav-accent); filter: brightness(1.08); }
+.sav button.sav-link { justify-self: start; min-height: 32px; padding: 4px 0; border: 0; color: #cfdbe4; text-decoration: underline; text-underline-offset: 3px; }
+.sav-add { justify-self: start; border-style: dashed; }
+.sav-fields, .sav-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; padding-top: 11px; border-top: 1px solid #f3c46d2e; }
+.sav-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; align-items: end; }
+.sav-wide { grid-column: 1 / -1; }
+.sav label { display: grid; gap: 5px; min-width: 0; color: #c8d6e0; font-size: .84rem; }
+.sav :is(input:not([type=checkbox]), select) { width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px; border: 1px solid #a9c0d047; border-radius: 8px; background: #0b1722; color: #f2f7fa; font: 400 .95rem/1.3 "Segoe UI", sans-serif; color-scheme: dark; }
+.sav label.sav-check { display: flex; align-items: center; gap: 9px; min-height: 32px; }
+.sav .sav-check input { width: 19px; height: 19px; min-height: 19px; flex: none; accent-color: #f3c46d; }
+.sav-history ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sav-history li { display: grid; gap: 4px; padding: 9px 0; border-bottom: 1px solid #a9c0d026; }
+.sav-history li .sav-fields { border-top: 0; padding-top: 0; }
+.sav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.sav-row time { margin-left: 8px; color: #b9cad6; font-size: .85rem; }
+.sav-history li[data-state=reversed] strong { color: #a9b8c3; text-decoration: line-through; }
+.sav-tag { color: #b9cad6; font-size: .82rem; }
+.sav-confirm { display: grid; gap: 9px; padding: 11px; border: 1px solid #f3c46d59; border-radius: 9px; background: #1b1a14; }
+
+@media (pointer: coarse) { .sav button, .sav-add { min-height: 44px; } .sav :is(input:not([type=checkbox]), select) { min-height: 44px; font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .sav-bar i { transition: none; } }

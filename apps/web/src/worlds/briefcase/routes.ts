@@ -4,7 +4,7 @@
  */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-export const careerViews = ["", "finance", "projects"] as const;
+export const careerViews = ["", "finance", "projects", "savings"] as const;
 export const projectTabs = ["", "missions", "finance"] as const;
 export type CareerView = typeof careerViews[number];
 export type ProjectTab = typeof projectTabs[number];
