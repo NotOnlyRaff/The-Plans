@@ -32,8 +32,37 @@ export interface DraftTree {
   roots: DraftNode[];
   /** Missioni create in tutto (padri e sotto-missioni). */
   count: number;
-  /** Modifiche a missioni già esistenti (aggiornamenti, checklist o dipendenze su ID reali): testo dell'anteprima del server. */
-  others: string[];
+  /** Modifiche a missioni già esistenti (aggiornamenti, ricorrenze, sedute, checklist o dipendenze su ID reali). */
+  edits: DraftEdit[];
+}
+
+/** Sprint 09.4 · una modifica a una missione esistente, con il prima → dopo calcolato dal server. */
+export interface DraftEdit {
+  key: string;
+  targetId: string;
+  /** Missione toccata, letta dal testo dell'anteprima («Modifica «Esame» · …»). */
+  target: string | null;
+  kind: "task" | "recurrence" | "occurrence" | "other";
+  text: string;
+  changes: { field: string; label: string; before: string | null; after: string | null }[];
+}
+
+const editKinds = new Set(["task", "recurrence", "occurrence"]);
+const editLabels: Record<DraftEdit["kind"], string> = { task: "Modifica", recurrence: "Ricorrenza", occurrence: "Singola seduta", other: "Modifica" };
+
+export function editLabel(edit: DraftEdit) {
+  return editLabels[edit.kind];
+}
+
+function draftEdits(preview: JarvisProposal["preview"]): DraftEdit[] {
+  return preview.filter((line) => line.targetId !== null).map((line, index) => ({
+    key: `${line.targetId}-${index}`,
+    targetId: line.targetId!,
+    target: /«([^»]+)»/u.exec(line.text)?.[1] ?? null,
+    kind: (editKinds.has(line.entity) ? line.entity : "other") as DraftEdit["kind"],
+    text: line.text,
+    changes: line.changes ?? [],
+  }));
 }
 
 export function draftTree(proposal: Pick<JarvisProposal, "operations" | "preview">): DraftTree {
@@ -85,8 +114,7 @@ export function draftTree(proposal: Pick<JarvisProposal, "operations" | "preview
       node.after.push(target ? target.title : "una missione esistente");
     }
   }
-  const others = existing ? proposal.preview.filter((line) => line.targetId !== null).map((line) => line.text) : [];
-  return { roots, count: nodes.size, others };
+  return { roots, count: nodes.size, edits: existing ? draftEdits(proposal.preview) : [] };
 }
 
 /** Tutti i nodi in ordine di lettura (padre prima dei figli). */

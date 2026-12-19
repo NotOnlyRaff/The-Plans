@@ -110,7 +110,7 @@ export function App() {
           </a>
         )}
         <div className="site-tools">
-          {/* Strategia resta negli strumenti del Reattore (Moduli) e nelle sue pagine: nessun collegamento dalla Home. */}
+          {/* Sprint 09.4 · Strategia resta nel menu Strumenti del Dock del Reattore e nelle sue pagine: nessun collegamento dalla Home. */}
           {!isHome && <a className="site-status" href="#/strategy" aria-current={isStrategic ? "page" : undefined}>Strategia</a>}
           {isHome && <GraphicsQuality quality={quality} onChange={applyQuality} />}
           <a className="site-status" href="#/stato" aria-label="Stato dei servizi" aria-current={isStatus ? "page" : undefined}>

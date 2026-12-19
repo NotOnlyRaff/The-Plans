@@ -14,6 +14,8 @@ import { buildResponsesBody, planForbiddenFields, type AiProvider, type Connecti
  * Sprint 05.7 · demo e collaudo dell'interfaccia: #mock:propose <titolo> (proposta di missione con due sottotask, nessuna scrittura)
  * e #mock:search <testo> (lettura missions.search, poi risposta). Sono azioni simulate, chiaramente etichettate.
  * Sprint 06.5 · #mock:strategy, #mock:economy, #mock:dossier <id>, #mock:strategic-propose <titolo>.
+ * Sprint 09.4 · #mock:body (bozza di sessione THE BODY con esercizi del catalogo e uno non trovato) e
+ * #mock:fake-done (risposta che dichiara una modifica senza alcuna azione: la chat deve dire che nulla è cambiato).
  * Sprint 08.4 · progettazione in conversazione (`simulatedPlanner`): poche frasi naturali riconosciute per collaudare la chat
  * («creami un piano per un sito portfolio», «unisci le ultime due», «i contenuti sono già pronti»…). Legge le bozze SOLO dalle
  * istruzioni ricevute, come un modello reale; ogni risposta è etichettata «[Simulatore]».
@@ -183,6 +185,16 @@ ${JSON.stringify({ tool, args })}
     const areaId = areas.find(([pattern]) => pattern.test(last))?.[1];
     if (areaId) return `[Simulatore] Cerco le missioni aperte.${block("missions.search", { areaId, activeOnly: true, limit: 25 })}`;
   }
+  if (command === "body") {
+    const title = text || "Sessione forza";
+    return `[Simulatore] Preparo una sessione di THE BODY: nulla verrà scritto senza la tua conferma.${block("proposals.body", {
+      title: `Sessione simulata: ${title}`,
+      rationale: "Azione del simulatore (#mock:body), nessuna AI reale.",
+      operations: [{ op: "createSession", session: { title, exercises: [{ exerciseId: "bench-press" }, { exerciseId: "back-squat" }, { exerciseId: "barbell-row" }] } }],
+      unmatched: ["Hip thrust con elastico"],
+    })}`;
+  }
+  if (command === "fake-done") return "[Simulatore] Ho aggiornato la missione e ho spostato la scadenza a venerdì.";
   if (command === "search") return `[Simulatore] Cerco fra le missioni.${block("missions.search", { q: text || "missione", limit: 5 })}`;
   if (command === "code") return "[Simulatore] Ecco un esempio con codice e un riferimento.\n\n```ts\nconst saluto = (nome: string) => `Ciao ${nome}`;\nconsole.log(saluto(\"JARVIS\"));\n```\n\nDocumentazione: https://developers.openai.com/api/docs/guides/streaming-responses e un link non sicuro javascript:alert(1) resta testo.";
   return undefined;
@@ -380,6 +392,14 @@ function simulatedToolResult(turn: string, input: StreamRequest["input"], instru
   const previousUser = [...input].reverse().find((item) => item.role === "user" && !item.content.startsWith("[RISULTATI DEGLI STRUMENTI LOCALI"))?.content ?? "";
   const lowerPrev = previousUser.toLocaleLowerCase("it-IT");
   const today = todayFromInstructions(instructions);
+
+  // Sprint 09.4 · esito di proposals.body: la bozza è nella chat, oppure è mancato qualcosa (permesso, esercizi).
+  if (turn.includes("[proposals.body · ")) {
+    if (!turn.includes("[proposals.body · completed]")) return "[Simulatore] Non ho preparato la scheda: guarda il riquadro qui sotto per sapere che cosa manca.";
+    let unmatched: string[] = [];
+    try { unmatched = (JSON.parse(turn.split("\n")[2] ?? "") as { unmatched?: string[] }).unmatched ?? []; } catch { /* nessun dettaglio */ }
+    return `[Simulatore] La bozza della sessione è qui sotto: nulla è salvato finché non la confermi.${unmatched.length ? ` Non ho trovato nel catalogo: ${unmatched.join(", ")}.` : ""}`;
+  }
 
   // Follow-up for missions.get (used when updating an existing recurrence rule from a date onwards)
   if (turn.includes("[missions.get · completed]")) {

@@ -326,7 +326,7 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
     expect(list1).toHaveLength(1);
     const draft1 = list1[0]!;
     expect(draft1.status).toBe("awaiting_confirmation");
-    expect(draft1.preview.some((line) => line.entity === "recurrence" && line.text.includes("9 occorrenze"))).toBe(true);
+    expect(draft1.preview.some((line) => line.entity === "recurrence" && line.text.includes("9 sedute"))).toBe(true);
 
     // 2. Modifica + conferma nella stessa frase → aggiorna la STESSA bozza (revision 2) e NON crea nulla!
     await send("Cambia il venerdì in sabato e crea le missioni", [shown(draft1)]);
@@ -365,6 +365,10 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
     expect(list3.length).toBeGreaterThanOrEqual(1);
     const moveDraft = list3[0]!;
     expect(moveDraft.operations?.some((op) => op.op === "patchOccurrence")).toBe(true);
+    // Sprint 09.4 · E1: prima → dopo della singola seduta, con date leggibili.
+    const moveLine = moveDraft.preview.find((line) => line.entity === "occurrence")!;
+    expect(moveLine.changes).toEqual([{ field: "scheduledDate", label: "Data", before: "26 dic 2026", after: "27 dic 2026" }]);
+    expect(moveLine.text).toContain("seduta del 26 dic 2026: Data: 26 dic 2026 → 27 dic 2026 (solo questa seduta)");
     await req("POST", `/ai/proposals/${moveDraft.id}/confirm`, {
       revision: moveDraft.revision,
       hash: moveDraft.hash,
@@ -379,6 +383,11 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
     expect(list4.length).toBeGreaterThanOrEqual(1);
     const midDraft = list4[0]!;
     expect(midDraft.operations?.some((op) => op.op === "setRecurrence" && op.effectiveFrom === "2027-01-04")).toBe(true);
+    // Sprint 09.4 · E1: regola vecchia e nuova, e da quale seduta vale.
+    const ruleLine = midDraft.preview.find((line) => line.entity === "recurrence")!;
+    expect(ruleLine.changes).toEqual([{ field: "rule", label: "Regola", before: "Ogni settimana (Lun, Mer, Sab)", after: "Ogni settimana (Mar, Gio)" }]);
+    expect(ruleLine.text).toContain("Ogni settimana (Lun, Mer, Sab) → Ogni settimana (Mar, Gio)");
+    expect(ruleLine.text).toContain("vale dalle sedute del 4 gen 2027 in poi; le precedenti restano come sono");
     await req("POST", `/ai/proposals/${midDraft.id}/confirm`, {
       revision: midDraft.revision,
       hash: midDraft.hash,
@@ -415,6 +424,13 @@ describe.skipIf(!url)("Sprint 09.1 · Ricorrenze per seduta, storico, riordino f
     });
     const clearDrafts: AgentProposal[] = await req("GET", `/ai/proposals?conversationId=${conv2.id}&status=awaiting_confirmation`);
     const clearDraft = clearDrafts[0]!;
+    // Sprint 09.4 · E1: la scadenza attuale è mostrata prima di toglierla.
+    const clearLine = clearDraft.preview.find((line) => line.entity === "task")!;
+    const dueChange = clearLine.changes?.find((change) => change.field === "dueOn");
+    expect(dueChange?.label).toBe("Scadenza");
+    expect(dueChange?.before).toMatch(/^\d{1,2} [a-z]{3} \d{4}$/u);
+    expect(dueChange?.after).toBeNull();
+    expect(clearLine.text).toMatch(/^Modifica «Consegna report unico» · .*Scadenza: \d{1,2} [a-z]{3} \d{4} → nessuno/u);
     await req("POST", `/ai/proposals/${clearDraft.id}/confirm`, {
       revision: clearDraft.revision,
       hash: clearDraft.hash,

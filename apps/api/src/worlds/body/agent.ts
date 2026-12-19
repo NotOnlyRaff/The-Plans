@@ -47,14 +47,20 @@ const handler: WorldProposalHandler = {
   async prepare(db, operations) {
     const preview: ProposalPreviewLine[] = [];
     const conflicts: string[] = [];
+    // Sprint 09.4 · E3: nomi degli esercizi dal catalogo, così la bozza dice che cosa si farà, non solo quanti esercizi.
+    const names = await exerciseNames(db, operations);
+    const unknownIn = (ids: string[]) => ids.filter((id) => !names.has(id));
     for (const op of operations) {
       if (op.op === "createProgram") {
         const p = parseProgram(op.program);
-        const missing = (await db.query<{ id: string }>("select id from the_plan.body_exercises where id = any($1)", [p.exerciseIds])).rows;
-        const unknown = p.exerciseIds.filter((id) => !missing.some((r) => r.id === id));
+        const unknown = unknownIn(p.exerciseIds);
         if (unknown.length) conflicts.push(`Esercizi inesistenti: ${unknown.join(", ")}.`);
-        const n = sessionPaths(p.structure).length;
-        preview.push({ entity: "world", text: `Nuovo programma «${p.title}» (${p.kind}, ${n} sessioni, ${p.exerciseIds.length} esercizi)`, targetId: null, ref: null });
+        const sessions = programSessions(p.structure);
+        preview.push({ entity: "world", text: `Nuovo programma «${p.title}» (${kindText[p.kind] ?? p.kind}, ${sessions.length === 1 ? "1 sessione" : `${sessions.length} sessioni`}, ${p.exerciseIds.length === 1 ? "1 esercizio" : `${p.exerciseIds.length} esercizi`})`, targetId: null, ref: null });
+        for (const session of sessions.slice(0, 12)) {
+          preview.push({ entity: "world", text: `Sessione «${session.title}»${session.where ? ` · ${session.where}` : ""}: ${listNames(session.exerciseIds, names)}`, targetId: null, ref: null });
+        }
+        if (sessions.length > 12) preview.push({ entity: "world", text: `… e altre ${sessions.length - 12} sessioni`, targetId: null, ref: null });
       } else if (op.op === "planSession") {
         const program = (await db.query<{ title: string; current_version: number; status: string }>("select title,current_version,status from the_plan.body_programs where id=$1", [op.programId])).rows[0];
         if (!program || program.status === "archived") { conflicts.push("Il programma indicato non esiste o è archiviato."); continue; }
@@ -62,8 +68,12 @@ const handler: WorldProposalHandler = {
         if (!sessionPaths(version!.structure as never).some((x) => x.path === op.path)) conflicts.push(`La sessione ${String(op.path)} non esiste nella versione ${program.current_version}.`);
         preview.push({ entity: "world", text: `Pianifica «${program.title}» · ${String(op.path)}${op.plannedFor ? ` il ${String(op.plannedFor)}` : ""}`, targetId: null, ref: null });
       } else if (op.op === "createSession") {
-        const title = String((op.session as { title?: unknown }).title ?? "");
-        preview.push({ entity: "world", text: `Nuova sessione libera «${title}»`, targetId: null, ref: null });
+        const session = op.session as { title?: unknown; plannedFor?: unknown };
+        const ids = sessionExerciseIds(op.session);
+        const unknown = unknownIn(ids);
+        if (unknown.length) conflicts.push(`Esercizi inesistenti: ${unknown.join(", ")}.`);
+        const when = typeof session.plannedFor === "string" ? ` · il ${session.plannedFor}` : "";
+        preview.push({ entity: "world", text: `Nuova sessione libera «${String(session.title ?? "")}»${when}${ids.length ? `: ${listNames(ids, names)}` : ""}`, targetId: null, ref: null });
       }
     }
     return { preview, conflicts, sources: [], categories: ["body"] };
@@ -80,6 +90,49 @@ const handler: WorldProposalHandler = {
     return { records, created: records.map((r) => r.id), updated: [] };
   },
 };
+
+/** Sprint 09.4 · voce di `unsupported` per un esercizio non trovato: la scheda la mostra fra «Non trovati nel catalogo». */
+export const unmatchedPrefix = "Esercizio non trovato nel catalogo: ";
+const unmatchedText = (name: string) => `${unmatchedPrefix}«${name}»`;
+
+const kindText: Record<string, string> = { single: "singola", weekly: "settimanale", progressive: "progressiva" };
+
+interface LooseStructure { phases?: { label?: string; weeks?: { label?: string; days?: { label?: string; sessions?: { title?: string; blocks?: { exercises?: { exerciseId?: string }[] }[] }[] }[] }[] }[] }
+
+/** Sessioni di un programma con i loro esercizi, nell'ordine della struttura. */
+function programSessions(structure: unknown) {
+  const out: { title: string; where: string; exerciseIds: string[] }[] = [];
+  const phases = (structure as LooseStructure).phases ?? [];
+  for (const phase of phases) for (const week of phase.weeks ?? []) for (const day of week.days ?? []) for (const session of day.sessions ?? []) {
+    const where = [phases.length > 1 ? phase.label : null, (phase.weeks?.length ?? 0) > 1 ? week.label : null, day.label].filter(Boolean).join(" · ");
+    out.push({ title: session.title ?? "Sessione", where, exerciseIds: (session.blocks ?? []).flatMap((block) => (block.exercises ?? []).map((item) => item.exerciseId ?? "")).filter(Boolean) });
+  }
+  return out;
+}
+
+function sessionExerciseIds(session: unknown) {
+  const items = (session as { exercises?: { exerciseId?: unknown }[] }).exercises;
+  return Array.isArray(items) ? items.map((item) => (typeof item?.exerciseId === "string" ? item.exerciseId : "")).filter(Boolean) : [];
+}
+
+async function exerciseNames(db: { query: WorldDbQuery }, operations: { op: string; [key: string]: unknown }[]) {
+  const ids = new Set<string>();
+  for (const op of operations) {
+    if (op.op === "createProgram") for (const session of programSessions((op.program as { structure?: unknown }).structure)) session.exerciseIds.forEach((id) => ids.add(id));
+    if (op.op === "createSession") sessionExerciseIds(op.session).forEach((id) => ids.add(id));
+  }
+  if (!ids.size) return new Map<string, string>();
+  const { rows } = await db.query<{ id: string; name_it: string }>("select id, name_it from the_plan.body_exercises where id = any($1)", [[...ids]]);
+  return new Map(rows.map((row) => [row.id, row.name_it]));
+}
+
+type WorldDbQuery = Parameters<WorldProposalHandler["prepare"]>[0]["query"];
+
+function listNames(ids: string[], names: Map<string, string>) {
+  const unique = [...new Set(ids)];
+  const shown = unique.slice(0, 8).map((id) => names.get(id) ?? id);
+  return `${shown.join(", ")}${unique.length > 8 ? ` e altri ${unique.length - 8}` : ""}`;
+}
 
 let registered = false;
 
@@ -157,17 +210,19 @@ export function registerBodyAgent() {
   });
   registerTool({
     name: "proposals.body",
-    description: "THE BODY: prepara una proposta (createProgram con la struttura completa Fase→Settimana→Giorno→Sessione→Blocco→Esercizio, planSession da un programma esistente, createSession libera). Usa solo id di esercizi esistenti. NON scrive nulla: conferma il proprietario.",
+    description: "THE BODY: prepara una proposta (createProgram con la struttura completa Fase→Settimana→Giorno→Sessione→Blocco→Esercizio, planSession da un programma esistente, createSession libera). Usa solo id di esercizi letti con body.exercises: un esercizio chiesto che non trovi nel catalogo va in unmatched (col nome richiesto), mai con un id inventato. NON scrive nulla: conferma il proprietario.",
     category: "propose", permissions: ["propose.body", "read.body"], persistentEffects: "proposal-only", requiresConfirmation: true, modelCallable: true, maxResults: 25,
-    params: s.object({ title: s.string({ max: 200, min: 1 }), rationale: s.string({ max: 2000 }), operations: s.array(operationSchema, 10, 1) }),
+    params: s.object({ title: s.string({ max: 200, min: 1 }), rationale: s.string({ max: 2000 }), operations: s.array(operationSchema, 10, 1), unmatched: s.optional(s.array(s.string({ max: 120, min: 1 }), 20)) }),
     parameters: {
       title: "titolo della proposta", rationale: "motivazione basata su dati letti",
+      unmatched: "facoltativo: nomi degli esercizi richiesti che non esistono nel catalogo (restano fuori dalla bozza e sono mostrati al proprietario)",
       operations: "[{op:createProgram, program:{title, kind:single|weekly|progressive, notes?, structure:{phases:[{key,label,weeks:[{key,label,days:[{key,label,weekday?,sessions:[{key,title,blocks:[{label,kind,exercises:[{exerciseId,prescription:{sets?,repsMin?,repsMax?,loadKg?,restSeconds?,rpe?,rir?,tempo?,notes?}}]}]}]}]}]}]}}} | {op:planSession, programId, path:'fase/settimana/giorno/sessione', plannedFor?} | {op:createSession, session:{title, plannedFor?, exercises:[{exerciseId, prescription?}]}}]",
     },
-    async run(context, args: { title: string; rationale: string; operations: unknown[] }) {
+    async run(context, args: { title: string; rationale: string; operations: unknown[]; unmatched?: string[] }) {
+      const unmatched = [...new Set((args.unmatched ?? []).map((name) => name.trim()).filter(Boolean))];
       const { proposal, duplicate } = await createWorldProposal(context.pool, { environment: context.environment, origin: "agent", conversationId: context.conversationId, runId: context.runId, connectionId: context.connectionId },
-        { worldId: "body", title: args.title, rationale: args.rationale, operations: args.operations });
-      return { data: { proposalId: proposal.id, status: proposal.status, duplicate, preview: proposal.preview.map((line) => line.text), note: "Proposta in attesa di conferma del proprietario: nulla è stato ancora creato." }, sources: [], proposal };
+        { worldId: "body", title: args.title, rationale: args.rationale, operations: args.operations, unsupported: unmatched.map(unmatchedText) });
+      return { data: { proposalId: proposal.id, status: proposal.status, duplicate, preview: proposal.preview.map((line) => line.text), unmatched, note: "Proposta in attesa di conferma del proprietario: nulla è stato ancora creato. Gli esercizi in unmatched non sono nella bozza: dillo al proprietario." }, sources: [], proposal };
     },
   });
 }

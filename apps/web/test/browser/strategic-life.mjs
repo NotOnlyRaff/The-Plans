@@ -127,9 +127,12 @@ await withChrome("sprint-06-4", async ({ page, waitFor, cdp, capture }) => {
   await waitFor("!!document.querySelector('.deep-space')", "Home non disponibile");
   await page("document.querySelector('.reactor-toggle').click()");
   await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Command Center chiuso");
-  await waitFor("!!document.querySelector('.cc-strategy-dock')", "Dock strategico mancante");
+  // Sprint 09.4 · le sette proiezioni strategiche stanno nel menu Strumenti del Dock.
+  await waitFor("!!document.querySelector('[data-dock-module=tools]')", "Menu Strumenti mancante nel Dock");
   for (const [id, expected] of [["horizon", "Life Horizon"], ["indicators", "Indicatori"], ["seasons", "Stagioni"], ["reviews", "Revisioni"], ["scenarios", "Scenario Lab"], ["decision-lab", "Decision Lab"], ["economic", "Economic"]]) {
-    await page(`document.querySelector('[data-dock-module=${q(id)}]').click()`);
+    await page("document.querySelector('[data-dock-module=tools]').click()");
+    await waitFor(`!!document.querySelector('.cc-dock-menu [data-menu-item=${q(id)}]')`, "Voce strategica assente dal menu Strumenti: " + id);
+    await page(`document.querySelector('.cc-dock-menu [data-menu-item=${q(id)}]').click()`);
     await waitFor(`document.querySelector('[data-projection=${q(id)}]')?.dataset.active === 'true'`, "Proiezione non attiva: " + id);
     await waitFor(`document.querySelector('[data-projection=${q(id)}]').innerText.includes(${q(expected)})`, "Contenuto non caricato: " + id);
   }

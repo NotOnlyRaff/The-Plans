@@ -360,6 +360,10 @@ export function registerTool<A>(tool: ToolDefinition<A>) {
   tools.push(tool as ToolDefinition<unknown>);
 }
 
+export function toolByName(name: string) {
+  return tools.find((entry) => entry.name === name) ?? null;
+}
+
 export function toolCatalog(): AgentToolInfo[] {
   return tools.map((tool) => ({
     name: tool.name, description: tool.description, category: tool.category, permissions: tool.permissions, persistentEffects: tool.persistentEffects,
@@ -379,6 +383,48 @@ export function toolCategories(tool: { permissions: AgentPermissionKey[] }): Age
 export function availableTools(permissions: Set<AgentPermissionKey>) {
   return tools.filter((tool) => tool.modelCallable && tool.permissions.every((key) => permissions.has(key))
     && toolCategories(tool).every((category) => canShare(permissions, category)));
+}
+
+/**
+ * Sprint 09.4 · permessi che mancano perché il modello possa usare uno strumento: le autorizzazioni dichiarate e, per ogni
+ * categoria letta, la condivisione con la connessione. Nessun doppione e nessuna condivisione già concessa.
+ */
+export function missingPermissions(tool: { permissions: AgentPermissionKey[] }, permissions: Set<AgentPermissionKey>): AgentPermissionKey[] {
+  const missing = new Set<AgentPermissionKey>(tool.permissions.filter((key) => !permissions.has(key)));
+  for (const category of toolCategories(tool)) if (!permissions.has(`share.${category}`)) missing.add(`share.${category}`);
+  return [...missing];
+}
+
+/** Strumenti che il modello potrebbe chiamare ma che non sono concessi, con i permessi che mancano. */
+export function unavailableTools(permissions: Set<AgentPermissionKey>) {
+  return tools.filter((tool) => tool.modelCallable).map((tool) => ({ name: tool.name, category: tool.category, missing: missingPermissions(tool, permissions) }))
+    .filter((tool) => tool.missing.length > 0);
+}
+
+const capabilities: Record<string, string> = {
+  "proposals.missions": "preparare bozze di missioni, date e serie",
+  "proposals.missions.revise": "preparare bozze di missioni, date e serie",
+  "proposals.planning": "preparare proposte di pianificazione",
+  "proposals.strategy": "preparare proposte strategiche",
+  "proposals.body": "preparare schede e sessioni di THE BODY",
+  "proposals.academy": "preparare proposte per THE ACADEMY",
+  "proposals.briefcase": "preparare missioni di THE BRIEFCASE",
+  "proposals.break": "preparare pratica e sessioni di THE BREAK",
+  "proposals.cypher": "preparare proposte per THE CYPHER",
+  "proposals.mind": "preparare proposte per THE MIND",
+};
+const readSubjects: Partial<Record<AgentDataCategory, string>> = {
+  missions: "le missioni", areas: "aree e obiettivi", calendar: "il calendario", history: "lo storico delle modifiche", imports: "le conversazioni importate",
+  memory: "la memoria", conversations: "la cronologia della chat", strategy: "la strategia", economy: "l'economia", body: "gli allenamenti di THE BODY",
+  health: "i dati di salute di THE BODY", academy: "THE ACADEMY", briefcase: "THE BRIEFCASE", break: "THE BREAK", cypher: "THE CYPHER", mind: "THE MIND",
+};
+
+/** Sprint 09.4 · ciò che uno strumento permette di fare, in parole: per il riquadro «Permesso necessario» della chat. */
+export function toolCapability(name: string): string {
+  if (capabilities[name]) return capabilities[name];
+  const tool = tools.find((entry) => entry.name === name);
+  const category = tool ? toolCategories(tool)[0] : undefined;
+  return category ? `consultare ${readSubjects[category] ?? category}` : `usare lo strumento ${name}`;
 }
 
 export interface ToolResult {
@@ -408,8 +454,7 @@ async function invokeToolInner(context: ToolContext, name: unknown, rawArgs: unk
   if (!tool) return { tool: label, category: "unknown", status: "invalid", errorCode: "unknown_tool", message: `Strumento inesistente: ${label}.`, output: null, args: null };
   if (!tool.modelCallable) return { tool: tool.name, category: tool.category, status: "denied", errorCode: "not_model_callable", message: "Strumento riservato al proprietario: il modello non può confermare né scrivere.", output: null, args: null };
   // Sprint 05.7 · il risultato di uno strumento invocato dal modello torna al modello: servono lettura e condivisione.
-  const missing = [...tool.permissions.filter((key) => !context.permissions.has(key)),
-    ...toolCategories(tool).filter((category) => !canShare(context.permissions, category)).map((category) => `share.${category}`)];
+  const missing = missingPermissions(tool, context.permissions);
   if (missing.length) return { tool: tool.name, category: tool.category, status: "denied", errorCode: "permission_denied", message: `Autorizzazione mancante: ${missing.join(", ")}.`, output: null, args: null };
   let args: unknown;
   try { args = tool.params.parse(rawArgs ?? {}, ""); }

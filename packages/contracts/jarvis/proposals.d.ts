@@ -140,12 +140,25 @@ export interface ProposalSourceRef {
   title: string | null;
 }
 
+/** Sprint 09.4 · una modifica leggibile: `before`/`after` null = «nessuno». Uguali = campo invariato. */
+export interface ProposalFieldChange {
+  field: string;
+  label: string;
+  before: string | null;
+  after: string | null;
+}
+
 export interface ProposalPreviewLine {
   /** Operazione leggibile, già risolta: «Crea “Ripasso analisi” sotto “Esame”». */
   text: string;
   entity: "task" | "dependency" | "checklist" | "schedule" | "recurrence" | "occurrence" | "goal" | "relation" | "indicator" | "season" | "review-plan" | "project" | "milestone" | "economic" | "world";
   /** Sprint 06.5 · value before the change, when the entity exists. */
   before?: string | null;
+  /**
+   * Sprint 09.4 · modifiche campo per campo con il valore attuale e quello proposto, già in italiano
+   * («Scadenza: 12 mar 2026 → 20 mar 2026»). Presente per modifiche, ricorrenze e singole sedute. Solo presentazione.
+   */
+  changes?: ProposalFieldChange[];
   targetId: string | null;
   ref: string | null;
 }

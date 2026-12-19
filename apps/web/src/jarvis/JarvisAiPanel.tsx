@@ -1,29 +1,36 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Link2, Plus, RefreshCw, Search, SlidersHorizontal, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Link2, RefreshCw, Search, SlidersHorizontal, Square, X } from "lucide-react";
 import { JarvisArc } from "./JarvisArc";
 import { OpenChatsStrip } from "./OpenChatsStrip";
 import { closeChatInStrip, draftKeyFor, loadOpenChats, openChatIn, resolveOpenTabs, saveOpenChats, type OpenChatMap } from "./openChats";
 import type {
-  AiAbortRequest, AiAbortResult, AiAuthAttempt, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
+  AiAbortRequest, AiAbortResult, AiConnection, AiConversation, AiConversationSummary, AiLimits, AiMessage, AiMode, AiModeBinding,
   AiModelList, AiPersona, AiSelection, AiSettings, AiStatusResponse, AiUsageResponse,
 } from "@the-plan/contracts";
 import {
   aiRequest, announceAiChange, connectionName, createDeltaBuffer, effortLabels, findAcceptedSend, formatTokens, formatUsd, mergeConversation,
   newIdempotencyKey, openConversationMemory, pendingSends, providerNames, readiness, streamMessage,
-  UncertainSend, upsertMessages, type PendingSend, connectionNextStep,
+  UncertainSend, upsertMessages, type PendingSend,
 } from "./aiClient";
 import { announceMissionChange, RequestError } from "../missions/missionClient";
 import type { JarvisAgentEvent, JarvisProposal } from "@the-plan/contracts/jarvis-experience";
 import type { MissionDraftChange, ShownMissionDraft } from "@the-plan/contracts/proposals";
 import { AgentExperience } from "./AgentExperience";
 import { MissionDraftCard } from "./MissionDraftCard";
+import { WorldProposalCard } from "./WorldProposalCard";
+import { Connections, providerShort } from "./Connections";
+import { worldTitle } from "./worldProposal";
+import { claimsChange, noChangeText } from "./replyOutcome";
 import { shownDrafts } from "./missionDraft";
-import { confirmMissionDraft, DraftChanged } from "./proposalClient";
+import { confirmMissionDraft, confirmReviewedProposal, DraftChanged } from "./proposalClient";
 import { RichText } from "./RichText";
 import type { StrategicMode, StrategicPerspective, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { jarvisRequestEvent, takeJarvisRequest } from "./jarvisBridge";
 import { perspectiveLabels, strategicModeLabels } from "./strategicLabels";
+import { jarvisToolLabels, type JarvisTool, type JarvisToolRequest } from "./jarvisTools";
+import { PermissionNeedCard } from "./PermissionNeedCard";
+import type { AgentConversationOutcomes, AgentPermissionNeed } from "@the-plan/contracts/agent";
 import type { MemoryKind } from "@the-plan/contracts/memory";
 
 const memoryKindLabels: Record<MemoryKind, string> = { fact: "Fatto", preference: "Preferenza", interest: "Interesse", principle: "Principio", decision: "Decisione", habit: "Abitudine", goal: "Obiettivo", other: "Altro" };
@@ -69,11 +76,8 @@ interface Run {
 
 interface RunUsage { messageId: string; inputTokens: number | null; outputTokens: number | null; measured: boolean; estimatedCostUsd: number | null }
 
-type Tool = "briefing" | "memory" | "imports" | "permissions" | "usage" | "settings" | "strategy";
-const toolLabels: Record<Tool, string> = {
-  briefing: "Briefing", memory: "Memoria", imports: "Import", permissions: "Autorizzazioni", usage: "Consumi", settings: "Impostazioni", strategy: "Consulenza strategica",
-};
-const toolOrder: Tool[] = ["briefing", "memory", "imports", "permissions", "usage", "settings", "strategy"];
+type Tool = JarvisTool;
+const toolLabels = jarvisToolLabels;
 /** Sotto questa larghezza la superficie usa proporzioni compatte (telefono o pannello stretto). */
 const narrowChat = 760;
 
@@ -93,6 +97,8 @@ export function JarvisAiPanel({
   onShow,
   onFocusChat,
   onOpenMission,
+  toolRequest = null,
+  onOpenTool,
 }: {
   drafts: Map<string, string>;
   /** Superficie permanente della Chat sulla plancia del Reattore. */
@@ -105,6 +111,10 @@ export function JarvisAiPanel({
   onShow: (view: "chat" | "connections") => void;
   onFocusChat?: () => void;
   onOpenMission: (taskId: string) => void;
+  /** Sprint 09.4 · strumento chiesto dall'esterno (Dock, riquadro di un permesso mancante). */
+  toolRequest?: JarvisToolRequest | null;
+  /** Apre uno strumento nella finestra Connessioni, portandola in primo piano. */
+  onOpenTool?: (tool: JarvisTool | null, options?: { connectionId?: string | null; highlight?: string[] }) => void;
 }) {
   const [status, setStatus] = useState<AiStatusResponse>();
   const [statusError, setStatusError] = useState<string>();
@@ -126,6 +136,8 @@ export function JarvisAiPanel({
   const [usage, setUsage] = useState<RunUsage | null>(null);
   const [agentEvents, setAgentEvents] = useState<{ conversationId: string; events: JarvisAgentEvent[] }>({ conversationId: "", events: [] });
   const [proposalRefreshKey, setProposalRefreshKey] = useState(0);
+  // Sprint 09.4 · permessi mancanti incontrati dalle risposte (dall'audit del server), per messaggio.
+  const [outcomes, setOutcomes] = useState<{ conversationId: string; needs: AgentPermissionNeed[] }>({ conversationId: "", needs: [] });
   // Sprint 08.4 · proposte della conversazione mostrata (una lettura per tutte): bozze di missioni nel flusso, le altre in «Attività».
   const [proposalList, setProposalList] = useState<{ conversationId: string; items: JarvisProposal[]; unavailable: boolean }>({ conversationId: "", items: [], unavailable: false });
   const [draftChanges, setDraftChanges] = useState<Record<string, MissionDraftChange>>({});
@@ -133,6 +145,15 @@ export function JarvisAiPanel({
   const [draftNotice, setDraftNotice] = useState<{ id: string; text: string } | null>(null);
   const [modelState, setModelState] = useState<{ list: AiModelList | null; error?: string; connectionId: string } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
+  const [permissionFocus, setPermissionFocus] = useState<{ connectionId: string | null; highlight: string[]; tick: number } | null>(null);
+  // Richiesta dall'esterno applicata durante il render (una volta per numero), senza effetti a cascata.
+  const [handledToolRequest, setHandledToolRequest] = useState(0);
+  if (toolRequest && handledToolRequest !== toolRequest.tick) {
+    setHandledToolRequest(toolRequest.tick);
+    setConnectionsNotice(undefined);
+    setTool(toolRequest.tool);
+    setPermissionFocus(toolRequest.tool === "permissions" ? { connectionId: toolRequest.connectionId ?? null, highlight: toolRequest.highlight ?? [], tick: toolRequest.tick } : null);
+  }
   // Sprint 06.5 · strategic mode of the same JARVIS for the next messages (null = ordinary conversation).
   const [strategic, setStrategic] = useState<StrategicRunOptions | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -338,14 +359,24 @@ export function JarvisAiPanel({
     captureReadingAnchor();
     setProposalList({ conversationId, items, unavailable: false });
   }, [captureReadingAnchor]);
-  const refreshProposals = useCallback((conversationId: string) => aiRequest<JarvisProposal[]>(proposalsPath(conversationId))
-    .then((items) => applyProposals(conversationId, items), () => applyProposals(conversationId, null)), [applyProposals]);
+  const refreshOutcomes = useCallback((conversationId: string) => aiRequest<AgentConversationOutcomes>(`/ai/conversations/${conversationId}/outcomes`)
+    .then((next) => { if (shownConversation.current === conversationId) setOutcomes({ conversationId, needs: next.needs }); }, () => undefined), []);
+  const refreshProposals = useCallback((conversationId: string) => {
+    void refreshOutcomes(conversationId);
+    return aiRequest<JarvisProposal[]>(proposalsPath(conversationId))
+      .then((items) => applyProposals(conversationId, items), () => applyProposals(conversationId, null));
+  }, [applyProposals, refreshOutcomes]);
   const shownId = conversation?.id ?? null;
   useEffect(() => {
     if (!shownId) return;
     shownConversation.current = shownId;
     void aiRequest<JarvisProposal[]>(proposalsPath(shownId)).then((items) => applyProposals(shownId, items), () => applyProposals(shownId, null));
-  }, [shownId, proposalRefreshKey, applyProposals]);
+    void refreshOutcomes(shownId);
+  }, [shownId, proposalRefreshKey, applyProposals, refreshOutcomes]);
+  // Tornando alla chat (per esempio dopo aver concesso un permesso) i riquadri si aggiornano.
+  useEffect(() => {
+    if (chatActive && shownId) void refreshOutcomes(shownId);
+  }, [chatActive, shownId, refreshOutcomes]);
   useEffect(() => {
     if (!shownId) return;
     const onVisible = () => { if (document.visibilityState === "visible") void refreshProposals(shownId); };
@@ -367,7 +398,7 @@ export function JarvisAiPanel({
   // (stato, missione, mondo). Se non entra tutta, la vista si ferma sul suo inizio invece che in fondo.
   const seenDrafts = useRef<{ conversationId: string; keys: Set<string> }>({ conversationId: "", keys: new Set() });
   useLayoutEffect(() => {
-    const drafts = proposalList.items.filter((item) => item.kind === "missions");
+    const drafts = proposalList.items.filter((item) => item.kind === "missions" || item.kind === "world");
     const keys = new Set(drafts.map((item) => `${item.id}:${item.revision}:${item.status}`));
     const previous = seenDrafts.current;
     seenDrafts.current = { conversationId: proposalList.conversationId, keys };
@@ -701,7 +732,7 @@ export function JarvisAiPanel({
     const messages = conversation?.messages ?? [];
     const ids = new Set(messages.map((message) => message.id));
     const newest = messages.at(-1)?.createdAt ?? "";
-    const missing = proposalList.items.filter((item) => item.kind === "missions" && item.anchorMessageId && !ids.has(item.anchorMessageId) && (item.updatedAt ?? "") > newest)
+    const missing = proposalList.items.filter((item) => (item.kind === "missions" || item.kind === "world") && item.anchorMessageId && !ids.has(item.anchorMessageId) && (item.updatedAt ?? "") > newest)
       .map((item) => `${item.id}:${item.revision}:${item.status}`).filter((key) => !syncedDrafts.current.has(key));
     if (!missing.length) return;
     for (const key of missing) syncedDrafts.current.add(key);
@@ -775,7 +806,12 @@ export function JarvisAiPanel({
           }
         } else if (["activity", "sources", "proposal", "usage", "run"].includes(streamEvent.type) && "v" in streamEvent && streamEvent.v === 1) {
           const agentEvent = streamEvent as JarvisAgentEvent;
-          if (agentEvent.type === "activity" && agentEvent.status === "denied") setNotice("Permesso mancante. Controlla lettura e condivisione in JARVIS → Strumenti → Autorizzazioni.");
+          if (agentEvent.type === "permission_required") {
+            const need = agentEvent.need;
+            setOutcomes((value) => value.conversationId === conversationId
+              ? { conversationId, needs: [...value.needs.filter((item) => !(item.runId === need.runId && item.tool === need.tool)), need] }
+              : { conversationId, needs: [need] });
+          }
           if (agentEvent.type === "proposal") onProposalEvent(conversationId, agentEvent);
           if (agentEvent.type === "usage" && runRef.current?.messageId) {
             const messageId = runRef.current.messageId;
@@ -862,6 +898,26 @@ export function JarvisAiPanel({
       if (error instanceof DraftChanged) replaceProposal(error.current);
       setDraftNotice({ id: proposal.id, text: error instanceof DraftChanged ? error.message : `${errorText(error)} Nessuna missione è stata dichiarata creata.` });
       setAnnouncement("Missioni non create.");
+    } finally {
+      setDraftBusy(null);
+      if (shownConversation.current) void refreshProposals(shownConversation.current);
+    }
+  }
+
+  /** Sprint 09.4 · E3 · «Salva in THE BODY»: il pulsante è la conferma esplicita, con revisione e impronta viste. */
+  async function confirmWorld(proposal: JarvisProposal) {
+    if (draftBusy) return;
+    const world = worldTitle(proposal.world?.worldId);
+    setDraftBusy(proposal.id); setDraftNotice(null);
+    setAnnouncement(`Salvataggio in ${world}…`);
+    try {
+      await confirmReviewedProposal(proposal, () => true);
+      replaceProposal(await aiRequest<JarvisProposal>(`/ai/proposals/${proposal.id}`));
+      window.dispatchEvent(new Event("the-plan:data-change"));
+      setAnnouncement(`Salvata in ${world} e verificata dal server.`);
+    } catch (error) {
+      setDraftNotice({ id: proposal.id, text: `${errorText(error)} Nulla è stato dichiarato salvato.` });
+      setAnnouncement(`Non salvata in ${world}.`);
     } finally {
       setDraftBusy(null);
       if (shownConversation.current) void refreshProposals(shownConversation.current);
@@ -1015,13 +1071,14 @@ export function JarvisAiPanel({
 
   // Sprint 08.4 · ogni bozza accanto alla risposta che la introduce (o che l'ha creata); una bozza ancora confermabile la cui
   // risposta non è fra i messaggi caricati resta in fondo, così non sparisce mai dalla conversazione.
-  const otherProposals = useMemo(() => proposals.filter((proposal) => proposal.kind !== "missions"), [proposals]);
+  // Sprint 09.4 · E3: anche le proposte dei mondi sono schede nel flusso; restano nel riepilogo solo pianificazione e strategia.
+  const otherProposals = useMemo(() => proposals.filter((proposal) => proposal.kind !== "missions" && proposal.kind !== "world"), [proposals]);
   const draftPlacement = useMemo(() => {
     const ids = new Set(thread.map((message) => message.id));
     const anchored = new Map<string, JarvisProposal[]>();
     const loose: JarvisProposal[] = [];
     const newest = thread.at(-1)?.createdAt ?? "";
-    const drafts = proposals.filter((proposal) => proposal.kind === "missions" && proposal.operations?.length)
+    const drafts = proposals.filter((proposal) => (proposal.kind === "missions" && proposal.operations?.length) || (proposal.kind === "world" && proposal.world))
       .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
     for (const proposal of drafts) {
       const anchor = proposal.anchorMessageId;
@@ -1031,8 +1088,32 @@ export function JarvisAiPanel({
     }
     return { anchored, loose };
   }, [proposals, thread]);
+  /** Sprint 09.4 · E4: risposte che hanno prodotto una proposta di qualsiasi tipo (bozza, piano, strategia, mondo). */
+  const proposedReplies = useMemo(() => new Set(proposals.map((proposal) => proposal.anchorMessageId).filter(Boolean)), [proposals]);
+  const needsByMessage = useMemo(() => {
+    const map = new Map<string, AgentPermissionNeed[]>();
+    if (outcomes.conversationId !== conversation?.id) return map;
+    for (const need of outcomes.needs) if (need.messageId) map.set(need.messageId, [...(map.get(need.messageId) ?? []), need]);
+    return map;
+  }, [outcomes, conversation?.id]);
+  /** La richiesta dell'utente che precede una risposta, da rimettere nel composer (mai inviata da sola). */
+  const retryFor = (messageId: string) => {
+    const index = thread.findIndex((message) => message.id === messageId);
+    const request = index > 0 ? [...thread.slice(0, index)].reverse().find((message) => message.role === "user") : undefined;
+    if (!request) return null;
+    return () => { writeDraft(request.content); showChat(true); };
+  };
   const draftLock = mismatch ? "Questa chat appartiene a un altro account: per creare le missioni apri una nuova chat con l'account attuale."
     : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai crearla al termine della risposta." : null;
+  const worldItem = (proposal: JarvisProposal) => <li key={`world-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
+    <WorldProposalCard proposal={proposal} busy={draftBusy === proposal.id}
+      locked={mismatch ? "Questa chat appartiene a un altro account: apri una nuova chat con l'account attuale per salvare."
+        : viewGenerating ? "JARVIS sta rispondendo: la bozza potrebbe cambiare. Potrai salvarla al termine della risposta."
+        : draftBusy && draftBusy !== proposal.id ? "Salvataggio di un'altra bozza in corso." : null}
+      notice={draftNotice?.id === proposal.id ? draftNotice.text : null}
+      onConfirm={() => void confirmWorld(proposal)} onReject={() => void discardDraft(proposal)} />
+  </li>;
+  const proposalItem = (proposal: JarvisProposal) => proposal.kind === "world" ? worldItem(proposal) : draftItem(proposal);
   const draftItem = (proposal: JarvisProposal) => <li key={`draft-${proposal.id}`} id={`jarvis-draft-${proposal.id}`} className="jv-chat__draft" ref={followGrowth}>
     <MissionDraftCard proposal={proposal} change={draftChanges[proposal.id] ?? null} busy={draftBusy === proposal.id}
       locked={draftLock ?? (draftBusy && draftBusy !== proposal.id ? "Creazione di un'altra bozza in corso." : null)}
@@ -1138,10 +1219,17 @@ export function JarvisAiPanel({
                     streamingText={viewRun && message.id === viewRun.messageId ? viewRun.text : null}
                     usage={usage?.messageId === message.id && !viewRun ? usage : null}
                   />
-                  {draftPlacement.anchored.get(message.id)?.map(draftItem)}
+                  {draftPlacement.anchored.get(message.id)?.map(proposalItem)}
+                  {message.role === "assistant" && message.status === "completed" && !(viewRun && message.id === viewRun.messageId)
+                    && proposalList.conversationId === conversation?.id && !proposalList.unavailable && outcomes.conversationId === conversation?.id
+                    && !proposedReplies.has(message.id) && !needsByMessage.has(message.id) && claimsChange(message.content)
+                    && <li className="jv-outcome" data-outcome="none" role="note"><span aria-hidden="true">!</span><p>{noChangeText}</p></li>}
+                  {needsByMessage.get(message.id)?.map((need) => <PermissionNeedCard key={`${need.runId}-${need.tool}`} need={need}
+                    onOpenPermissions={(item) => onOpenTool?.("permissions", { connectionId: item.connectionId, highlight: item.missing })}
+                    onRetry={retryFor(message.id)} />)}
                 </Fragment>
               ))}
-              {draftPlacement.loose.map(draftItem)}
+              {draftPlacement.loose.map(proposalItem)}
               {viewRun?.phase === "sending" && (
                 <li className="jv-ai__message" data-role="user" data-status="sending">
                   <p className="jv-ai__text">{viewRun.content}</p>
@@ -1629,7 +1717,7 @@ export function JarvisAiPanel({
           {tool === "strategy" && <StrategicAdvisor onAsk={(nextMode, text) => { setStrategic({ mode: nextMode, perspectives: [], analysisId: null }); startFreshChat(); writeDraft(text, draftKeyFor(activeId, null)); showChat(); }} />}
           {tool === "briefing" && <Briefing connectionId={active?.id ?? null} mode={mode} onOpenMission={onOpenMission} />}
           {tool === "imports" && <Bridge connectionId={active?.id ?? null} simulated={status?.environment === "demo" || status?.environment === "test"} onAskJarvis={(content, title) => void askInNewConversation(content, title)} onOpenPermissions={() => setTool("permissions")} />}
-          {tool === "permissions" && <Permissions connections={connections} />}
+          {tool === "permissions" && <Permissions key={permissionFocus?.tick ?? 0} connections={connections} initialScope={permissionFocus?.connectionId ?? null} highlight={permissionFocus?.highlight ?? []} />}
           {tool === "memory" && <MemoryCenter connectionId={active?.id ?? null} onOpenConversation={(id, messageId) => { void openConversation(id, messageId); showChat(false); }} />}
         </Suspense>
         {tool === "usage" && <Usage status={status} mode={mode} />}
@@ -1641,7 +1729,11 @@ export function JarvisAiPanel({
       onBackToChat={() => showChat(true)}
       onUse={async (id) => { if (await activate(id, setConnectionsNotice)) showChat(); }}
       onRefreshCatalog={(id) => void refreshCatalog(id)}
-      onTool={(next) => { setConnectionsNotice(undefined); setTool(next); }}
+      onOpenPermissions={(connectionId, highlight) => {
+        setConnectionsNotice(undefined);
+        setPermissionFocus({ connectionId, highlight, tick: Date.now() });
+        setTool("permissions");
+      }}
       onChanged={refreshStatus} onError={setConnectionsNotice} />
   );
 
@@ -1658,11 +1750,6 @@ function closeMenuOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
   event.currentTarget.querySelector("summary")?.focus();
 }
 
-const providerShort: Record<AiConnection["provider"], string> = {
-  "openai-chatgpt-plan": "ChatGPT",
-  "openai-api": "OpenAI API",
-  mock: "Simulatore",
-};
 
 /** Connessione a cui appartiene una conversazione (la prima risposta), anche se la pagina caricata non la contiene. */
 function conversationConnection(conversation: AiConversation): string | null {
@@ -1757,210 +1844,6 @@ function MessageItem({ message, streamingText, usage, onRemembered }: { message:
  * primaria («Collega ChatGPT»), il dettaglio dell'account scelto con stato e azione successiva; le azioni rare e quelle che
  * cancellano qualcosa stanno in «Altre azioni», con le conferme esistenti. Gli altri strumenti di JARVIS sono nel menu.
  */
-function Connections({ status, statusError, notice, mode, switching, run, catalogNote, onBackToChat, onUse, onRefreshCatalog, onTool, onChanged, onError }: {
-  status?: AiStatusResponse; statusError?: string; notice?: string; mode: AiMode; switching: boolean; run: Run | null;
-  catalogNote: { connectionId: string; text: string } | null;
-  onBackToChat: () => void;
-  onUse: (id: string) => Promise<void>; onRefreshCatalog: (id: string) => void; onTool: (tool: Tool) => void;
-  onChanged: () => Promise<void>; onError: (text: string) => void;
-}) {
-  const connections = status?.connections ?? [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [linking, setLinking] = useState(false);
-  const [label, setLabel] = useState("");
-  const [attempt, setAttempt] = useState<AiAuthAttempt | null>(null);
-  const [apiKey, setApiKey] = useState("");
-  const [apiLabel, setApiLabel] = useState("");
-  const chatGpt = status?.providers.find((provider) => provider.id === "openai-chatgpt-plan");
-  const apiProvider = status?.providers.find((provider) => provider.id === "openai-api");
-  const hasMock = status?.providers.some((provider) => provider.id === "mock");
-  const selected = connections.find((connection) => connection.id === selectedId) ?? connections.find((connection) => connection.active) ?? connections[0] ?? null;
-
-  useEffect(() => {
-    if (!attempt || attempt.state !== "waiting") return;
-    const timer = setInterval(() => {
-      void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}`).then((next) => {
-        setAttempt(next);
-        if (next.state !== "waiting") void onChanged();
-      }, () => undefined);
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [attempt, onChanged]);
-
-  /** La finestra si apre subito (gesto dell'utente); poi passa dal redirect locale al consenso OpenAI. */
-  async function login(connectionId?: string) {
-    const popup = window.open("about:blank", "_blank");
-    if (popup) popup.opener = null;
-    try {
-      const next = connectionId
-        ? await aiRequest<AiAuthAttempt>(`/ai/connections/${connectionId}/reauth`, json({}))
-        : await aiRequest<AiAuthAttempt>("/ai/connections/chatgpt/login", json({ label: label.trim() || undefined }));
-      setAttempt(next); setLinking(false); setLabel("");
-      if (popup) popup.location.href = `/api${next.startPath}`;
-      else window.open(`/api${next.startPath}`, "_blank", "noopener");
-      await onChanged();
-    } catch (error) { popup?.close(); onError(errorText(error)); }
-  }
-
-  async function act(path: string, init: RequestInit, confirmText?: string) {
-    if (confirmText && !window.confirm(confirmText)) return false;
-    try {
-      const result = await aiRequest<{ revoked?: boolean } | undefined>(path, init);
-      if (result && result.revoked === false) onError("Revoca non confermata da OpenAI: puoi scollegare l'app anche dalle impostazioni di ChatGPT.");
-      await onChanged();
-      return true;
-    } catch (error) { onError(errorText(error)); return false; }
-  }
-
-  return (
-    <div className="jv-ai jv-conn">
-      <header className="jv-conn__head">
-        <button type="button" className="jv-conn__back" onClick={onBackToChat}>
-          <ArrowLeft size={14} strokeWidth={1.9} aria-hidden="true" />
-          <span>Torna alla chat</span>
-        </button>
-        <p>Gli account con cui JARVIS risponde. Quello selezionato è usato nella chat.</p>
-        <div className="jv-conn__head-actions">
-          <button type="button" className="jv-conn__primary" aria-expanded={linking} aria-controls="jarvis-link-chatgpt" disabled={!chatGpt?.enabled}
-            title={chatGpt?.enabled ? undefined : chatGpt?.disabledReason ?? "Accesso ChatGPT non disponibile in questo ambiente"} onClick={() => setLinking((value) => !value)}>
-            <Plus size={15} strokeWidth={1.9} aria-hidden="true" />Collega ChatGPT
-          </button>
-          <details className="jv-menu" onKeyDown={closeMenuOnEscape}>
-            <summary>Strumenti</summary>
-            <div className="jv-menu__panel jv-menu__panel--list" role="group" aria-label="Strumenti di JARVIS">
-              {toolOrder.map((item) => <button key={item} type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement).open = false; onTool(item); }}>{toolLabels[item]}</button>)}
-            </div>
-          </details>
-        </div>
-      </header>
-      {!chatGpt?.enabled && <p className="jv-ai__detail jv-conn__unavailable">{chatGpt?.disabledReason ?? (status?.environment === "test" || status?.environment === "demo" ? "In questo ambiente l'accesso ChatGPT non è disponibile: si usa il simulatore." : "Accesso ChatGPT non disponibile.")}</p>}
-      {linking && chatGpt?.enabled && <form id="jarvis-link-chatgpt" className="jv-conn__link" onSubmit={(event) => { event.preventDefault(); void login(); }}>
-        <p>L’accesso richiede l’autorizzazione diretta di OpenAI per questa app: l’abbonamento da solo non la garantisce. Si apre la finestra di OpenAI.</p>
-        <label>Etichetta (facoltativa, per distinguere più account)<input value={label} maxLength={80} onChange={(event) => setLabel(event.target.value)} placeholder="Es. Studio, Lavoro" /></label>
-        <div className="jv-ai__actions"><button type="submit" className="jv-conn__primary">Apri accesso OpenAI</button><button type="button" onClick={() => setLinking(false)}>Annulla</button></div>
-      </form>}
-      {attempt && <p role="status" className="jv-conn__attempt">{attempt.state === "waiting" ? "Autenticazione in corso: completa l'accesso nella finestra OpenAI." : attempt.message}
-        {attempt.state === "waiting" && <button type="button" className="jv-ai__link" onClick={() => void aiRequest<AiAuthAttempt>(`/ai/auth/attempts/${attempt.id}/cancel`, json({})).then((next) => { setAttempt(next); void onChanged(); })}>Annulla</button>}</p>}
-      {statusError && <p role="alert" className="jv-ai__alert">{statusError}</p>}
-      {notice && <p role="alert" className="jv-ai__alert">{notice}</p>}
-
-      {!status && !statusError ? <p role="status">Caricamento delle connessioni…</p> : !connections.length ? (
-        <div className="jv-conn__empty">
-          <strong>Nessun account collegato</strong>
-          <p>{chatGpt?.enabled ? "Collega un account ChatGPT per scrivere a JARVIS dalla Chat." : "Aggiungi una connessione da «Altri tipi di connessione» per scrivere a JARVIS."}</p>
-        </div>
-      ) : (
-        <div className="jv-conn__layout">
-          <ul className="jv-conn__list" aria-label="Account collegati">
-            {connections.map((connection) => {
-              const state = readiness(connection, connection.modes[mode].model);
-              return <li key={connection.id}>
-                <button type="button" aria-pressed={selected?.id === connection.id} onClick={() => setSelectedId(connection.id)} data-ready={state.key}>
-                  <span className="jv-conn__name">{connection.label}{connection.active && <span className="jv-conn__in-use">In uso nella chat</span>}</span>
-                  <span className="jv-conn__kind">{providerShort[connection.provider]}{connection.accountEmail ? ` · ${connection.accountEmail}` : connection.keyHint ? ` · chiave …${connection.keyHint}` : ""}</span>
-                  <span className="jv-conn__state"><i aria-hidden="true" />{state.label}{run?.connectionId === connection.id ? " · risposta in corso" : ""}</span>
-                </button>
-              </li>;
-            })}
-          </ul>
-          {selected && <ConnectionDetail key={selected.id} connection={selected} mode={mode} switching={switching} running={run?.connectionId === selected.id}
-            catalogNote={catalogNote?.connectionId === selected.id ? catalogNote.text : null}
-            onUse={() => void onUse(selected.id)} onReauth={() => void login(selected.id)} onRefreshCatalog={() => onRefreshCatalog(selected.id)}
-            onPermissions={() => onTool("permissions")} onAct={act} />}
-        </div>
-      )}
-
-      {(apiProvider || hasMock) && <details className="jv-conn__other">
-        <summary>Altri tipi di connessione</summary>
-        {apiProvider && (
-          <fieldset className="jv-ai__box" disabled={!apiProvider.enabled}>
-            <legend>OpenAI API (a consumo)</legend>
-            {!apiProvider.enabled && <p>{apiProvider.disabledReason}</p>}
-            <p>Chiave di progetto custodita solo nel backend, cifrata con l'account Windows. Verrà mostrata solo con le ultime 4 cifre.</p>
-            <label>Etichetta <input value={apiLabel} maxLength={80} onChange={(event) => setApiLabel(event.target.value)} placeholder="OpenAI API" /></label>
-            <label>Chiave di progetto <input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-…" /></label>
-            <button type="button" disabled={!apiKey} onClick={() => void act("/ai/connections", json({ provider: "openai-api", label: apiLabel.trim() || undefined, apiKey })).then(() => setApiKey(""))}>Aggiungi</button>
-          </fieldset>
-        )}
-        {hasMock && (
-          <fieldset className="jv-ai__box">
-            <legend>Simulatore (solo test/demo)</legend>
-            <p>Nessuna AI reale e nessuna richiesta di rete.</p>
-            <button type="button" onClick={() => void act("/ai/connections", json({ provider: "mock" }))}>Aggiungi simulatore</button>
-          </fieldset>
-        )}
-      </details>}
-    </div>
-  );
-}
-
-function ConnectionDetail({ connection, mode, switching, running, catalogNote, onUse, onReauth, onRefreshCatalog, onPermissions, onAct }: {
-  connection: AiConnection; mode: AiMode; switching: boolean; running: boolean; catalogNote: string | null;
-  onUse: () => void; onReauth: () => void; onRefreshCatalog: () => void; onPermissions: () => void;
-  onAct: (path: string, init: RequestInit, confirmText?: string) => Promise<boolean>;
-}) {
-  const [adminKey, setAdminKey] = useState("");
-  const [newKey, setNewKey] = useState("");
-  const keyRef = useRef<HTMLDetailsElement>(null);
-  const model = connection.modes[mode].model;
-  const ready = readiness(connection, model);
-  const step = connectionNextStep(connection, ready);
-  // Identità e possibilità di inviare sono stati distinti: un account può essere riconosciuto ma non utilizzabile.
-  const identified = !["not_connected", "authenticating"].includes(connection.status);
-  const identity = connection.accountEmail ?? (connection.keyHint ? `chiave …${connection.keyHint}` : connection.provider === "mock" ? "simulatore locale" : null);
-  const primary = {
-    use: <button type="button" className="jv-conn__primary" disabled={switching} onClick={onUse}>Usa nella chat</button>,
-    chat: <button type="button" className="jv-conn__primary" onClick={onUse}>Apri la chat</button>,
-    reauth: <button type="button" className="jv-conn__primary" onClick={onReauth}>Ricollega</button>,
-    key: <button type="button" className="jv-conn__primary" onClick={() => { if (keyRef.current) { keyRef.current.open = true; keyRef.current.querySelector("input")?.focus(); } }}>Sostituisci la chiave</button>,
-    remove: null,
-  }[step.action ?? "remove"];
-  return (
-    <section className="jv-conn__detail" aria-labelledby={`jv-conn-${connection.id}`} data-ready={ready.key}>
-      <header>
-        <h3 id={`jv-conn-${connection.id}`}>{connection.label}</h3>
-        {connection.active && <span className="jv-conn__in-use">In uso nella chat</span>}
-      </header>
-      <dl className="jv-conn__facts">
-        <div><dt>Tipo</dt><dd>{providerNames[connection.provider]}</dd></div>
-        <div><dt>Account</dt><dd>{identified ? `Identificato${identity ? ` · ${identity}` : ""}` : connection.status === "authenticating" ? "Accesso in corso" : "Non identificato"}</dd></div>
-        <div><dt>Invio messaggi</dt><dd data-ok={ready.canSend}>{ready.canSend ? "Possibile" : "Non possibile"} · {ready.label.toLowerCase()}</dd></div>
-        <div><dt>Modello ({modes.find((item) => item.id === mode)!.label.toLowerCase()})</dt><dd>{model ?? "Non scelto"}{connection.modes[mode].reasoningEffort ? ` · ragionamento ${effortLabels[connection.modes[mode].reasoningEffort!].toLowerCase()}` : ""}</dd></div>
-        {running && <div><dt>In corso</dt><dd>Una risposta partita con questo account sta terminando.</dd></div>}
-      </dl>
-      <div className="jv-conn__next" role="status">
-        <p><strong>Prossimo passo.</strong> {step.text}</p>
-        <div className="jv-ai__actions">
-          {primary}
-          {connection.status === "connected" && <button type="button" onClick={onRefreshCatalog}>Aggiorna catalogo</button>}
-          <button type="button" onClick={onPermissions}>Autorizzazioni</button>
-        </div>
-        {catalogNote && <p className="jv-ai__detail" role="status">{catalogNote}</p>}
-      </div>
-      {connection.provider === "openai-api" && (
-        <details ref={keyRef} className="jv-conn__keys">
-          <summary>Chiave API e costi</summary>
-          <div className="jv-ai__keys">
-            <label>Nuova chiave <input type="password" autoComplete="off" value={newKey} onChange={(event) => setNewKey(event.target.value)} placeholder="sk-…" /></label>
-            <button type="button" disabled={!newKey} onClick={() => void onAct(`/ai/connections/${connection.id}/api-key`, { method: "PUT", body: JSON.stringify({ apiKey: newKey }) }).then(() => setNewKey(""))}>Sostituisci</button>
-            <label>Admin key facoltativa (solo lettura costi) <input type="password" autoComplete="off" value={adminKey} onChange={(event) => setAdminKey(event.target.value)} placeholder={connection.hasAdminKey ? "configurata" : "sk-admin-…"} /></label>
-            <button type="button" disabled={!adminKey} onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey }) }).then(() => setAdminKey(""))}>Salva</button>
-            {connection.hasAdminKey && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/admin-key`, { method: "PUT", body: JSON.stringify({ adminKey: null }) })}>Rimuovi Admin key</button>}
-          </div>
-        </details>
-      )}
-      <details className="jv-menu jv-conn__more" onKeyDown={closeMenuOnEscape}>
-        <summary>Altre azioni</summary>
-        <div className="jv-menu__panel jv-menu__panel--list" role="group" aria-label={`Altre azioni per ${connection.label}`}>
-          {connection.provider === "openai-chatgpt-plan" && step.action !== "reauth" && <button type="button" onClick={onReauth}>Ricollega</button>}
-          {connection.status !== "not_connected" && <button type="button" onClick={() => void onAct(`/ai/connections/${connection.id}/disconnect`, json({}), `Scollegare «${connection.label}»? I token vengono revocati e cancellati.`)}>Scollega</button>}
-          <button type="button" className="jv-conn__danger" onClick={() => void onAct(`/ai/connections/${connection.id}`, { method: "DELETE" }, `Rimuovere «${connection.label}»? Le conversazioni restano in THE PLAN.`)}>Rimuovi</button>
-        </div>
-      </details>
-    </section>
-  );
-}
-
 const billingUrl = "https://platform.openai.com/settings/organization/billing/overview";
 
 function Usage({ status, mode }: { status?: AiStatusResponse; mode: AiMode }) {

@@ -64,8 +64,9 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   }
   async function reload(hashOrNull = null) {
     if (hashOrNull) await page(`location.hash = ${q(hashOrNull)}`);
-    await page("location.reload()");
-    await waitFor("!!document.querySelector('.reactor-toggle')", "Ricarica non riuscita");
+    // Sprint 09.4 · si attende la pagina nuova (il segno sparisce con la ricarica), non il pulsante della pagina che sta uscendo.
+    await page("window.__reloading = true; location.reload()");
+    await waitFor("!window.__reloading && document.readyState === 'complete' && !!document.querySelector('.reactor-toggle')", "Ricarica non riuscita");
   }
   async function openReactor() {
     await page("document.querySelector('.reactor-toggle').click()");
@@ -86,6 +87,32 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
     await press("Escape", 27);
     await waitFor("!document.querySelector('#jarvis-account-popover')", "Il selettore non si chiude con Escape");
     assert.equal(await open(), true, "Escape sul selettore account non deve chiudere il Reattore");
+  }
+  /**
+   * Sprint 09.4 · Invio dal composer come un utente: prima che parta l'Invio, nessun menu o selettore resta aperto e il
+   * fuoco è davvero nel campo (prima l'Invio poteva finire su un'opzione del menu appena chiuso).
+   */
+  async function submit() {
+    await waitFor("!document.querySelector('#jarvis-account-popover, #jarvis-history-popover, [data-jv-popover=open], .cc-dock-menu')", "Un menu è ancora aperto prima dell'invio");
+    if (await page(`document.activeElement?.id !== ${q(input.slice(1))}`)) await page(`document.querySelector(${q(input)}).focus()`);
+    await waitFor(`document.activeElement?.id === ${q(input.slice(1))} && !document.activeElement.disabled`, "Il fuoco non è nel composer prima dell'invio");
+    await press("Enter", 13);
+  }
+  async function dockTool(label) {
+    await page("document.querySelector('[data-dock-module=tools]').click()");
+    await waitFor("!!document.querySelector('.cc-dock-menu')", "Menu Strumenti non aperto");
+    await page(`[...document.querySelectorAll('.cc-dock-menu button')].find((b) => b.textContent.includes(${q(label)})).click()`);
+    await waitFor("!document.querySelector('.cc-dock-menu')", "Il menu Strumenti non si chiude dopo la scelta");
+  }
+  /** Sprint 09.4 · un Dossier dal Dock: la sua pillola se è l'unico, altrimenti il menu «Dossier · N». */
+  async function dockDossier(taskId) {
+    if (await page(`!!document.querySelector('[data-dock-module="mission:${taskId}"]')`)) {
+      await page(`document.querySelector('[data-dock-module="mission:${taskId}"]').click()`);
+      return;
+    }
+    await page("document.querySelector('[data-dock-module=dossiers]').click()");
+    await waitFor(`!!document.querySelector('.cc-dock-menu [data-menu-item="${taskId}"]')`, "Dossier assente dal menu del Dock");
+    await page(`document.querySelector('.cc-dock-menu [data-menu-item="${taskId}"]').click()`);
   }
   async function waitIdle(label) {
     await waitFor("!document.querySelector('.jv-chat__stop') && !document.querySelector('.jv-ai__message[aria-busy=true]')", "Risposta non conclusa: " + label);
@@ -116,6 +143,10 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
     return created.id;
   };
   await api(`/ai/connections/${alfa.id}/activate`, json("POST", {}));
+  // Sprint 09.4 · almeno una missione aperta per i passi «Missioni → Dossier» (il database di prova può non averne).
+  const seededMission = await api("/tasks", json("POST", { title: "Missione del collaudo " + suite }));
+  assert.equal(seededMission.status, 201, "Missione di prova non creata");
+  report.ids.mission = seededMission.body.id;
   const same = "Titolo uguale " + suite;
   const longTitle = "Una conversazione dal titolo molto lungo che deve restare riconoscibile nella striscia " + suite;
   const chatLong = await seeded(longTitle, "Sto pensando a come organizzare lo studio");
@@ -184,7 +215,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   // A4 · account da ricollegare: azione vicino al campo verso Connessioni, il testo scritto resta.
   await chooseAccount("Gamma da ricollegare " + suite);
   await type("#mock:expire prova");
-  await press("Enter", 13);
+  await submit();
   await waitFor("document.querySelector('.jv-chat__ready')?.textContent.includes('Apri Connessioni')", "Azione di recupero non mostrata");
   report.expectedErrors.push("Credenziali scadute dell'account Gamma (#mock:expire)");
   await type("Testo scritto prima di ricollegare");
@@ -243,7 +274,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
     };
   })()`);
   await type("Sto pensando a una revisione del mese " + suite);
-  await press("Enter", 13);
+  await submit();
   await waitFor("document.querySelector('.jv-ai__decision')?.textContent.includes('Invio non confermato')", "Esito incerto non segnalato");
   report.expectedErrors.push("Invio con risposta persa simulata (TypeError: Failed to fetch)");
   assert.equal(await value(), "Sto pensando a una revisione del mese " + suite, "Il testo non accettato torna nel composer");
@@ -265,7 +296,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   const idA = await shownId();
   assert.ok((await tabs()).length >= 3, "Selezionare una scheda non chiude le altre");
   await type("#mock:long Creami un piano per riordinare la cantina " + suite);
-  await press("Enter", 13);
+  await submit();
   await waitFor("!!document.querySelector('.jv-chat__stop')", "Risposta lunga non partita");
   await waitFor(`(() => { const l = document.querySelector(${q(thread)}); return l.scrollHeight - l.clientHeight > 900; })()`, "Risposta lunga troppo corta per la prova di lettura");
   await page(`(() => { const l = document.querySelector(${q(thread)}); l.scrollTop = 320; l.dispatchEvent(new Event('scroll')); })()`);
@@ -333,7 +364,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await page("document.querySelector('.jv-b-strip__new').click()");
   await waitFor("document.querySelectorAll('.jv-ai__message').length === 0", "Chat nuova non pronta");
   await type("#mock:slow una risposta lenta " + suite);
-  await press("Enter", 13);
+  await submit();
   await waitFor("!!document.querySelector('.jv-chat__stop')", "Risposta lenta non partita");
   const slowId = await shownId();
   await selectTab(longTitle);
@@ -371,7 +402,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   const topic = "riordinare il garage " + suite;
   const rootTitle = "Riordinare il garage " + suite;
   await type("#mock:long Creami un piano per " + topic);
-  await press("Enter", 13);
+  await submit();
   await waitFor("!!document.querySelector('.jv-chat__stop')", "Risposta lunga non partita");
   const demoId = await waitFor("sessionStorage.getItem('the-plan:jarvis:open-conversation')", "Conversazione della dimostrazione sconosciuta");
   await delay(1500);
@@ -403,7 +434,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await capture("05-conversazione-e-proposta", 1440, 900);
   await page("document.querySelector('.jv-latest').click()");
   await type("unisci le ultime due");
-  await press("Enter", 13);
+  await submit();
   await waitFor(`${card()}?.dataset.revision === '2'`, "Revisione 2 non mostrata");
   const shownTree = await rows();
   assert.deepEqual(shownTree, ["Definire l'obiettivo", "Realizzare il lavoro e verificare il risultato"]);
@@ -440,7 +471,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await press("Escape", 27);
   await waitFor("document.querySelector('.cc-scene').dataset.chatFront === 'true'", "Escape dal Dossier non riporta alla chat");
   assert.equal(await page(`document.querySelector('${dossier} input[name=title]')?.value`), rootTitle + " · in revisione", "Tornare alla chat non perde le modifiche del Dossier");
-  await page(`document.querySelector('[data-dock-module="mission:${rootId}"]').click()`);
+  await dockDossier(rootId);
   await waitFor(`document.querySelector('${dossier}')?.dataset.active === 'true'`, "Dossier non ripristinato dal Dock");
   await page(`document.querySelector('${dossier} [aria-label^="Chiudi"]').click()`);
   await waitFor("!!document.querySelector('dialog.draft-dialog[open]')", "Protezione non mostrata");
@@ -453,7 +484,7 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await waitFor("document.querySelector('[data-projection=timeline]')?.dataset.active === 'true'", "Timeline non aperta");
   await page("document.querySelector('[data-dock-module=priorities]').click()");
   await waitFor("document.querySelector('[data-projection=priorities]')?.dataset.active === 'true'", "Missioni non aperta");
-  await page("document.querySelector('.cc-dock__tools button[aria-label^=\"Ordina\"]').click()");
+  await dockTool("Ordina le finestre aperte");
   await delay(900);
   const arranged = await page("[...document.querySelectorAll('[data-projection]')].map((e) => e.getBoundingClientRect().toJSON())");
   const apart = (a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
@@ -472,19 +503,26 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
   await page("document.querySelector('[data-dock-module=timeline]').click()");
   await waitFor("document.querySelector('[data-projection=timeline]')?.dataset.active === 'true'", "Timeline non ripristinata");
   await capture("07-moduli-affiancati", 1440, 900);
+  // Sprint 09.4 · «/» fuori da un campo di testo riporta alla chat con il fuoco nel composer.
+  await page("document.activeElement?.blur()");
+  await press("/", 191);
+  await waitFor("document.querySelector('.cc-scene').dataset.chatFront === 'true' && document.activeElement?.id === 'jarvis-ai-input'", "«/» non riporta alla chat");
+  assert.equal(await value(), "", "«/» non deve finire nel composer");
+  await page("document.querySelector('[data-dock-module=timeline]').click()");
+  await waitFor("document.querySelector('[data-projection=timeline]')?.dataset.active === 'true'", "Timeline non riportata davanti");
   await press("Escape", 27);
   await waitFor("document.querySelector('.cc-scene').dataset.chatFront === 'true'", "Escape: modulo → chat");
   await press("Escape", 27);
   await waitFor("document.querySelector('.cc-scene').dataset.open === 'false'", "Escape dalla chat chiude il Reattore");
-  step("Moduli: Ordina affianca, Focus → Escape → modulo, Escape → chat, Escape → Reattore chiuso; Minimizza e ripristino dal Dock");
+  step("Moduli: Ordina (dal menu Strumenti) affianca, Focus → Escape → modulo, Escape → chat, «/» → chat, Escape → Reattore chiuso; Minimizza e ripristino dal Dock");
 
   // Compatibilità: vecchio layout con la finestra «chat» e due moduli dalle geometrie distinte, caricato due volte.
   const legacy = { version: 1, layout: { windows: {
     priorities: { status: "open", rect: { x: 0.05, y: 0.1, width: 0.35, height: 0.5 } },
     timeline: { status: "open", rect: { x: 0.5, y: 0.15, width: 0.4, height: 0.45 } },
-    modules: { status: "closed", rect: null }, jarvis: { status: "minimized", rect: null },
+    modules: { status: "open", rect: { x: 0.6, y: 0.5, width: 0.3, height: 0.3 } }, jarvis: { status: "minimized", rect: null },
     chat: { status: "open", rect: { x: 0.3, y: 0.1, width: 0.4, height: 0.6 } } },
-    missions: {}, order: ["priorities", "timeline", "jarvis", "chat"], active: "chat", focus: "chat" } };
+    missions: {}, order: ["priorities", "timeline", "modules", "jarvis", "chat"], active: "chat", focus: "chat" } };
   await page(`localStorage.setItem('the-plan.workspace-layout.v1', ${q(JSON.stringify(legacy))})`);
   for (const round of [1, 2]) {
     await reload();
@@ -499,9 +537,10 @@ async function acceptance({ cdp, page, waitFor, capture, press, viewport }) {
     assert.deepEqual(geometry, [[72, 504], [720, 576]], `Geometrie conservate (caricamento ${round}): ` + q(geometry));
     const stored = await page("JSON.parse(localStorage.getItem('the-plan.workspace-layout.v1')).layout");
     assert.ok(!stored.order.includes("chat") && stored.windows.chat.status === "closed", "La vecchia chat non torna nel layout salvato");
+    assert.ok(!("modules" in stored.windows) && !stored.order.includes("modules"), "Sprint 09.4 · Moduli 3D ritirato: non torna nel layout salvato");
     await closeReactor();
   }
-  step("Vecchio layout con la finestra «chat» e due moduli: un composer, moduli raggiungibili con le geometrie salvate, conversione stabile al secondo caricamento");
+  step("Vecchio layout con la finestra «chat», due moduli e Moduli 3D aperto: un composer, moduli raggiungibili con le geometrie salvate, Moduli 3D ritirato, conversione stabile al secondo caricamento");
 
   // Ingresso diretto: un collegamento a una missione apre il suo Dossier, non la chat.
   await page(`location.hash = ${q(`#/?proiezione=${rootId}`)}`);

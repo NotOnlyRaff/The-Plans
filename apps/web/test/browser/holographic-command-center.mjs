@@ -4,7 +4,7 @@ import { withChrome } from "./chrome-harness.mjs";
 
 await withChrome("sprint-02b-overview-regression", async ({ cdp, page, waitFor, click, capture, viewport, bounds, press }) => {
   async function openCenter() {
-    await click(".reactor-toggle span");
+    await click(".reactor-toggle");
     await waitFor("document.querySelector('.cc-scene')?.dataset.open === 'true'", "Il Command Center non si apre");
     assert.equal(await page("document.activeElement?.classList.contains('cc-scene')"), true, "Il focus non entra nella scena");
     await delay(1450);

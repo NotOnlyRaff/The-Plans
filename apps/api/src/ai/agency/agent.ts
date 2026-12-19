@@ -14,7 +14,7 @@ import { canShare, effectivePermissions, localOwner } from "./permissions.js";
 import type { AgentDataCategory, AgentPermissionKey, StrategicRunOptions } from "@the-plan/contracts/agent";
 import { strategicInstructions, toolsForMode } from "./strategic.js";
 import { ActionStreamFilter, agentInstructions, toolResultsTurn } from "./protocol.js";
-import { availableTools, invokeTool, type ToolResult } from "./tools.js";
+import { availableTools, invokeTool, missingPermissions, toolByName, toolCapability, unavailableTools, type ToolResult } from "./tools.js";
 import { conversationMissionDrafts } from "./proposals.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
@@ -138,6 +138,12 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
   let providerMs = 0;
   let previewMs: number | null = null;
   const sharedSources: ProposalSourceRef[] = [];
+  // Sprint 09.4 · permessi revocati durante la risposta: il riquadro della chat li mostra come tali.
+  let revokedNeed: AgentPermissionKey[] | null = null;
+  const need = (tool: string, missing: AgentPermissionKey[], revoked = false): AgentEvent => ({
+    type: "permission_required", v: 1, runId,
+    need: { runId, messageId: assistantMessage.id, tool, capability: revoked ? "continuare la risposta con i dati revocati" : toolCapability(tool), missing, connectionId: connection.id, connectionLabel: connection.label, ...(revoked ? { revoked: true } : {}) },
+  });
 
   const finishRun = async () => {
     clearTimeout(timer);
@@ -146,7 +152,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     return toRun(rows[0]!);
   };
 
-  async function recordInvocation(result: ToolResult | { tool: string; category: string; status: "limit_reached" | "invalid"; errorCode: string; args: unknown; output: null }, started: number) {
+  async function recordInvocation(result: ToolResult | { tool: string; category: string; status: "limit_reached" | "invalid" | "denied"; errorCode: string; args: unknown; output: null }, started: number) {
     const chars = result.output ? JSON.stringify(result.output.data ?? null).length : 0;
     await pool.query(`insert into the_plan.ai_tool_invocations(run_id,seq,tool,category,status,args,error_code,result_chars,duration_ms) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [runId, ++invocationSeq, String(result.tool).slice(0, 80) || "?", result.category, result.status, storedArgs(result.args), result.errorCode, chars, Date.now() - started]);
@@ -202,6 +208,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       if (current.provider === "openai-api" && !(await readSettings(pool)).openaiApiEnabled) throw new AiError("api_disabled", "Modalità OpenAI API disattivata durante l'esecuzione: nessun nuovo invio.", { httpStatus: 403 });
       const granted = await effectivePermissions(pool, environment, connection.id);
       const revoked = [...sentCategories].filter((category) => !canShare(granted, category));
+      if (revoked.length) {
+        revokedNeed = [...new Set(revoked.map((category) => granted.has(`read.${category}`) ? `share.${category}` as const : `read.${category}` as const))];
+        await recordInvocation({ tool: "permission.revoked", category: "unknown", status: "denied", errorCode: "permission_revoked", args: { missing: revokedNeed }, output: null }, Date.now()).catch(() => undefined);
+      }
       if (revoked.length) throw new AiError("permission_revoked", `Autorizzazione revocata durante l'esecuzione (${revoked.join(", ")}): nessun ulteriore invio al modello.`, { httpStatus: 403 });
       await composer.authorizeForEgress?.({ ...contextInput, allowConversation: historyAllowed(granted), allowPersonalMemories: canShare(granted, "memory") }, context, signal)
         .catch((error: unknown) => { throw new AiError("source_revoked", `Una fonte del contesto è stata revocata o modificata: nessun ulteriore invio (${error instanceof Error ? error.message : "verifica non riuscita"}).`, { httpStatus: 409 }); });
@@ -224,7 +234,9 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       // Sprint 08.4 · bozze di missioni di questa conversazione: solo se il modello può prepararle (lettura e condivisione delle missioni).
       const drafts = tools.some((tool) => tool.name === "proposals.missions") ? await conversationMissionDrafts(pool, environment, conversationId) : [];
       if (drafts.length) sentCategories.add("missions");
-      const instructions = agentInstructions(persona.instructions, tools, today(), drafts) + strategicInstructions(input.strategic ?? null);
+      // Sprint 09.4 · il modello sa cosa non gli è concesso: chiedendolo, il backend registra il rifiuto e la chat spiega il permesso.
+      const unavailable = toolsForMode(unavailableTools(permissions), input.strategic ?? null);
+      const instructions = agentInstructions(persona.instructions, tools, today(), drafts, unavailable) + strategicInstructions(input.strategic ?? null);
 
       yield { type: "activity", v: 1, runId, kind: "generation", status: "started", label: generativeCalls ? "Nuovo passaggio del modello" : "Generazione" };
       const filter = new ActionStreamFilter();
@@ -287,6 +299,10 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
           ? await invokeTool({ pool, environment, permissions: current, conversationId, runId, connectionId: connection.id, signal }, action.tool, action.args)
           : { tool: String(action.tool), categories: [], category: "propose" as const, status: "denied" as const, errorCode: "mode_denied", message: "Questa modalità strategica non prepara proposte: passa ad Architect.", output: null, args: null };
         await recordInvocation(result, started);
+        if (result.status === "denied" && result.errorCode === "permission_denied") {
+          const definition = toolByName(result.tool);
+          if (definition) yield need(result.tool, missingPermissions(definition, current));
+        }
         yield { type: "activity", v: 1, runId, kind: "tool", status: result.status === "completed" ? "completed" : result.status === "denied" ? "denied" : "failed", label: result.status === "completed" ? `Strumento ${result.tool} completato` : `Strumento ${result.tool}: ${result.message ?? result.status}`, tool: result.tool };
         if (result.output?.sources.length) sharedSources.push(...result.output.sources);
         if (result.output?.proposal) {
@@ -342,6 +358,9 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
     if (aiError?.code === "model_not_found") runtime.modelCache.delete(connection.id);
     const run = await finishRun().catch(() => null);
     const message = await readMessage(pool, assistantMessage.id).catch(() => null);
+    // Assegnata dentro revalidateEgress: il controllo dei tipi non la segue nella chiusura.
+    const revokedKeys = revokedNeed as AgentPermissionKey[] | null;
+    if (aiError?.code === "permission_revoked" && revokedKeys?.length) yield need("permission.revoked", revokedKeys, true);
     if (run) yield { type: "run", v: 1, run, message };
     yield { type: "error", message, code, text };
   } finally {

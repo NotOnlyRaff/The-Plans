@@ -54,8 +54,8 @@ await withChrome("sprint-02b", async ({ cdp, page, waitFor, capture, viewport, b
   }
 
   async function openCenter(mobile = false) {
-    if (mobile) await tap(await hit(".reactor-toggle span"));
-    else await clickAt(".reactor-toggle span");
+    if (mobile) await tap(await hit(".reactor-toggle"));
+    else await clickAt(".reactor-toggle");
     await waitFor(`${select(scene)}?.dataset.open === 'true'`, "Command Center chiuso");
     await delay(1300);
   }
@@ -112,10 +112,13 @@ await withChrome("sprint-02b", async ({ cdp, page, waitFor, capture, viewport, b
   await settleRect("priorities", { ...nudged, width: clamped.width + 8 });
   assert.equal(await page("window.__workspaceCanvas === document.querySelector('.space-renderer') && window.__workspaceRendererChanges === 0"), true, "Il renderer è stato ricreato");
 
-  await clickAt(dock("modules"));
-  await active("modules");
+  // Sprint 09.4 · Moduli 3D è ritirato: la terza proiezione è Life Horizon dal menu Strumenti, la quarta Connessioni.
+  await clickAt(dock("tools"));
+  await waitFor(`!!${select('.cc-dock-menu [data-menu-item="horizon"]')}`, "Menu Strumenti non aperto");
+  await clickAt('.cc-dock-menu [data-menu-item="horizon"]');
+  await active("horizon");
   await delay(600);
-  await clickAt(`${frame("modules")} .cc-module-list li:nth-child(3) button`);
+  await clickAt(dock("jarvis"));
   await active("jarvis");
   assert.equal(await page("document.querySelectorAll('[data-projection]').length"), 4);
   await clickAt(dock("priorities"));
@@ -168,13 +171,13 @@ await withChrome("sprint-02b", async ({ cdp, page, waitFor, capture, viewport, b
   await openCenter();
   assert.deepEqual(await logicalRect("priorities"), savedGeometry);
   await cdp("Page.reload");
-  await waitFor(`!!${select(".reactor-toggle span")}`, "Home indisponibile dopo reload");
+  await waitFor(`!!${select(".reactor-toggle")}`, "Home indisponibile dopo reload");
   await openCenter();
   await status("timeline", "minimized");
   await status("jarvis", "closed");
-  await status("modules", "open");
+  await waitFor(`!!${select(frame("horizon"))}`, "Life Horizon non ripristinato dopo la ricarica");
   await active("priorities");
-  assert.ok(await stack("priorities") > await stack("modules"));
+  assert.ok(await stack("priorities") > await stack("horizon"));
   assert.deepEqual(await logicalRect("priorities"), savedGeometry);
   await command("apri calendario");
   await active("timeline");
@@ -186,7 +189,7 @@ await withChrome("sprint-02b", async ({ cdp, page, waitFor, capture, viewport, b
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 700, deviceScaleFactor: 1, mobile: false });
   await waitFor("innerWidth === 1024", "Il viewport non è cambiato");
   await delay(500);
-  for (const id of ["priorities", "timeline", "modules"]) {
+  for (const id of ["priorities", "timeline", "horizon"]) {
     const box = await logicalRect(id);
     assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024 && box.y + box.height <= 700, `Proiezione non recuperabile: ${id}`);
   }
@@ -198,20 +201,24 @@ await withChrome("sprint-02b", async ({ cdp, page, waitFor, capture, viewport, b
   await press("Escape", 27);
   await waitFor(`!${select(".cc-reset")}.open`, "Escape non ha annullato il reset");
   assert.deepEqual(await logicalRect("priorities"), savedGeometry);
-  await clickAt('[aria-label="Reset Workspace"]');
+  await clickAt(dock("tools"));
+  await waitFor(`!!${select('.cc-dock-menu [data-menu-item="reset"]')}`, "Menu Strumenti non aperto");
+  await clickAt('.cc-dock-menu [data-menu-item="reset"]');
   await waitFor(`${select(".cc-reset")}.open`, "Reset dal dock non visibile");
   await clickAt('.cc-reset button[type="submit"]');
-  await status("modules", "closed");
+  await waitFor(`!${select(frame("horizon"))}`, "Life Horizon ancora aperto dopo il reset");
   await settleRect("priorities", before);
 
   await viewport(390, 844, true);
   await openCenter(true);
   assert.equal(await page("document.querySelectorAll('[data-projection][data-compact-hidden=false]').length"), 1);
   assert.equal(await page("document.querySelectorAll('[data-window-control]').length"), 0);
-  await tap(await hit(dock("modules")));
-  await active("modules");
+  await tap(await hit(dock("more")));
+  await waitFor(`!!${select('.cc-dock-menu [data-menu-item="horizon"]')}`, "Menu Altro non aperto");
+  await tap(await hit('.cc-dock-menu [data-menu-item="horizon"]'));
+  await active("horizon");
   await delay(500);
-  await tap(await hit(`${frame("modules")} .cc-module-list li:nth-child(2) button`));
+  await tap(await hit(dock("timeline")));
   await active("timeline");
   assert.equal(await page(`${select(frame("timeline"))}.inert`), false);
   assert.equal(await page("document.querySelectorAll('[data-projection][data-compact-hidden=false]').length"), 1);

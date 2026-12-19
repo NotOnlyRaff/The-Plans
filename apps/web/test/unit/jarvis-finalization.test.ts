@@ -33,7 +33,8 @@ describe("Sprint 05.8 · Memory Center e autorizzazioni", () => {
     expect(effectivePermission(data, "share.calendar", "c1")).toBe(false);
     expect(effectivePermission(data, "share.calendar", "c2")).toBe(true);
     expect(effectivePermission(data, "read.calendar", "c1")).toBe(false);
-    expect(permissionLabel("share.calendar", data)).toBe("Condivisione · Calendario e disponibilità");
-    expect(permissionLabel("propose.missions", data)).toBe("Proposte · Missioni");
+    expect(permissionLabel("share.calendar")).toBe("Condivisione · Calendario");
+    expect(permissionLabel("propose.body")).toBe("Proposte · THE BODY · allenamento");
+    expect(permissionLabel("propose.missions")).toBe("Proposte · Missioni");
   });
 });

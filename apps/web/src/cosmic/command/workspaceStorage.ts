@@ -1,4 +1,4 @@
-import { coreProjectionIds, createWorkspaceLayout, missionProjectionId, projectionIds, projectionStatus } from "./workspaceLayout";
+import { coreProjectionIds, createWorkspaceLayout, missionProjectionId, projectionIds, projectionStatus, retiredProjectionIds } from "./workspaceLayout";
 import type { MissionWindow, ProjectionId, ProjectionOrigin, ProjectionRect, WorkspaceLayout } from "./workspaceLayout";
 
 type WorkspaceStorage = Pick<Storage, "getItem" | "setItem">;
@@ -51,9 +51,37 @@ function isStoredRect(value: unknown): value is ProjectionRect {
     && isFraction(value.height) && value.height > 0;
 }
 
+const isRetired = (value: unknown) => (retiredProjectionIds as readonly unknown[]).includes(value);
+
+/**
+ * Sprint 09.4 · toglie dal layout salvato le proiezioni ritirate (Moduli 3D). Se era quella in primo piano, l'attiva diventa
+ * l'ultima finestra aperta rimasta nell'ordine; il Focus su una proiezione ritirata si scioglie.
+ */
+function withoutRetired(layout: Record<string, unknown>): Record<string, unknown> {
+  const { windows, order, active, focus, missions } = layout;
+  if (!isRecord(windows) || !Array.isArray(order)) return layout;
+  if (!order.some(isRetired) && !Object.keys(windows).some(isRetired) && !isRetired(active)) return layout;
+  const keptWindows = Object.fromEntries(Object.entries(windows).filter(([id]) => !isRetired(id)));
+  const keptOrder = order.filter((id) => !isRetired(id));
+  const statusOf = (id: unknown) => {
+    if (typeof id !== "string") return undefined;
+    if (id.startsWith("mission:")) { const stored = isRecord(missions) ? missions[id.slice(8)] : undefined; return isRecord(stored) ? stored.status : undefined; }
+    const stored = keptWindows[id];
+    return isRecord(stored) ? stored.status : undefined;
+  };
+  const top = [...keptOrder].reverse().find((id) => statusOf(id) === "open") ?? null;
+  return {
+    ...layout,
+    windows: keptWindows,
+    order: keptOrder,
+    active: isRetired(active) ? top : active,
+    focus: isRetired(focus) ? null : focus,
+  };
+}
+
 function readLayout(payload: unknown): WorkspaceLayout | undefined {
   if (!isRecord(payload) || payload.version !== 1 || !isRecord(payload.layout)) return;
-  const { windows: storedWindows, order: storedOrder, active, focus } = payload.layout;
+  const { windows: storedWindows, order: storedOrder, active, focus } = withoutRetired(payload.layout);
   if (!isRecord(storedWindows) || !Array.isArray(storedOrder)) return;
 
   const windows = createWorkspaceLayout().windows;

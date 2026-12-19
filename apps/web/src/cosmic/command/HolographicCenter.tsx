@@ -8,6 +8,7 @@ import { leaveEditor } from "../../missions/draftGuard";
 import { projectionRouteTask, returnFromProjection, takeProjectionRequest } from "../../missions/navigationContext";
 import { replaceRoute } from "../../missions/useGuardedRoute";
 import { hasJarvisRequest, jarvisRequestEvent } from "../../jarvis/jarvisBridge";
+import type { JarvisTool, JarvisToolRequest } from "../../jarvis/jarvisTools";
 import "./plancia.css";
 import { CommandDock } from "./CommandDock";
 import { OrbitalField } from "./OrbitalField";
@@ -26,6 +27,7 @@ import {
   type Viewport,
 } from "./workspaceLayout";
 import { loadWorkspaceLayout, saveWorkspaceLayout } from "./workspaceStorage";
+import { ComposerDrafts } from "../../jarvis/composerDrafts";
 
 // Una sola sessione JARVIS (stato, stream, bozza) mostrata nella Chat e in Connessioni: caricata alla prima apertura.
 const JarvisAiPanel = lazy(() => import("../../jarvis/JarvisAiPanel").then((module) => ({ default: module.JarvisAiPanel })));
@@ -75,7 +77,8 @@ export function HolographicCenter({
   const [layout, dispatch] = useReducer(workspaceReducer, undefined, loadWorkspaceLayout);
   const [occurrences, setOccurrences] = useState<Record<string, OccurrenceRequest>>({});
   const [panelReturn, setPanelReturn] = useState<PanelReturn | null>(null);
-  const [chatDrafts] = useState(() => new Map<string, string>());
+  // Sprint 09.4 · F · le bozze del composer sopravvivono alla ricarica (per conversazione e per account).
+  const [chatDrafts] = useState(() => new ComposerDrafts());
   const [jarvisTargets, setJarvisTargets] = useState<{ chat: HTMLElement | null; connections: HTMLElement | null }>({ chat: null, connections: null });
   const bindChatSlot = useCallback((element: HTMLElement | null) => {
     setJarvisTargets((value) => value.chat === element ? value : { ...value, chat: element });
@@ -88,6 +91,8 @@ export function HolographicCenter({
     connections: bindConnectionsSlot,
   }), [bindChatSlot, bindConnectionsSlot]);
   const [jarvisStarted, setJarvisStarted] = useState(false);
+  // Sprint 09.4 · strumento di JARVIS chiesto dal Dock o da un riquadro della chat: si apre nella finestra Connessioni.
+  const [toolRequest, setToolRequest] = useState<JarvisToolRequest | null>(null);
   const [rawKeyboardOpen, setRawKeyboardOpen] = useState(false);
   const [viewport, setViewport] = useState<Viewport>(() => ({
     width: window.innerWidth, height: window.innerHeight,
@@ -233,6 +238,26 @@ export function HolographicCenter({
     dispatch({ type: "activateChat" });
     if (focusComposer) requestChatFocus("#jarvis-ai-input");
   }, [requestChatFocus]);
+
+  // Sprint 09.4 · «/» riporta alla conversazione con il fuoco nel composer, se il fuoco non è già in un campo di testo.
+  useEffect(() => {
+    if (!open) return;
+    function onSlash(event: KeyboardEvent) {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || event.isComposing) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      activateChat(true);
+    }
+    window.addEventListener("keydown", onSlash);
+    return () => window.removeEventListener("keydown", onSlash);
+  }, [open, activateChat]);
+
+  const openTool = useCallback((tool: JarvisTool | null, options: { connectionId?: string | null; highlight?: string[] } = {}) => {
+    setToolRequest((value) => ({ tool, ...options, tick: (value?.tick ?? 0) + 1 }));
+    dispatch({ type: "open", id: "jarvis" });
+    requestAnimationFrame(() => sceneRef.current?.querySelector<HTMLElement>('[data-projection="jarvis"]')?.focus({ preventScroll: true }));
+  }, []);
 
   function openProjection(id: ProjectionId, mode: "open" | "focus" = "open", moveFocus = true) {
     if (id === "chat") {
@@ -484,7 +509,9 @@ export function HolographicCenter({
             chatActive={open && chatInFront}
             compact={compact}
             keyboardOpen={keyboardOpen}
+            toolRequest={toolRequest}
             onShow={(view) => view === "chat" ? activateChat(!compact) : openProjection("jarvis")}
+            onOpenTool={openTool}
             onFocusChat={() => { if (!chatInFront) dispatch({ type: "activateChat" }); }}
             onOpenMission={(taskId) => openMission(taskId, { kind: "projection", id: "chat" })}
           />
@@ -497,8 +524,13 @@ export function HolographicCenter({
         compact={compact}
         chatInFront={chatInFront}
         onClose={onClose}
-        onActivateChat={() => activateChat(!compact)}
-        onOpen={openProjection}
+        onActivateChat={() => activateChat(!compact || chatInFront)}
+        onOpen={(id) => {
+          // Sprint 09.4 · «Connessioni» nel Dock mostra sempre gli account, anche se la finestra aveva aperto uno strumento.
+          if (id === "jarvis") setToolRequest((value) => ({ tool: null, tick: (value?.tick ?? 0) + 1 }));
+          openProjection(id);
+        }}
+        onTool={(tool) => openTool(tool)}
         onArrange={handleArrange}
         onReset={requestReset}
       />
